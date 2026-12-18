@@ -4,6 +4,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-18
+
+Namespace rules, vulnerability data (online and airgapped) and a much faster verdict path, with the API, UI and
+worker running as separate services.
+
+**Upgrading from 0.0.1:** database migrations run automatically. `POST /api/v1/sbom` now returns `job_id`
+(registration happens right after the answer) instead of `submission_id`; set `SBOMINATOR_INGEST=inline` if a
+client relies on the old behaviour. `docker-compose.yml` now has `api`, `web`, `worker`, `proxy` and
+`migrate` instead of `app`.
+
 ### Added
 - Namespace rules: allow or block everything under part of a purl path (e.g. maven `org.springframework`),
   including packages never seen before. The most specific rule wins; a package's own decision beats it.
@@ -11,7 +21,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Namespace rules in policy export/import (`namespaces`).
 - Mark a namespace as in-house in the Namespaces view; packages under it (also future ones) get origin
   "in-house". Included in export/import as `internal_namespaces`.
-
 - Known vulnerabilities from OSV.dev per version: in API responses, on the overview, project and package pages.
   Optional automatic blocking with `SBOMINATOR_BLOCK_ON_SEVERITY`; `wait_for_vulnerabilities` on `/sbom`;
   `scan-vulns` CLI command.
@@ -22,10 +31,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - `osv-mirror --to <url>` copies the OSV database into a Nexus raw (hosted) repository from a machine with
   internet access, for internal servers to `osv-sync` from. Needs no database.
 - `SBOMINATOR_OSV_TIMEOUT_SECONDS` (default 10) so a slow api.osv.dev does not hold up scans.
-
 - Separate API, UI and worker processes: `create_api_app` / `create_web_app` factories and
   `python -m sbominator.worker`. Docker Compose now runs Caddy, api, web, worker, a migration step and a tuned
   Postgres. See docs/architecture.md.
+- CI: CodeQL scanning, test coverage with a 90 % minimum.
 
 ### Changed
 - Packages covered by a namespace rule are no longer shown as new.
@@ -37,6 +46,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Fixed
 - Parallel API calls could exhaust the database connection pool.
+- CLI commands leave no open database transaction behind.
 
 ## [0.0.1] - 2026-12-18
 
