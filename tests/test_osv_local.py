@@ -141,7 +141,8 @@ def test_cli_import_and_sync(client, session, api_key, local, monkeypatch, tmp_p
         return httpx.Response(404)
     orig = osv_local.download
     monkeypatch.setattr(osv_local, "download",
-                        lambda eco, target: orig(eco, target, transport=httpx.MockTransport(handler)))
+                        lambda eco, target, base_url=None: orig(eco, target, base_url,
+                                                                transport=httpx.MockTransport(handler)))
     assert main(["osv-sync"]) == 0  # ecosystems in use: Maven
     assert calls == ["/Maven/all.zip"]
     assert main(["osv-sync", "pypi", "--download-only", str(tmp_path / "dl")]) == 1  # 404
@@ -159,3 +160,30 @@ def test_invalid_source_refuses_start():
     from sbominator.config import Settings
     with pytest.raises(RuntimeError):
         Settings(secret_key="x" * 40, osv_source="ftp").validate_for_startup()
+
+
+def test_download_from_mirror_with_credentials(monkeypatch, tmp_path):
+    s = get_settings()
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((str(request.url), request.headers.get("authorization")))
+        if request.url.path.endswith("/login.zip"):
+            return httpx.Response(200, text="<html>sign in</html>")
+        return httpx.Response(200, content=make_zip(LOG4SHELL))
+    t = httpx.MockTransport(handler)
+
+    monkeypatch.setattr(s, "osv_download_username", "ci")
+    monkeypatch.setattr(s, "osv_download_password", "secret")
+    nexus = "https://nexus.example/repository/osv-raw/"
+    out = osv_local.download("Maven", tmp_path, nexus, transport=t)
+    assert out.name == "Maven.zip" and zipfile.is_zipfile(out)
+    assert seen[-1][0] == "https://nexus.example/repository/osv-raw/Maven/all.zip"
+    assert seen[-1][1].startswith("Basic ")
+
+    monkeypatch.setattr(s, "osv_download_token", "tok")
+    osv_local.download("GitHub Actions", tmp_path, "https://m.example/osv/{ecosystem}.zip", transport=t)
+    assert seen[-1] == ("https://m.example/osv/GitHub%20Actions.zip", "Bearer tok")
+
+    with pytest.raises(ValueError, match="did not return a zip"):
+        osv_local.download("Maven", tmp_path, "https://m.example/{ecosystem}/login.zip", transport=t)

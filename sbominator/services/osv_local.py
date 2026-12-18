@@ -15,6 +15,7 @@ import zipfile
 from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from sqlalchemy import delete, select, tuple_
@@ -214,18 +215,41 @@ def ecosystems_in_use(session: Session) -> list[str]:
     return sorted({ECOSYSTEMS[t] for t in types if t in ECOSYSTEMS})
 
 
-def download(ecosystem: str, target_dir: Path, transport: httpx.BaseTransport | None = None) -> Path:
-    """Fetch <ecosystem>/all.zip into target_dir. Needs network access to the OSV bucket."""
-    url = f"{get_settings().osv_download_url.rstrip('/')}/{ecosystem}/all.zip"
+def download_url(ecosystem: str, base: str | None = None) -> str:
+    base = base or get_settings().osv_download_url
+    eco = quote(ecosystem)
+    if "{ecosystem}" in base:
+        return base.replace("{ecosystem}", eco)
+    return f"{base.rstrip('/')}/{eco}/all.zip"
+
+
+def _http(transport: httpx.BaseTransport | None) -> httpx.Client:
+    s = get_settings()
+    headers = {"User-Agent": "sbominator"}
+    auth = None
+    if s.osv_download_token:
+        headers["Authorization"] = f"Bearer {s.osv_download_token}"
+    elif s.osv_download_username:
+        auth = httpx.BasicAuth(s.osv_download_username, s.osv_download_password)
+    return httpx.Client(timeout=httpx.Timeout(60, connect=10), transport=transport, follow_redirects=True,
+                        headers=headers, auth=auth, verify=s.osv_download_ca_bundle or True)
+
+
+def download(ecosystem: str, target_dir: Path, base_url: str | None = None,
+             transport: httpx.BaseTransport | None = None) -> Path:
+    """Fetch the ecosystem's all.zip from OSV or a mirror (e.g. Nexus) into target_dir."""
+    url = download_url(ecosystem, base_url)
     target_dir.mkdir(parents=True, exist_ok=True)
     out = target_dir / f"{ecosystem.replace(' ', '_')}.zip"
     tmp = out.with_suffix(".part")
-    with httpx.Client(timeout=httpx.Timeout(60, connect=10), transport=transport, follow_redirects=True,
-                      headers={"User-Agent": "sbominator"}) as http, http.stream("GET", url) as r:
+    with _http(transport) as http, http.stream("GET", url) as r:
         r.raise_for_status()
         with tmp.open("wb") as f:
             for chunk in r.iter_bytes(1 << 20):
                 f.write(chunk)
+    if not zipfile.is_zipfile(tmp):
+        tmp.unlink()
+        raise ValueError(f"{url} did not return a zip file (login page or wrong path?)")
     tmp.replace(out)
     return out
 

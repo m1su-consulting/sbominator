@@ -88,11 +88,25 @@ python -m sbominator.cli osv-sync Maven npm PyPI --download-only ./osv
 python -m sbominator.cli osv-import osv/Maven.zip osv/npm.zip osv/PyPI.zip
 ```
 
+**Via an internal mirror (e.g. Nexus).** Let a machine with internet access proxy the OSV bucket, for example a
+Nexus *raw (proxy)* repository with remote URL `https://osv-vulnerabilities.storage.googleapis.com/`, and point
+SBOMinator at it:
+
+```sh
+SBOMINATOR_OSV_DOWNLOAD_URL=https://nexus.example.com/repository/osv/
+SBOMINATOR_OSV_DOWNLOAD_USERNAME=sbominator        # or SBOMINATOR_OSV_DOWNLOAD_TOKEN for a bearer token
+SBOMINATOR_OSV_DOWNLOAD_PASSWORD=...
+SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE=/etc/ssl/internal-ca.pem   # if Nexus uses an internal CA
+python -m sbominator.cli osv-sync          # fetches <url>/<Ecosystem>/all.zip, e.g. .../osv/Maven/all.zip
+```
+
+If the files are laid out differently, put `{ecosystem}` in the URL (`https://nexus/repository/osv/{ecosystem}.zip`),
+or pass `--url` to `osv-sync` for a one-off. A response that isn't a zip (such as a login page) is rejected.
+
 With Docker: `docker compose exec app python -m sbominator.cli osv-import /data/Maven.zip` (mount the folder).
 An import replaces earlier copies of the same records and re-checks every stored version. The Admin page shows
 when each ecosystem was last imported. Supported: npm, PyPI, Maven, Go, crates.io, RubyGems, NuGet, Packagist,
-Hex, Pub, CRAN and more. `SBOMINATOR_OSV_DOWNLOAD_URL` points `osv-sync` at an internal mirror.
-
+Hex, Pub, CRAN and more. 
 ## How decisions work
 
 - A **package** is a purl without version (`pkg:npm/lodash`). Approving or blocking applies to all versions.
@@ -181,7 +195,10 @@ uvicorn sbominator.main:app --reload
 | `SBOMINATOR_OSV_ENABLED` | `true` | Look up vulnerabilities on OSV.dev. |
 | `SBOMINATOR_OSV_SOURCE` | `api` | `api`: ask api.osv.dev. `local`: use the imported OSV database, no network (see Offline). |
 | `SBOMINATOR_OSV_TIMEOUT_SECONDS` | 10 | Timeout for calls to the OSV API. |
-| `SBOMINATOR_OSV_DOWNLOAD_URL` | OSV bucket | Where `osv-sync` downloads ecosystem zips from. |
+| `SBOMINATOR_OSV_DOWNLOAD_URL` | OSV bucket | Where `osv-sync` downloads ecosystem zips from, e.g. a Nexus raw proxy. |
+| `SBOMINATOR_OSV_DOWNLOAD_USERNAME` / `_PASSWORD` | empty | Basic auth for the mirror (Nexus user or user token). |
+| `SBOMINATOR_OSV_DOWNLOAD_TOKEN` | empty | Bearer token for the mirror, instead of username and password. |
+| `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | empty | PEM file with the CA that signed the mirror's certificate. |
 | `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 

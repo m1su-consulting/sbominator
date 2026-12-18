@@ -33,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     y.add_argument("ecosystems", nargs="*", help="e.g. Maven PyPI npm (default: every ecosystem seen in SBOMs)")
     y.add_argument("--download-only", metavar="DIR",
                    help="Only save the zips in DIR, e.g. to carry them into an airgapped network")
+    y.add_argument("--url", help="Download from this mirror instead, e.g. a Nexus raw repository "
+                                 "(default: SBOMINATOR_OSV_DOWNLOAD_URL)")
     args = ap.parse_args(argv)
 
     gen = get_session()
@@ -95,7 +97,7 @@ def _osv_local(session, args) -> int:
         for eco in names:
             print(f"Downloading {eco} ...", flush=True)
             try:
-                files.append(osv_local.download(eco, target))
+                files.append(osv_local.download(eco, target, base_url=args.url))
             except Exception as e:  # noqa: BLE001 - report and continue with the others
                 print(f"Error downloading {eco}: {e}", file=sys.stderr)
         if args.download_only:
