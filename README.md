@@ -150,10 +150,11 @@ Releases follow [Semantic Versioning](https://semver.org/) and are listed in [CH
 To release:
 
 1. Set the new version in `sbominator/__init__.py` and add a section for it to `CHANGELOG.md`, in a pull request.
-2. After it is merged, tag `main`: `git tag v0.0.2 && git push origin v0.0.2`.
+2. After it is merged, either push a tag (`git tag v0.0.2 && git push origin v0.0.2`) or, on github.com, go to
+   **Releases → Draft a new release**, type the tag `v0.0.2` (target `main`) and click **Publish release**.
 
-The tag builds and tests the image, publishes `ghcr.io/m1su-consulting/sbominator:<version>` and creates a GitHub
-release with the changelog section. The workflow fails if the tag and `__version__` differ.
+The tag builds and tests the image, publishes `ghcr.io/m1su-consulting/sbominator:<version>` and creates or updates the
+GitHub release with the changelog section. The workflow fails if the tag and `__version__` differ.
 
 ## License
 
