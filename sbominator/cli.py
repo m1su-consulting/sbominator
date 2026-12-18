@@ -23,6 +23,8 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("name")
     k.add_argument("--scope", choices=[s.value for s in KeyScope], default="submit",
                    help="submit: send/check SBOMs and read the list; admin: also import decisions")
+    v = sub.add_parser("scan-vulns", help="Look up vulnerabilities on OSV.dev (run e.g. nightly from cron)")
+    v.add_argument("--all", action="store_true", help="Re-check every version, not only those not checked recently")
     args = ap.parse_args(argv)
 
     session = next(get_session())
@@ -38,6 +40,15 @@ def main(argv: list[str] | None = None) -> int:
                          password_hash=hash_password(pw), role=Role(args.role)))
         session.commit()
         print(f"Created {args.role} {args.username}")
+    elif args.cmd == "scan-vulns":
+        from sbominator.services.osv import scan
+
+        stats = scan(session, force=args.all)
+        print(f"Checked {stats['checked']} version(s), {stats['vulnerable']} vulnerable, "
+              f"{stats['new_vulnerabilities']} new vulnerabilities")
+        if stats["error"]:
+            print(f"Error: {stats['error']}", file=sys.stderr)
+            return 1
     elif args.cmd == "create-api-key":
         _, plain = create_api_key(session, args.name, None, KeyScope(args.scope))
         print(plain)

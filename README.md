@@ -56,6 +56,20 @@ Response (both endpoints):
 Interactive docs are at `/docs`. See [`examples/github-actions-sbom-gate.yml`](examples/github-actions-sbom-gate.yml)
 for a ready CI gate.
 
+## Vulnerabilities
+
+Every package version is looked up on [OSV.dev](https://osv.dev) (GitHub advisories, PyPA, Go, RustSec and more),
+in the background after each SBOM, and refreshed when older than 24 hours. Known vulnerabilities, with severity,
+show up in API responses (`vulnerabilities` per dependency), on the overview ("Known vulnerabilities in use"), on
+project pages (filter "Only vulnerable") and per version on the package page.
+
+- Set `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL` to **block** versions with a
+  vulnerability at or above that level. An owner can still accept the risk for one exact version with a version rule.
+- `POST /api/v1/sbom?project=…&wait_for_vulnerabilities=true` looks them up before answering, so a CI gate sees
+  them on the very first run.
+- `python -m sbominator.cli scan-vulns` refreshes everything (e.g. nightly from cron); `--all` re-checks every version.
+- The server needs outbound HTTPS to `api.osv.dev`. Turn lookups off with `SBOMINATOR_OSV_ENABLED=false`.
+
 ## How decisions work
 
 - A **package** is a purl without version (`pkg:npm/lodash`). Approving or blocking applies to all versions.
@@ -70,7 +84,7 @@ for a ready CI gate.
   [univers](https://github.com/aboutcode-org/univers)), and ranges are stored in purl
   [vers](https://github.com/package-url/purl-spec/blob/main/VERSION-RANGE-SPEC.rst) notation.
 - A **version** can override its package (`Block this version` / `Allow this version`) on the package page.
-- Precedence: exact version rule, then range rules (a blocking range wins over an allowing one), then the
+- Precedence: exact version rule, then a known vulnerability at or above `SBOMINATOR_BLOCK_ON_SEVERITY`, then range rules (a blocking range wins over an allowing one), then the
   package's own decision, then the most specific namespace rule, then the default (allowed).
 - Every decision is logged with who, when and the note, under **History**.
 - Decisions can be exported and imported as JSON (`sbominator-policy` format) under **Admin** or through the API,
@@ -141,6 +155,9 @@ uvicorn sbominator.main:app --reload
 | `SBOMINATOR_LOGIN_MAX_FAILURES` / `SBOMINATOR_LOGIN_WINDOW_SECONDS` | 5 / 900 | Failed sign-ins per username and per IP before sign-in is paused for the window. |
 | `SBOMINATOR_INTERNAL_PURL_PREFIXES` | empty | Comma-separated purl prefixes treated as in-house, e.g. `pkg:npm/%40acme/,pkg:maven/se.acme`. |
 | `SBOMINATOR_MAX_SBOM_BYTES` | 52428800 | |
+| `SBOMINATOR_OSV_ENABLED` | `true` | Look up vulnerabilities on OSV.dev. |
+| `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
+| `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 
 Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS
 unless `SBOMINATOR_DEV_MODE=true`. Login throttling is kept in memory per process; if you run several

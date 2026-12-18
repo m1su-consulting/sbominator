@@ -68,11 +68,17 @@ def decide(pkg: Package, ver: PackageVersion | None, version: str | None = None
            ) -> tuple[Status, str, "RangeRule | NamespaceRule | None"]:
     """Effective status with reason and the rule that decided it.
 
-    Precedence: exact version rule > range rules (block wins) > the package's own decision
+    Precedence: exact version rule > known vulnerability at or above SBOMINATOR_BLOCK_ON_SEVERITY
+    > range rules (block wins) > the package's own decision
     > the most specific namespace rule > default (allowed).
     """
     if ver is not None and ver.status_override is not None:
         return ver.status_override, f"version {ver.status_override.value}", None
+    from sbominator.services.osv import blocking_vulnerability
+
+    vuln = blocking_vulnerability(ver)
+    if vuln is not None:
+        return Status.blocked, f"vulnerable: {vuln.id} ({vuln.severity})", vuln
     v = version if version is not None else (ver.version if ver else "")
     hits = [r for r in pkg.range_rules if matches(pkg.purl_type, r.spec, v)]
     for wanted in (Status.blocked, Status.allowed):

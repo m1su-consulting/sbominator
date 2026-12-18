@@ -18,12 +18,21 @@ class Settings(BaseSettings):
     # Comma separated purl prefixes treated as in-house code, e.g. "pkg:npm/@acme/,pkg:maven/se.acme"
     internal_purl_prefixes: str = ""
     max_sbom_bytes: int = 50 * 1024 * 1024
+    # Vulnerability data from OSV.dev
+    osv_enabled: bool = True
+    osv_url: str = "https://api.osv.dev"
+    osv_max_age_hours: int = 24
+    # Block versions with a known vulnerability at or above this severity: LOW, MODERATE, HIGH or CRITICAL.
+    # Empty = only report vulnerabilities, never block on them.
+    block_on_severity: str = ""
 
     @property
     def secure_cookies(self) -> bool:
         return not self.dev_mode
 
     def validate_for_startup(self) -> None:
+        if self.block_on_severity.strip().upper() not in ("", "LOW", "MODERATE", "MEDIUM", "HIGH", "CRITICAL"):
+            raise RuntimeError("SBOMINATOR_BLOCK_ON_SEVERITY must be empty, LOW, MODERATE, HIGH or CRITICAL")
         weak = not self.secret_key or len(self.secret_key) < 32 or self.secret_key.lower().startswith("change-me")
         if weak and not self.dev_mode:
             raise RuntimeError(

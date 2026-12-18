@@ -3,3 +3,8 @@
 {%- endmacro %}
 {% macro new_badge(pkg) -%}{% if pkg.is_new %}<span class="badge b-new">NEW</span>{% endif %}{%- endmacro %}
 {% macro origin(o) -%}<span class="muted">{{ 'in-house' if o.value == 'internal' else 'third-party' }}</span>{%- endmacro %}
+{% macro vulns(ver, limit=4) -%}
+{%- set ranked = ver.vulnerabilities|sort(attribute='severity_rank', reverse=True) -%}
+{%- for v in ranked[:limit] %}<a class="sev sev-{{ v.severity }}" href="{{ v.url }}" target="_blank" rel="noopener noreferrer" title="{{ v.summary }}">{{ v.id }}</a>{% endfor -%}
+{%- if ranked|length > limit %}<span class="muted"> +{{ ranked|length - limit }}</span>{% endif -%}
+{%- endmacro %}

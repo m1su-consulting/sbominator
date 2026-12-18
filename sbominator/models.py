@@ -127,6 +127,38 @@ class Package(Base):
         return is_new(self)
 
 
+class Vulnerability(Base):
+    """A known vulnerability from OSV.dev (GHSA, CVE, PYSEC, ...)."""
+
+    __tablename__ = "vulnerabilities"
+
+    id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    severity: Mapped[str] = mapped_column(String(20), default="UNKNOWN")  # LOW|MODERATE|HIGH|CRITICAL|UNKNOWN
+    aliases: Mapped[list] = mapped_column(JSON, default=list)
+    published: Mapped[datetime | None] = mapped_column(TS)
+    modified: Mapped[datetime | None] = mapped_column(TS)
+    fetched_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+    @property
+    def url(self) -> str:
+        return f"https://osv.dev/vulnerability/{self.id}"
+
+    @property
+    def severity_rank(self) -> int:
+        from sbominator.services.osv import severity_rank
+
+        return severity_rank(self.severity)
+
+
+class VersionVulnerability(Base):
+    __tablename__ = "version_vulnerabilities"
+
+    version_id: Mapped[int] = mapped_column(ForeignKey("package_versions.id", ondelete="CASCADE"), primary_key=True)
+    vulnerability_id: Mapped[str] = mapped_column(ForeignKey("vulnerabilities.id", ondelete="CASCADE"),
+                                                  primary_key=True, index=True)
+
+
 class PackageVersion(Base):
     __tablename__ = "package_versions"
     __table_args__ = (UniqueConstraint("package_id", "version"),)
@@ -139,8 +171,17 @@ class PackageVersion(Base):
     first_seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
     reviewed_at: Mapped[datetime | None] = mapped_column(TS)
     reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    vulns_checked_at: Mapped[datetime | None] = mapped_column(TS)
 
     package: Mapped[Package] = relationship(back_populates="versions")
+    vulnerabilities: Mapped[list[Vulnerability]] = relationship(
+        secondary="version_vulnerabilities", order_by="Vulnerability.id", viewonly=True)
+
+    @property
+    def worst_vulnerability(self) -> Vulnerability | None:
+        from sbominator.services.osv import severity_rank
+
+        return max(self.vulnerabilities, key=lambda v: severity_rank(v.severity), default=None)
 
     @property
     def effective_status(self) -> Status:
@@ -160,6 +201,8 @@ class PackageVersion(Base):
             return "range " + rule.spec.replace("|", " and ")
         if isinstance(rule, NamespaceRule):
             return f"namespace {rule.prefix}"
+        if isinstance(rule, Vulnerability):
+            return f"vulnerable: {rule.id} ({rule.severity})"
         return ""
 
     @property

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, new_badge %}
+{% from "_macros.html" import status, new_badge, vulns %}
 {% block title %}Overview{% endblock %}
 {% block content %}
 <h1>Overview</h1>
@@ -28,6 +28,18 @@
     {% else %}<tr><td class="empty">No project currently uses a blocked dependency.</td></tr>{% endfor %}
     </tbody></table>
   </div>
+</div>
+<div class="card flush">
+  <h2>Known vulnerabilities in use ({{ vulnerable_count }})</h2>
+  <table>
+    <thead><tr><th>Package</th><th>Version</th><th class="num">Projects</th><th>Vulnerabilities</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for v, n in vulnerable %}
+      <tr><td><a href="/packages/{{ v.package_id }}" class="mono">{{ v.package.key|purl }}</a></td><td class="mono">{{ v.version }}</td>
+        <td class="num">{{ n }}</td><td>{{ vulns(v, 3) }}</td><td>{{ status(v.effective_status) }}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">No known vulnerabilities in any project's latest SBOM.</td></tr>{% endfor %}
+    </tbody>
+  </table>
 </div>
 <div class="card flush">
   <h2>Latest SBOMs</h2>

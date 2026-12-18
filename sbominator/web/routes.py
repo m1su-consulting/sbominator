@@ -157,7 +157,17 @@ def dashboard(request: Request, session: DB, user: CurrentUser):
     newest = session.scalars(
         select(Package).where(new_clause(session)).order_by(Package.first_seen_at.desc()).limit(8)
     ).all()
-    return render(request, "dashboard.html", user, new_count=new_count, blocked_pkgs=blocked_pkgs,
+    usage = _current_usage()
+    vulnerable = session.execute(
+        select(PackageVersion, func.count(func.distinct(usage.c.project_id)))
+        .join(usage, usage.c.version_id == PackageVersion.id)
+        .where(PackageVersion.vulnerabilities.any())
+        .options(selectinload(PackageVersion.package), selectinload(PackageVersion.vulnerabilities))
+        .group_by(PackageVersion.id)
+    ).all()
+    vulnerable.sort(key=lambda r: (-r[0].worst_vulnerability.severity_rank, -r[1]))
+    return render(request, "dashboard.html", user, vulnerable=vulnerable[:10], vulnerable_count=len(vulnerable),
+                  new_count=new_count, blocked_pkgs=blocked_pkgs,
                   total_pkgs=total_pkgs, project_count=project_count, failing=failing, recent=recent,
                   newest=newest)
 
@@ -271,7 +281,8 @@ def bulk_review(
 
 @router.get("/packages/{package_id}")
 def package_detail(request: Request, session: DB, user: CurrentUser, package_id: int):
-    pkg = session.get(Package, package_id, options=[selectinload(Package.versions), selectinload(Package.reviewed_by),
+    pkg = session.get(Package, package_id, options=[selectinload(Package.versions).selectinload(PackageVersion.vulnerabilities),
+                                                    selectinload(Package.reviewed_by),
                                                     selectinload(Package.range_rules)])
     if pkg is None:
         raise HTTPException(404)
@@ -388,7 +399,8 @@ def projects(request: Request, session: DB, user: CurrentUser, q: str = "", only
 
 @router.get("/projects/{project_id}")
 def project_detail(
-    request: Request, session: DB, user: CurrentUser, project_id: int, status: str = "", new: str = "", q: str = ""
+    request: Request, session: DB, user: CurrentUser, project_id: int, status: str = "", new: str = "", q: str = "",
+    vulnerable: str = "",
 ):
     project = session.get(Project, project_id, options=[selectinload(Project.last_submission)])
     if project is None:
@@ -397,7 +409,8 @@ def project_detail(
     stmt = (
         select(PackageVersion).join(usage, usage.c.version_id == PackageVersion.id)
         .join(Package, Package.id == PackageVersion.package_id)
-        .options(selectinload(PackageVersion.package).selectinload(Package.range_rules))
+        .options(selectinload(PackageVersion.package).selectinload(Package.range_rules),
+                 selectinload(PackageVersion.vulnerabilities))
         .order_by(new_clause(session).desc(), Package.key, PackageVersion.version)
     )
     if new == "1":
@@ -407,13 +420,15 @@ def project_detail(
     deps = session.scalars(stmt).all()
     if status in ("allowed", "blocked"):
         deps = [d for d in deps if d.effective_status.value == status]
+    if vulnerable == "1":
+        deps = [d for d in deps if d.vulnerabilities]
     submissions = session.scalars(
         select(SbomSubmission).where(SbomSubmission.project_id == project.id)
         .order_by(SbomSubmission.received_at.desc()).limit(20)
     ).all()
     stats = _live_project_stats(session, [project.id]).get(project.id, {"total": 0, "blocked": 0, "new": 0})
     return render(request, "project.html", user, project=project, deps=deps, submissions=submissions, stats=stats,
-                  status=status, new=new, q=q)
+                  status=status, new=new, q=q, vulnerable=vulnerable)
 
 
 # ------------------------------------------------------------------ audit
@@ -434,7 +449,7 @@ def admin(request: Request, session: DB, user: Owner):
     users = session.scalars(select(User).order_by(User.username)).all()
     keys = session.scalars(select(ApiKey).order_by(ApiKey.created_at.desc())).all()
     new_key = request.session.pop("new_key", None)
-    return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key)
+    return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings())
 
 
 @router.post("/admin/users", dependencies=[CSRF])
