@@ -154,7 +154,7 @@ Hex, Pub, CRAN and more.
 
 ## Running
 
-With the published image (each release is tagged with its version, e.g. `:0.1.0`; `latest` follows `main`):
+With the published image (each release is tagged with its version, e.g. `:0.1.0`; `latest` is the newest release and `edge` follows `main`):
 
 ```sh
 docker run -d -p 8000:8000 \
