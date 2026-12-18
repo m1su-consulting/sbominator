@@ -406,3 +406,11 @@ def test_active_directory_nested_groups_and_disabled_accounts(monkeypatch):
     assert entry.groups == {"SBOM Owners", "Nested"} and not entry.enabled
     assert "(sAMAccountName=bo\\2a)" in searches[0][1]  # filter input is escaped
     assert searches[1] == (f"OU=Groups,{BASE}", f"(member:1.2.840.113556.1.4.1941:=CN=Bo \\28x\\29,OU=Users,{BASE})")
+
+
+@pytest.mark.parametrize("target", ["//evil.example", "/\\evil.example", "https://evil.example", "/\tx"])
+def test_login_never_redirects_off_site(client, session, target):
+    make_user(session, "bob", Role.reporter)
+    r = client.post("/login", data={"username": "bob", "password": "password123", "next": target},
+                    follow_redirects=False)
+    assert r.headers["location"] == "/"

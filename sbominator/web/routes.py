@@ -106,7 +106,11 @@ def _qs(params: dict, **override) -> str:
 
 # ------------------------------------------------------------------ auth
 def _safe_next(next: str | None) -> str:
-    return next if next and next.startswith("/") and not next.startswith("//") else "/"
+    """Only paths on this site: not //host, and not /\\host, which browsers also read as another host."""
+    next = next or "/"
+    if not next.startswith("/") or next.startswith("//") or "\\" in next or not next.isprintable():
+        return "/"
+    return next
 
 
 def _login_page(request: Request, next: str, error: str | None, status: int = 200) -> HTMLResponse:
@@ -159,7 +163,10 @@ def oidc_callback(request: Request, session: DB, code: str = "", state: str = ""
         return _login_page(request, next, str(e), 403)
     request.session.clear()
     request.session["uid"] = user.id
-    return RedirectResponse(_safe_next(next), status_code=303)
+    next = _safe_next(next)
+    if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
+        next = "/"
+    return RedirectResponse(next, status_code=303)
 
 
 @router.post("/login")
@@ -182,7 +189,10 @@ def login(
     session.commit()
     request.session.clear()
     request.session["uid"] = user.id
-    return RedirectResponse(_safe_next(next), status_code=303)
+    next = _safe_next(next)
+    if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
+        next = "/"
+    return RedirectResponse(next, status_code=303)
 
 
 @router.post("/logout", dependencies=[CSRF])
