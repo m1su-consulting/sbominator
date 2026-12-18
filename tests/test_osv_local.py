@@ -62,6 +62,17 @@ def local(monkeypatch):
     ("golang", {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}, "v1.2.0", False),
     ("npm", {"type": "SEMVER", "events": [{"introduced": "1.0.0"}]}, "9.9.9", True),
     ("npm", {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.0.0"}]}, "not a version", False),
+    # an event that cannot be parsed is skipped, like OSV.dev does (real PyPI data for neutron)
+    ("pypi", {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "7.2.0-12.1"}, {"introduced": "8.0.0"},
+                                              {"fixed": "8.3.0-11.1"}]}, "24.0.2", True),
+    ("pypi", {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"last_affected": "2.10.0-NA"}]}, "1.9.0", False),
+    # Maven: 5.2.0 and 5.2.0.RELEASE are the same version
+    ("maven", {"type": "ECOSYSTEM", "events": [{"introduced": "5.2.0.RELEASE"}, {"fixed": "5.2.3.RELEASE"}]},
+     "5.2.0", True),
+    ("maven", {"type": "ECOSYSTEM", "events": [{"introduced": "5.2.0.RELEASE"}, {"fixed": "5.2.3.RELEASE"}]},
+     "5.2.3.RELEASE", False),
+    ("pypi", {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "7.2.0-12.1"}, {"introduced": "8.0.0"},
+                                              {"fixed": "8.3.0"}]}, "8.3.1", False),
 ])
 def test_range_matching(purl_type, rng, version, expected):
     assert affects({"versions": [], "ranges": [rng]}, purl_type, version) is expected
@@ -70,6 +81,7 @@ def test_range_matching(purl_type, rng, version, expected):
 def test_explicit_versions_and_git_ranges_ignored():
     row = {"versions": ["1.0.0"], "ranges": [{"type": "GIT", "events": [{"introduced": "0"}]}]}
     assert affects(row, "npm", "1.0.0") and not affects(row, "npm", "1.0.1")
+    assert affects({"versions": ["3.3"], "ranges": []}, "pypi", "3.3.0")  # PEP 440: same version
 
 
 def test_names():

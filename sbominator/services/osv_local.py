@@ -65,8 +65,15 @@ def _version_class(purl_type: str, range_type: str):
     return RANGE_CLASS_BY_SCHEMES[scheme].version_class
 
 
+_MAVEN_RELEASE = re.compile(r"[.-](release|final|ga)$", re.I)
+
+
 def _clean(purl_type: str, version: str) -> str:
-    return version[1:] if purl_type == "golang" and version.startswith("v") else version
+    if purl_type == "golang" and version.startswith("v"):
+        return version[1:]
+    if purl_type == "maven":  # Maven treats 5.2.0.RELEASE, 5.2.0.Final and 5.2.0 as the same version
+        return _MAVEN_RELEASE.sub("", version)
+    return version
 
 
 def _in_range(rng: dict, purl_type: str, version: str) -> bool:
@@ -74,31 +81,62 @@ def _in_range(rng: dict, purl_type: str, version: str) -> bool:
     cls = _version_class(purl_type, rng.get("type", ""))
     try:
         v = cls(_clean(purl_type, version))
-        events = []
-        for ev in rng.get("events") or []:
-            (kind, raw), = ev.items()
-            if kind not in ("introduced", "fixed", "last_affected"):
-                continue  # "limit" only narrows git ranges
-            at = None if raw == "0" else cls(_clean(purl_type, raw))
-            events.append((at, kind))
     except Exception:  # a version this scheme cannot parse: no verdict from this range
         return False
-    events.sort(key=lambda e: (0,) if e[0] is None else (1, e[0]))
+    # Like OSV.dev, an event version the scheme cannot parse (e.g. "7.2.0-12.1" or "2.10.0-NA" on PyPI) sorts
+    # below every real version, right after "0".
+    events = []
+    for ev in rng.get("events") or []:
+        if len(ev) != 1:
+            continue
+        (kind, raw), = ev.items()
+        if kind not in ("introduced", "fixed", "last_affected"):
+            continue  # "limit" only narrows git ranges
+        if raw == "0":
+            events.append(((0,), None, kind))
+            continue
+        try:
+            at = cls(_clean(purl_type, raw))
+        except Exception:
+            events.append(((1,), None, kind))
+            continue
+        events.append(((2, at), at, kind))
+    events.sort(key=lambda e: e[0])
     affected = False
-    for at, kind in events:
+    for _, at, kind in events:
         if kind == "introduced" and (at is None or v >= at):
             affected = True
-        elif kind == "fixed" and at is not None and v >= at:
+        elif kind == "fixed" and (at is None or v >= at):
             affected = False
-        elif kind == "last_affected" and at is not None and v > at:
+        elif kind == "last_affected" and (at is None or v > at):
             affected = False
     return affected
+
+
+def _listed(versions: list[str], purl_type: str, version: str) -> bool:
+    """Is the version in the record's explicit list? Compared as versions, so PyPI 3.3.0 == 3.3."""
+    if not versions:
+        return False
+    if version in versions:
+        return True
+    cls = _version_class(purl_type, "ECOSYSTEM")
+    try:
+        v = cls(_clean(purl_type, version))
+    except Exception:
+        return False
+    for raw in versions:
+        try:
+            if cls(_clean(purl_type, raw)) == v:
+                return True
+        except Exception:
+            continue
+    return False
 
 
 def affects(row: OsvAffected | dict, purl_type: str, version: str) -> bool:
     versions = row["versions"] if isinstance(row, dict) else row.versions
     ranges = row["ranges"] if isinstance(row, dict) else row.ranges
-    if version in (versions or []) or _clean(purl_type, version) in (versions or []):
+    if _listed(versions, purl_type, version):
         return True
     return any(_in_range(r, purl_type, version) for r in ranges or []
                if r.get("type") in ("ECOSYSTEM", "SEMVER"))
@@ -187,8 +225,7 @@ def import_records(session: Session, records: Iterable[dict], source: str = "") 
             continue
         if doc.get("withdrawn"):
             stats["withdrawn"] += 1
-        for a in doc.get("affected") or []:
-            eco = _ecosystem((a.get("package") or {}).get("ecosystem", ""))
+        for eco in {_ecosystem((a.get("package") or {}).get("ecosystem", "")) for a in doc.get("affected") or []}:
             if eco:
                 seen[eco] = seen.get(eco, 0) + 1
         batch.append(doc)
@@ -197,10 +234,14 @@ def import_records(session: Session, records: Iterable[dict], source: str = "") 
             batch = []
     if batch:
         stats["records"] += _flush(session, batch, now)
-    for eco, n in seen.items():
+    # An ecosystem's zip also holds records that affect a few packages elsewhere (e.g. a Maven advisory that
+    # also names an npm package). Only count an ecosystem as imported when it is a real part of this import.
+    total = max(sum(seen.values()), 1)
+    main = {eco: n for eco, n in seen.items() if n * 10 >= total}
+    for eco, n in main.items():
         session.merge(OsvImport(ecosystem=eco, imported_at=now, records=n, source=source[:1000]))
     session.commit()
-    stats["ecosystems"] = seen
+    stats["ecosystems"] = main
     return stats
 
 
