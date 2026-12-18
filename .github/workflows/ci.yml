@@ -4,9 +4,15 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      code-quality: write  # upload coverage to GitHub Code Quality
     services:
       postgres:
         image: postgres:16
@@ -23,8 +29,21 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e '.[dev]'
-      - run: pytest -q
+
+      - name: Tests with coverage (fails under 90 %)
+        run: pytest -q --cov --cov-report=term --cov-report=xml:coverage.xml
+
       - name: Migrations match the models
         env:
           SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator_test
         run: alembic check
+
+      - name: Upload coverage to GitHub
+        # Needs Code Quality enabled for the repository (Settings → Code quality).
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/upload-code-coverage@v1
+        with:
+          file: coverage.xml
+          language: Python
+          label: code-coverage/pytest
