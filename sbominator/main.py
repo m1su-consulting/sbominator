@@ -12,7 +12,7 @@ from sbominator.web.routes import router as web_router
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="SBOMinator", version="0.1.0")
+    app = FastAPI(title="SBOMinator", version="0.1.0", description="Developed by M1SU Consulting. Apache-2.0.")
     app.add_middleware(SessionMiddleware, secret_key=get_settings().secret_key,
                        session_cookie="sbominator_session", same_site="lax", https_only=False)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")

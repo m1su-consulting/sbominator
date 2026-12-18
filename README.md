@@ -1,5 +1,7 @@
 # SBOMinator
 
+Developed by **M1SU Consulting**.
+
 Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
 - CI pipelines send CycloneDX (JSON or XML) or SPDX (JSON) SBOMs to an API.
@@ -103,4 +105,10 @@ pytest
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). You may use, modify and distribute it, also commercially.
+Copyright 2026 M1SU Consulting. Licensed under the Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+You may use, modify and distribute it, also commercially, as long as the license and notice are kept.
+
+## Contributing
+
+Pull requests are welcome. All changes to `main` go through pull requests and are reviewed and merged by
+M1SU Consulting.

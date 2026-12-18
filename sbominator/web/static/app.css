@@ -106,3 +106,4 @@ dl.meta dd { margin: 0; }
 .login .brand { font-size: 22px; display: block; text-align: center; margin-bottom: 20px; }
 .login input { width: 100%; }
 .login button { width: 100%; margin-top: 6px; }
+.foot { max-width: 1200px; margin: 0 auto; padding: 0 24px 32px; color: var(--muted); font-size: 12px; }
