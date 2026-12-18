@@ -1,0 +1,125 @@
+"""Export and import of decisions (the allow/block list) as JSON."""
+
+from datetime import datetime, timezone
+
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from sbominator.models import AuditEvent, Origin, Package, PackageVersion, Status, User
+from sbominator.services.evaluate import origin_for
+from sbominator.services.sbom import SbomError, dependency_from_purl
+
+EXPORT_FORMAT = "sbominator-policy"
+EXPORT_VERSION = 1
+
+
+class VersionRule(BaseModel):
+    version: str
+    status: Status
+    note: str = ""
+
+
+class PackageRule(BaseModel):
+    package: str = Field(description="purl without version, e.g. pkg:npm/lodash")
+    status: Status
+    origin: Origin | None = None
+    note: str = ""
+    reviewed: bool = True
+    versions: list[VersionRule] = []
+
+    @field_validator("package")
+    @classmethod
+    def _normalise(cls, v: str) -> str:
+        try:
+            dep = dependency_from_purl(v)
+        except SbomError as e:
+            raise ValueError(str(e)) from e
+        if dep.version:
+            raise ValueError("package must not include a version; use 'versions' for version rules")
+        return dep.package_key
+
+
+class PolicyDocument(BaseModel):
+    format: str = EXPORT_FORMAT
+    version: int = EXPORT_VERSION
+    exported_at: datetime | None = None
+    packages: list[PackageRule]
+
+    @field_validator("format")
+    @classmethod
+    def _fmt(cls, v: str) -> str:
+        if v != EXPORT_FORMAT:
+            raise ValueError(f"format must be {EXPORT_FORMAT!r}")
+        return v
+
+
+def package_rule(pkg: Package) -> PackageRule:
+    return PackageRule(
+        package=pkg.key, status=pkg.status, origin=pkg.origin, note=pkg.note, reviewed=pkg.reviewed_at is not None,
+        versions=[VersionRule(version=v.version, status=v.status_override, note=v.note)
+                  for v in sorted(pkg.versions, key=lambda v: v.version) if v.status_override is not None],
+    )
+
+
+def export_policy(session: Session, include_unreviewed: bool = False) -> PolicyDocument:
+    stmt = select(Package).options(selectinload(Package.versions)).order_by(Package.key)
+    pkgs = session.scalars(stmt).all()
+    rules = [package_rule(p) for p in pkgs
+             if include_unreviewed or p.reviewed_at is not None or any(v.status_override for v in p.versions)]
+    return PolicyDocument(exported_at=datetime.now(timezone.utc), packages=rules)
+
+
+def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry_run: bool = False,
+                  source: str = "import") -> dict:
+    """Create or update packages and version rules. Packages not in the document are left unchanged."""
+    now = datetime.now(timezone.utc)
+    stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0}
+    existing = {p.key: p for p in session.scalars(
+        select(Package).options(selectinload(Package.versions))
+        .where(Package.key.in_([r.package for r in doc.packages] or [""])))}
+    for rule in doc.packages:
+        pkg = existing.get(rule.package)
+        dep = dependency_from_purl(rule.package)
+        if pkg is None:
+            pkg = Package(key=dep.package_key, purl_type=dep.purl_type, namespace=dep.namespace, name=dep.name,
+                          origin=rule.origin or origin_for(dep), status=rule.status, note=rule.note,
+                          first_seen_at=now, versions=[])
+            session.add(pkg)
+            existing[pkg.key] = pkg
+            stats["created"] += 1
+            changed = True
+        else:
+            changed = (pkg.status != rule.status or pkg.note != rule.note
+                       or (rule.origin is not None and pkg.origin != rule.origin)
+                       or (rule.reviewed and pkg.reviewed_at is None))
+            pkg.status = rule.status
+            pkg.note = rule.note
+            if rule.origin is not None:
+                pkg.origin = rule.origin
+            stats["updated" if changed else "unchanged"] += 1
+        if rule.reviewed and changed:
+            pkg.reviewed_at = now
+            pkg.reviewed_by_id = actor.id if actor else None
+        versions = {v.version: v for v in pkg.versions}
+        for vr in rule.versions:
+            ver = versions.get(vr.version)
+            if ver is None:
+                ver = PackageVersion(version=vr.version, first_seen_at=now)
+                pkg.versions.append(ver)
+            ver.status_override = vr.status
+            ver.note = vr.note
+            ver.reviewed_at = now
+            ver.reviewed_by_id = actor.id if actor else None
+            stats["version_rules"] += 1
+        if changed or rule.versions:
+            session.flush()
+            session.add(AuditEvent(actor_user_id=actor.id if actor else None, action="package_imported",
+                                   target_type="package", target_id=pkg.id,
+                                   details={"key": pkg.key, "status": rule.status.value, "note": rule.note,
+                                            "source": source}))
+    if dry_run:
+        session.rollback()
+    else:
+        session.commit()
+    return {**stats, "dry_run": dry_run}

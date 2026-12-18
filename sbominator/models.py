@@ -42,6 +42,11 @@ class Status(str, enum.Enum):
     blocked = "blocked"
 
 
+class KeyScope(str, enum.Enum):
+    submit = "submit"  # send/check SBOMs and read the list (CI pipelines)
+    admin = "admin"  # also import decisions
+
+
 class Origin(str, enum.Enum):
     internal = "internal"
     third_party = "third_party"
@@ -73,6 +78,8 @@ class ApiKey(Base):
     name: Mapped[str] = mapped_column(String(200))
     prefix: Mapped[str] = mapped_column(String(16), index=True)
     key_hash: Mapped[str] = mapped_column(String(128), unique=True)
+    scope: Mapped[KeyScope] = mapped_column(_enum(KeyScope, "key_scope"), default=KeyScope.submit,
+                                            server_default=KeyScope.submit.value)
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
     last_used_at: Mapped[datetime | None] = mapped_column(TS)

@@ -7,7 +7,7 @@ import sys
 from sqlalchemy import select
 
 from sbominator.db import get_session
-from sbominator.models import Role, User
+from sbominator.models import KeyScope, Role, User
 from sbominator.security import create_api_key, hash_password
 
 
@@ -21,6 +21,8 @@ def main(argv: list[str] | None = None) -> int:
     u.add_argument("--password", help="Prompted for if omitted")
     k = sub.add_parser("create-api-key", help="Create an API key for CI pipelines")
     k.add_argument("name")
+    k.add_argument("--scope", choices=[s.value for s in KeyScope], default="submit",
+                   help="submit: send/check SBOMs and read the list; admin: also import decisions")
     args = ap.parse_args(argv)
 
     session = next(get_session())
@@ -34,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         session.commit()
         print(f"Created {args.role} {args.username}")
     elif args.cmd == "create-api-key":
-        _, plain = create_api_key(session, args.name, None)
+        _, plain = create_api_key(session, args.name, None, KeyScope(args.scope))
         print(plain)
     return 0
 

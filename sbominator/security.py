@@ -6,7 +6,7 @@ import bcrypt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from sbominator.models import ApiKey, AuditEvent, User
+from sbominator.models import ApiKey, AuditEvent, KeyScope, User
 
 API_KEY_PREFIX = "sbom_"
 
@@ -26,15 +26,17 @@ def _hash_key(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def create_api_key(session: Session, name: str, created_by: User | None) -> tuple[ApiKey, str]:
+def create_api_key(
+    session: Session, name: str, created_by: User | None, scope: KeyScope = KeyScope.submit
+) -> tuple[ApiKey, str]:
     """Returns the stored row and the plaintext key (shown once)."""
     plain = API_KEY_PREFIX + secrets.token_urlsafe(32)
-    row = ApiKey(name=name, prefix=plain[: len(API_KEY_PREFIX) + 6], key_hash=_hash_key(plain),
+    row = ApiKey(name=name, prefix=plain[: len(API_KEY_PREFIX) + 6], key_hash=_hash_key(plain), scope=scope,
                  created_by_id=created_by.id if created_by else None)
     session.add(row)
     session.flush()
     session.add(AuditEvent(actor_user_id=created_by.id if created_by else None, action="api_key_created",
-                           target_type="api_key", target_id=row.id, details={"name": name}))
+                           target_type="api_key", target_id=row.id, details={"name": name, "scope": scope.value}))
     session.commit()
     return row, plain
 

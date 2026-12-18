@@ -4,9 +4,10 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import unquote, urlencode
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -14,6 +15,7 @@ from sbominator.deps import DB, current_user, current_user_optional, owner_user
 from sbominator.models import (
     ApiKey,
     AuditEvent,
+    KeyScope,
     Origin,
     Package,
     PackageVersion,
@@ -24,6 +26,7 @@ from sbominator.models import (
     Status,
     User,
 )
+from sbominator.services.policy import PolicyDocument, import_policy
 from sbominator.security import authenticate_user, create_api_key, hash_password
 
 router = APIRouter(include_in_schema=False)
@@ -408,10 +411,13 @@ def admin_toggle_user(request: Request, session: DB, user: Owner, user_id: int):
 
 
 @router.post("/admin/keys", dependencies=[CSRF])
-def admin_create_key(request: Request, session: DB, user: Owner, name: Annotated[str, Form()]):
+def admin_create_key(request: Request, session: DB, user: Owner, name: Annotated[str, Form()],
+                     scope: Annotated[str, Form()] = "submit"):
     if not name.strip():
         return back(request, "/admin", "Give the key a name")
-    _, plain = create_api_key(session, name.strip(), user)
+    if scope not in ("submit", "admin"):
+        raise HTTPException(400, "Unknown scope")
+    _, plain = create_api_key(session, name.strip(), user, KeyScope(scope))
     request.session["new_key"] = plain
     return back(request, "/admin")
 
@@ -425,3 +431,23 @@ def admin_revoke_key(request: Request, session: DB, user: Owner, key_id: int):
     _audit(session, user, "api_key_revoked", "api_key", k.id, name=k.name)
     session.commit()
     return back(request, "/admin", f"Revoked {k.name}")
+
+
+@router.post("/admin/policy", dependencies=[CSRF])
+async def admin_import_policy(
+    request: Request, session: DB, user: Owner,
+    file: Annotated[UploadFile, File()], dry_run: Annotated[str, Form()] = "",
+):
+    raw = await file.read(20 * 1024 * 1024 + 1)
+    if len(raw) > 20 * 1024 * 1024:
+        return back(request, "/admin", "File too large (max 20 MB)")
+    try:
+        doc = PolicyDocument.model_validate_json(raw)
+    except ValidationError as e:
+        first = e.errors()[0]
+        where = ".".join(str(x) for x in first.get("loc", ()))
+        return back(request, "/admin", f"Import failed: {where}: {first.get('msg')}")
+    r = import_policy(session, doc, actor=user, dry_run=dry_run == "1", source="admin upload")
+    prefix = "Dry run, nothing saved: would have" if r["dry_run"] else "Imported:"
+    return back(request, "/admin", f"{prefix} created {r['created']}, updated {r['updated']}, "
+                                   f"unchanged {r['unchanged']}, {r['version_rules']} version rule(s)")

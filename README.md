@@ -20,12 +20,17 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 ## API
 
 Authenticate with an API key (created under **Admin**) in `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+Keys have a scope: `submit` (send/check SBOMs and read the list, for CI) or `admin` (also import decisions).
 The SBOM is the raw request body, or a multipart field named `file`.
 
 | Endpoint | What it does |
 |----------|--------------|
 | `POST /api/v1/sbom?project=<path>` | Evaluates the SBOM, registers unseen packages/versions as allowed-but-new, and records them as the project's current dependencies. The project (e.g. `acme/payments/api`) is created on first use. |
 | `POST /api/v1/check` | Evaluates the SBOM only. **Nothing is stored.** |
+| `GET /api/v1/lookup?purl=<purl>` | Verdict for a single purl, e.g. `pkg:npm/lodash@4.17.21`. Nothing is stored. |
+| `GET /api/v1/packages` | Lists packages and decisions. Filters: `status`, `origin`, `new`, `q`, `limit`, `offset`. |
+| `GET /api/v1/policy` | Exports all decisions (reviewed packages and version rules) as JSON. `?include_unreviewed=true` adds the rest. |
+| `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin-scoped** key. `?dry_run=true` reports what would change. |
 
 Response (both endpoints):
 
@@ -55,6 +60,18 @@ for a ready CI gate.
 - A **package** is a purl without version (`pkg:npm/lodash`). Approving or blocking applies to all versions.
 - A **version** can override its package (`Block this version` / `Allow this version`) on the package page.
 - Every decision is logged with who, when and the note, under **History**.
+- Decisions can be exported and imported as JSON (`sbominator-policy` format) under **Admin** or through the API,
+  for backups, migrating from another tool or keeping the list in git:
+
+  ```json
+  {"format": "sbominator-policy", "version": 1, "packages": [
+    {"package": "pkg:npm/event-stream", "status": "blocked", "note": "Compromised in 2018"},
+    {"package": "pkg:maven/org.apache.logging.log4j/log4j-core", "status": "allowed",
+     "versions": [{"version": "2.14.1", "status": "blocked", "note": "Log4Shell"}]}
+  ]}
+  ```
+
+  Importing creates or updates the listed packages and leaves all others unchanged.
 - purls are normalised per the purl spec (e.g. lower-cased npm/PyPI names, PyPI `_`/`.` → `-`).
   Components without a purl become `pkg:generic/<name>@<version>`.
 
@@ -77,7 +94,7 @@ pip install -e '.[dev]'
 cp .env.example .env            # adjust database URL and secret
 alembic upgrade head
 python -m sbominator.cli create-user admin --role owner
-python -m sbominator.cli create-api-key "local testing"
+python -m sbominator.cli create-api-key "local testing"          # add --scope admin to allow imports
 uvicorn sbominator.main:app --reload
 ```
 
