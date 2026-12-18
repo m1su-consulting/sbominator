@@ -115,6 +115,8 @@ class Package(Base):
     reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
     versions: Mapped[list["PackageVersion"]] = relationship(back_populates="package")
+    range_rules: Mapped[list["RangeRule"]] = relationship(back_populates="package", cascade="all, delete-orphan",
+                                                          order_by="RangeRule.id")
     reviewed_by: Mapped[User | None] = relationship()
 
     @property
@@ -139,11 +141,36 @@ class PackageVersion(Base):
 
     @property
     def effective_status(self) -> Status:
-        return self.status_override or self.package.status
+        from sbominator.services.ranges import decide
+
+        return decide(self.package, self)[0]
+
+    @property
+    def matched_range(self) -> "RangeRule | None":
+        from sbominator.services.ranges import decide
+
+        return decide(self.package, self)[2]
 
     @property
     def purl(self) -> str:
         return f"{self.package.key}@{self.version}" if self.version else self.package.key
+
+
+class RangeRule(Base):
+    """Allow or block every version of a package that falls in a range, e.g. ``<2.17.1``."""
+
+    __tablename__ = "range_rules"
+    __table_args__ = (UniqueConstraint("package_id", "spec", "status"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    package_id: Mapped[int] = mapped_column(ForeignKey("packages.id", ondelete="CASCADE"), index=True)
+    spec: Mapped[str] = mapped_column(String(500))  # vers constraints, e.g. ">=2.0.0|<2.17.1"
+    status: Mapped[Status] = mapped_column(_enum(Status, "status"))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+    package: Mapped[Package] = relationship(back_populates="range_rules")
 
 
 class SbomSubmission(Base):

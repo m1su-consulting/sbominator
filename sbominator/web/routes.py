@@ -15,6 +15,7 @@ from sbominator.deps import DB, current_user, current_user_optional, owner_user
 from sbominator.models import (
     ApiKey,
     AuditEvent,
+    RangeRule,
     KeyScope,
     Origin,
     Package,
@@ -26,6 +27,8 @@ from sbominator.models import (
     Status,
     User,
 )
+from sbominator.services.ranges import RangeError
+from sbominator.services.ranges import validate as validate_range
 from sbominator.services.policy import PolicyDocument, import_policy
 from sbominator.security import authenticate_user, create_api_key, hash_password
 
@@ -155,23 +158,25 @@ def _current_usage(project: Project | None = None):
 
 
 def _live_project_stats(session: Session, project_ids: list[int] | None = None) -> dict[int, dict]:
-    """Counts per project based on the current list, not on the snapshot taken when the SBOM arrived."""
+    """Counts per project based on the current list, not on the snapshot taken when the SBOM arrived.
+
+    Evaluated in Python because range rules need ecosystem-aware version comparison.
+    """
     usage = _current_usage()
-    effective = func.coalesce(PackageVersion.status_override, Package.status)
     stmt = (
-        select(
-            usage.c.project_id,
-            func.count().label("total"),
-            func.count().filter(effective == Status.blocked).label("blocked"),
-            func.count().filter(Package.reviewed_at.is_(None)).label("new"),
-        )
+        select(usage.c.project_id, PackageVersion)
         .join(PackageVersion, PackageVersion.id == usage.c.version_id)
-        .join(Package, Package.id == PackageVersion.package_id)
-        .group_by(usage.c.project_id)
+        .options(selectinload(PackageVersion.package).selectinload(Package.range_rules))
     )
     if project_ids is not None:
         stmt = stmt.where(usage.c.project_id.in_(project_ids or [-1]))
-    return {r.project_id: {"total": r.total, "blocked": r.blocked, "new": r.new} for r in session.execute(stmt)}
+    stats: dict[int, dict] = {}
+    for pid, ver in session.execute(stmt):
+        st = stats.setdefault(pid, {"total": 0, "blocked": 0, "new": 0})
+        st["total"] += 1
+        st["blocked"] += ver.effective_status == Status.blocked
+        st["new"] += ver.package.reviewed_at is None
+    return stats
 
 
 @router.get("/packages")
@@ -248,7 +253,8 @@ def bulk_review(
 
 @router.get("/packages/{package_id}")
 def package_detail(request: Request, session: DB, user: CurrentUser, package_id: int):
-    pkg = session.get(Package, package_id, options=[selectinload(Package.versions), selectinload(Package.reviewed_by)])
+    pkg = session.get(Package, package_id, options=[selectinload(Package.versions), selectinload(Package.reviewed_by),
+                                                    selectinload(Package.range_rules)])
     if pkg is None:
         raise HTTPException(404)
     usage = _current_usage()
@@ -262,7 +268,7 @@ def package_detail(request: Request, session: DB, user: CurrentUser, package_id:
     version_ids = [v.id for v in pkg.versions]
     history = session.scalars(
         select(AuditEvent).options(selectinload(AuditEvent.actor))
-        .where(or_(and_(AuditEvent.target_type == "package", AuditEvent.target_id == pkg.id),
+        .where(or_(and_(AuditEvent.target_type.in_(["package", "range"]), AuditEvent.target_id == pkg.id),
                    and_(AuditEvent.target_type == "version", AuditEvent.target_id.in_(version_ids or [-1]))))
         .order_by(AuditEvent.at.desc()).limit(50)
     ).all()
@@ -289,6 +295,40 @@ def package_update(
         raise HTTPException(400, "Unknown action")
     session.commit()
     return back(request, f"/packages/{pkg.id}", msg)
+
+
+@router.post("/packages/{package_id}/ranges", dependencies=[CSRF])
+def range_add(
+    request: Request, session: DB, user: Owner, package_id: int,
+    spec: Annotated[str, Form()], status: Annotated[str, Form()], note: Annotated[str, Form()] = "",
+):
+    pkg = session.get(Package, package_id, options=[selectinload(Package.range_rules)])
+    if pkg is None:
+        raise HTTPException(404)
+    if status not in ("allowed", "blocked"):
+        raise HTTPException(400, "Unknown status")
+    try:
+        norm = validate_range(pkg.purl_type, spec)
+    except RangeError as e:
+        return back(request, f"/packages/{pkg.id}", str(e))
+    if any(r.spec == norm and r.status.value == status for r in pkg.range_rules):
+        return back(request, f"/packages/{pkg.id}", "That rule already exists")
+    pkg.range_rules.append(RangeRule(spec=norm, status=Status(status), note=note, created_by_id=user.id))
+    _audit(session, user, f"range_{status}", "range", pkg.id, key=pkg.key, range=norm, note=note)
+    session.commit()
+    return back(request, f"/packages/{pkg.id}", f"Range {norm}: {status}")
+
+
+@router.post("/ranges/{rule_id}/delete", dependencies=[CSRF])
+def range_delete(request: Request, session: DB, user: Owner, rule_id: int):
+    rule = session.get(RangeRule, rule_id)
+    if rule is None:
+        raise HTTPException(404)
+    pid = rule.package_id
+    _audit(session, user, "range_removed", "range", pid, range=rule.spec, status=rule.status.value)
+    session.delete(rule)
+    session.commit()
+    return back(request, f"/packages/{pid}", f"Removed range {rule.spec}")
 
 
 @router.post("/versions/{version_id}", dependencies=[CSRF])
@@ -337,7 +377,7 @@ def project_detail(
     stmt = (
         select(PackageVersion).join(usage, usage.c.version_id == PackageVersion.id)
         .join(Package, Package.id == PackageVersion.package_id)
-        .options(selectinload(PackageVersion.package))
+        .options(selectinload(PackageVersion.package).selectinload(Package.range_rules))
         .order_by(Package.reviewed_at.is_(None).desc(), Package.key, PackageVersion.version)
     )
     if new == "1":
