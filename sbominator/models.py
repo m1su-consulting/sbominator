@@ -121,7 +121,10 @@ class Package(Base):
 
     @property
     def is_new(self) -> bool:
-        return self.reviewed_at is None
+        """Nobody has decided on this package or on a namespace above it."""
+        from sbominator.services.namespaces import is_new
+
+        return is_new(self)
 
 
 class PackageVersion(Base):
@@ -146,10 +149,18 @@ class PackageVersion(Base):
         return decide(self.package, self)[0]
 
     @property
-    def matched_range(self) -> "RangeRule | None":
+    def rule_label(self) -> str:
+        """Which rule decides this version, for display."""
         from sbominator.services.ranges import decide
 
-        return decide(self.package, self)[2]
+        if self.status_override is not None:
+            return f"version rule: {self.status_override.value}"
+        _, _, rule = decide(self.package, self)
+        if isinstance(rule, RangeRule):
+            return "range " + rule.spec.replace("|", " and ")
+        if isinstance(rule, NamespaceRule):
+            return f"namespace {rule.prefix}"
+        return ""
 
     @property
     def purl(self) -> str:
@@ -171,6 +182,25 @@ class RangeRule(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
     package: Mapped[Package] = relationship(back_populates="range_rules")
+
+
+class NamespaceRule(Base):
+    """Allow or block every package under part of a purl path, e.g. maven ``org.springframework``.
+
+    Applies to packages nobody has decided on individually; a package's own decision, its version
+    rules and its range rules take precedence. The most specific namespace rule wins.
+    """
+
+    __tablename__ = "namespace_rules"
+    __table_args__ = (UniqueConstraint("purl_type", "prefix"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purl_type: Mapped[str] = mapped_column(String(50))
+    prefix: Mapped[str] = mapped_column(String(500))  # in the ecosystem's own form, e.g. "org.springframework"
+    status: Mapped[Status] = mapped_column(_enum(Status, "status"))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
 class SbomSubmission(Base):

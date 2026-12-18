@@ -8,15 +8,16 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-{% set path = request.url.path %}
+{% set nav_path = request.url.path %}
 <header class="top"><div class="inner">
   <a class="brand" href="/">SBOM<span>inator</span></a>
   <nav class="main">
-    <a href="/" class="{{ 'active' if path == '/' }}">Overview</a>
-    <a href="/packages" class="{{ 'active' if path.startswith('/packages') }}">Dependencies</a>
-    <a href="/projects" class="{{ 'active' if path.startswith('/projects') }}">Projects</a>
-    <a href="/audit" class="{{ 'active' if path.startswith('/audit') }}">History</a>
-    {% if user.role == Role.owner %}<a href="/admin" class="{{ 'active' if path.startswith('/admin') }}">Admin</a>{% endif %}
+    <a href="/" class="{{ 'active' if nav_path == '/' }}">Overview</a>
+    <a href="/packages" class="{{ 'active' if nav_path.startswith('/packages') }}">Dependencies</a>
+    <a href="/tree" class="{{ 'active' if nav_path.startswith('/tree') }}">Namespaces</a>
+    <a href="/projects" class="{{ 'active' if nav_path.startswith('/projects') }}">Projects</a>
+    <a href="/audit" class="{{ 'active' if nav_path.startswith('/audit') }}">History</a>
+    {% if user.role == Role.owner %}<a href="/admin" class="{{ 'active' if nav_path.startswith('/admin') }}">Admin</a>{% endif %}
   </nav>
   <div class="who">
     <span>{{ user.display_name or user.username }}</span>

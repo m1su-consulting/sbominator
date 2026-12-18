@@ -2,7 +2,7 @@
 {% from "_macros.html" import status, new_badge, origin %}
 {% block title %}{{ pkg.name }}{% endblock %}
 {% block content %}
-<p class="muted"><a href="/packages">Dependencies</a> /</p>
+<p class="muted"><a href="/packages">Dependencies</a> / <a href="/tree?type={{ pkg.purl_type }}">{{ pkg.purl_type }}</a>{% for seg in tree_path %} / <a href="/tree?type={{ pkg.purl_type }}&path={{ tree_path[:loop.index]|join('.' if pkg.purl_type in ('maven','nuget','gradle') else '/')|urlencode }}">{{ seg }}</a>{% endfor %}</p>
 <div class="page-head">
   <div>
     <h1 class="mono" style="font-size:20px">{{ pkg.key|purl }} {{ new_badge(pkg) }}</h1>
@@ -14,7 +14,8 @@
   <div class="card">
     <h2>Decision</h2>
     <dl class="meta">
-      <dt>Status</dt><dd>{{ status(pkg.status) }}{% if pkg.reviewed_at is none %} <span class="muted">(default, not reviewed)</span>{% endif %}</dd>
+      <dt>Status</dt><dd>{% if pkg.reviewed_at is none and ns_rule %}{{ status(ns_rule.status) }} <span class="muted">from namespace <a href="/tree?type={{ pkg.purl_type }}&path={{ ns_rule.prefix|urlencode }}">{{ ns_rule.prefix }}</a></span>{% else %}{{ status(pkg.status) }}{% if pkg.reviewed_at is none %} <span class="muted">(default, not reviewed)</span>{% endif %}{% endif %}</dd>
+      {% if pkg.reviewed_at is not none and ns_rule %}<dt>Namespace</dt><dd class="muted">{{ ns_rule.prefix }} is {{ ns_rule.status.value }}, overridden by this package's own decision</dd>{% endif %}
       <dt>Reviewed</dt><dd>{% if pkg.reviewed_at %}{{ pkg.reviewed_at|dt }} by {{ pkg.reviewed_by.display_name if pkg.reviewed_by else '?' }}{% else %}<span class="muted">never</span>{% endif %}</dd>
       <dt>Note</dt><dd>{{ pkg.note or '—' }}</dd>
     </dl>
@@ -83,7 +84,7 @@
       <tr>
         <td class="mono">{{ v.version or '(none)' }}</td>
         <td>{{ status(v.effective_status) }}</td>
-        <td class="muted">{% if v.status_override %}version rule: {{ v.status_override.value }}{% elif v.matched_range %}range {{ v.matched_range.spec|replace('|', ' and ') }}{% else %}inherits package{% endif %}</td>
+        <td class="muted">{{ v.rule_label or 'inherits package' }}</td>
         <td class="muted">{{ v.first_seen_at|ago }}</td>
         <td class="muted">{{ v.note }}</td>
         {% if user.role == Role.owner %}

@@ -17,6 +17,7 @@ from sbominator.deps import DB, current_user, current_user_optional, owner_user
 from sbominator.models import (
     ApiKey,
     AuditEvent,
+    NamespaceRule,
     RangeRule,
     KeyScope,
     Origin,
@@ -29,6 +30,8 @@ from sbominator.models import (
     Status,
     User,
 )
+from sbominator.services import namespaces as ns
+from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, import_policy
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
@@ -139,7 +142,7 @@ def logout(request: Request):
 # ------------------------------------------------------------------ dashboard
 @router.get("/")
 def dashboard(request: Request, session: DB, user: CurrentUser):
-    new_count = session.scalar(select(func.count()).select_from(Package).where(Package.reviewed_at.is_(None)))
+    new_count = session.scalar(select(func.count()).select_from(Package).where(new_clause(session)))
     blocked_pkgs = session.scalar(select(func.count()).select_from(Package).where(Package.status == Status.blocked))
     total_pkgs = session.scalar(select(func.count()).select_from(Package))
     project_count = session.scalar(select(func.count()).select_from(Project))
@@ -152,7 +155,7 @@ def dashboard(request: Request, session: DB, user: CurrentUser):
         .order_by(SbomSubmission.received_at.desc()).limit(10)
     ).all()
     newest = session.scalars(
-        select(Package).where(Package.reviewed_at.is_(None)).order_by(Package.first_seen_at.desc()).limit(8)
+        select(Package).where(new_clause(session)).order_by(Package.first_seen_at.desc()).limit(8)
     ).all()
     return render(request, "dashboard.html", user, new_count=new_count, blocked_pkgs=blocked_pkgs,
                   total_pkgs=total_pkgs, project_count=project_count, failing=failing, recent=recent,
@@ -190,7 +193,7 @@ def _live_project_stats(session: Session, project_ids: list[int] | None = None) 
         st = stats.setdefault(pid, {"total": 0, "blocked": 0, "new": 0})
         st["total"] += 1
         st["blocked"] += ver.effective_status == Status.blocked
-        st["new"] += ver.package.reviewed_at is None
+        st["new"] += ver.package.is_new
     return stats
 
 
@@ -214,7 +217,7 @@ def packages(
     if origin in ("internal", "third_party"):
         stmt = stmt.where(Package.origin == Origin(origin))
     if new == "1":
-        stmt = stmt.where(Package.reviewed_at.is_(None))
+        stmt = stmt.where(new_clause(session))
     if project:
         like = f"{project.strip().strip('/')}%"
         in_project = (
@@ -228,7 +231,7 @@ def packages(
     total = session.scalar(select(func.count()).select_from(stmt.subquery()))
     page = max(page, 1)
     rows = session.execute(
-        stmt.order_by(Package.reviewed_at.is_(None).desc(), Package.first_seen_at.desc(), Package.key)
+        stmt.order_by(new_clause(session).desc(), Package.first_seen_at.desc(), Package.key)
         .offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
     ).all()
     return render(request, "packages.html", user, rows=rows, total=total, page=page, page_size=PAGE_SIZE,
@@ -288,7 +291,9 @@ def package_detail(request: Request, session: DB, user: CurrentUser, package_id:
         .order_by(AuditEvent.at.desc()).limit(50)
     ).all()
     versions = sorted(pkg.versions, key=lambda v: v.first_seen_at, reverse=True)
-    return render(request, "package.html", user, pkg=pkg, versions=versions, projects=projects, history=history)
+    ns_rule = ns.most_specific(ns.rules_for(session, pkg.purl_type), pkg)
+    return render(request, "package.html", user, pkg=pkg, versions=versions, projects=projects, history=history,
+                  ns_rule=ns_rule, tree_path=ns.split(pkg.purl_type, pkg.namespace.replace("%40", "@")))
 
 
 @router.post("/packages/{package_id}", dependencies=[CSRF])
@@ -393,10 +398,10 @@ def project_detail(
         select(PackageVersion).join(usage, usage.c.version_id == PackageVersion.id)
         .join(Package, Package.id == PackageVersion.package_id)
         .options(selectinload(PackageVersion.package).selectinload(Package.range_rules))
-        .order_by(Package.reviewed_at.is_(None).desc(), Package.key, PackageVersion.version)
+        .order_by(new_clause(session).desc(), Package.key, PackageVersion.version)
     )
     if new == "1":
-        stmt = stmt.where(Package.reviewed_at.is_(None))
+        stmt = stmt.where(new_clause(session))
     if q:
         stmt = stmt.where(func.lower(Package.key).like(f"%{q.lower()}%"))
     deps = session.scalars(stmt).all()
@@ -507,3 +512,104 @@ async def admin_import_policy(
     prefix = "Dry run, nothing saved: would have" if r["dry_run"] else "Imported:"
     return back(request, "/admin", f"{prefix} created {r['created']}, updated {r['updated']}, "
                                    f"unchanged {r['unchanged']}, {r['version_rules']} version rule(s)")
+
+
+# ------------------------------------------------------------------ namespace tree
+def _package_status(pkg: Package, rules: list[NamespaceRule]) -> Status:
+    if pkg.reviewed_at is not None:
+        return pkg.status
+    rule = ns.most_specific(rules, pkg)
+    return rule.status if rule else pkg.status
+
+
+@router.get("/tree")
+def tree(request: Request, session: DB, user: CurrentUser, type: str = "", path: str = ""):
+    if not type:
+        rows = session.execute(select(Package.purl_type, func.count()).group_by(Package.purl_type)
+                               .order_by(Package.purl_type)).all()
+        ecosystems = []
+        for t, n in rows:
+            rules = ns.rules_for(session, t)
+            pkgs = session.scalars(select(Package).where(Package.purl_type == t)).all()
+            ecosystems.append({"type": t, "packages": n, "rules": len(rules),
+                               "new": sum(ns.is_new(p) for p in pkgs),
+                               "blocked": sum(_package_status(p, rules) == Status.blocked for p in pkgs)})
+        return render(request, "tree.html", user, type="", ecosystems=ecosystems)
+
+    try:
+        segs = ns.split(type, ns.normalise_prefix(type, path)) if path else []
+    except ValueError:
+        segs = []
+    depth = len(segs)
+    rules = ns.rules_for(session, type)
+    rule_by_prefix = {r.prefix: r for r in rules}
+    pkgs = session.scalars(select(Package).where(Package.purl_type == type).order_by(Package.name)).all()
+    children: dict[str, ns.Node] = {}
+    here: list[Package] = []
+    total = {"packages": 0, "new": 0, "blocked": 0}
+    for p in pkgs:
+        psegs = ns.split(type, p.namespace.replace("%40", "@"))
+        if psegs[:depth] != segs:
+            continue
+        status = _package_status(p, rules)
+        new = ns.is_new(p)
+        total["packages"] += 1
+        total["new"] += new
+        total["blocked"] += status == Status.blocked
+        if len(psegs) == depth:
+            here.append(p)
+            continue
+        seg = psegs[depth]
+        child_path = ns.join(type, segs + [seg])
+        node = children.setdefault(seg, ns.Node(seg, child_path, rule=rule_by_prefix.get(child_path)))
+        node.packages += 1
+        node.new += new
+        node.blocked += status == Status.blocked
+    current = ns.join(type, segs)
+    own_rule = rule_by_prefix.get(current) if segs else None
+    inherited = None
+    for i in range(depth - 1, 0, -1):
+        inherited = rule_by_prefix.get(ns.join(type, segs[:i]))
+        if inherited:
+            break
+    crumbs = [(ns.join(type, segs[: i + 1]), seg) for i, seg in enumerate(segs)]
+    return render(request, "tree.html", user, type=type, path=current, crumbs=crumbs, total=total,
+                  children=sorted(children.values(), key=lambda n: n.segment.lower()),
+                  here=here, own_rule=own_rule, inherited=inherited, rules=rules,
+                  package_status=lambda p: _package_status(p, rules),
+                  decided_by=lambda p: "package decision" if p.reviewed_at else
+                  (f"namespace {r.prefix}" if (r := ns.most_specific(rules, p)) else "default (allowed)"))
+
+
+@router.post("/tree/rule", dependencies=[CSRF])
+def tree_rule(
+    request: Request, session: DB, user: Owner,
+    type: Annotated[str, Form()], path: Annotated[str, Form()], action: Annotated[str, Form()],
+    note: Annotated[str, Form()] = "",
+):
+    try:
+        prefix = ns.normalise_prefix(type, path)
+    except ValueError as e:
+        return back(request, f"/tree?type={type}", str(e))
+    url = f"/tree{_qs({'type': type, 'path': prefix})}"
+    rule = session.scalars(select(NamespaceRule).where(NamespaceRule.purl_type == type,
+                                                       NamespaceRule.prefix == prefix)).first()
+    if action == "remove":
+        if rule is not None:
+            _audit(session, user, "namespace_removed", "namespace", rule.id, type=type, prefix=prefix,
+                   status=rule.status.value)
+            session.delete(rule)
+            session.commit()
+        return back(request, url, f"Removed rule on {prefix}")
+    if action not in ("allowed", "blocked"):
+        raise HTTPException(400, "Unknown action")
+    if rule is None:
+        rule = NamespaceRule(purl_type=type, prefix=prefix, status=Status(action), note=note, created_by_id=user.id)
+        session.add(rule)
+    else:
+        rule.status, rule.note = Status(action), note
+    session.flush()
+    _audit(session, user, f"namespace_{action}", "namespace", rule.id, type=type, prefix=prefix, note=note)
+    session.commit()
+    verb = "Approved" if action == "allowed" else "Blocked"
+    return back(request, url, f"{verb} everything under {prefix} that has no decision of its own")

@@ -1,0 +1,12 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "components": [
+    {"name": "spring-core", "group": "org.springframework", "version": "6.1.0", "purl": "pkg:maven/org.springframework/spring-core@6.1.0"},
+    {"name": "spring-boot", "group": "org.springframework.boot", "version": "3.2.0", "purl": "pkg:maven/org.springframework.boot/spring-boot@3.2.0"},
+    {"name": "spring-boot-starter-web", "group": "org.springframework.boot", "version": "3.2.0", "purl": "pkg:maven/org.springframework.boot/spring-boot-starter-web@3.2.0"},
+    {"name": "log4j-core", "group": "org.apache.logging.log4j", "version": "2.14.1", "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"},
+    {"name": "commons-lang3", "group": "org.apache.commons", "version": "3.14.0", "purl": "pkg:maven/org.apache.commons/commons-lang3@3.14.0"},
+    {"name": "springfox-core", "group": "io.springfox", "version": "3.0.0", "purl": "pkg:maven/io.springfox/springfox-core@3.0.0"}
+  ]
+}

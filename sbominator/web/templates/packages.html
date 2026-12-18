@@ -42,7 +42,7 @@
     </tr></thead>
     <tbody>
     {% for p, n in rows %}
-      <tr class="{{ 'is-new' if p.reviewed_at is none }}">
+      <tr class="{{ 'is-new' if p.is_new }}">
         {% if user.role == Role.owner %}<td><input type="checkbox" name="ids" value="{{ p.id }}" aria-label="Select {{ p.key }}"></td>{% endif %}
         <td><a href="/packages/{{ p.id }}" class="mono">{{ p.key|purl }}</a> {{ new_badge(p) }}</td>
         <td>{{ origin(p.origin) }}</td>

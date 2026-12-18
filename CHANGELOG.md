@@ -2,6 +2,17 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Namespace rules: allow or block everything under part of a purl path (e.g. maven `org.springframework`),
+  including packages never seen before. The most specific rule wins; a package's own decision beats it.
+- Namespaces view: a drill-down tree per ecosystem with new/blocked counts and rules per level.
+- Namespace rules in policy export/import (`namespaces`).
+
+### Changed
+- Packages covered by a namespace rule are no longer shown as new.
+
 ## [0.0.1] - 2026-12-18
 
 First release.

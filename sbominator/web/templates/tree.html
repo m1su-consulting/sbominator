@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, new_badge, origin %}
+{% block title %}Namespaces{% endblock %}
+{% block content %}
+{% if not type %}
+<h1>Namespaces</h1>
+<p class="sub">Browse dependencies by purl path, e.g. <code>maven › org › springframework</code>. A rule on a namespace applies
+to every package under it that has no decision of its own; the most specific rule wins.</p>
+<div class="card flush">
+  <table>
+    <thead><tr><th>Ecosystem</th><th class="num">Packages</th><th class="num">New</th><th class="num">Blocked</th><th class="num">Namespace rules</th></tr></thead>
+    <tbody>
+    {% for e in ecosystems %}
+      <tr class="{{ 'is-new' if e.new }}"><td><a href="/tree?type={{ e.type }}" class="mono">{{ e.type }}</a></td>
+        <td class="num">{{ e.packages }}</td><td class="num">{{ e.new or '' }}</td><td class="num">{{ e.blocked or '' }}</td><td class="num">{{ e.rules or '' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="empty">No packages yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted"><a href="/tree">Namespaces</a> / <a href="/tree?type={{ type }}">{{ type }}</a>{% for p, seg in crumbs %} / <a href="/tree?type={{ type }}&path={{ p|urlencode }}">{{ seg }}</a>{% endfor %}</p>
+<div class="page-head">
+  <div>
+    <h1 class="mono" style="font-size:20px">{{ path or type }}</h1>
+    <p class="sub">{{ total.packages }} package{{ '' if total.packages == 1 else 's' }} · {{ total.new }} new · {{ total.blocked }} blocked
+      {% if own_rule %} · rule here: {{ status(own_rule.status) }}{% elif inherited %} · inherits {{ status(inherited.status) }} from <a href="/tree?type={{ type }}&path={{ inherited.prefix|urlencode }}">{{ inherited.prefix }}</a>{% endif %}</p>
+  </div>
+</div>
+
+{% if path and user.role == Role.owner %}
+<div class="card">
+  <h2>Rule for everything under <span class="mono">{{ path }}</span></h2>
+  <p class="muted">Packages with their own decision, version rules or ranges are not affected. New packages that show up under
+  this namespace get this status right away and are not marked as new.</p>
+  <form method="post" action="/tree/rule" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="type" value="{{ type }}"><input type="hidden" name="path" value="{{ path }}">
+    <input type="text" name="note" value="{{ own_rule.note if own_rule else '' }}" placeholder="Reason / note" style="flex:1">
+    <button class="ok" name="action" value="allowed">Approve namespace</button>
+    <button class="bad" name="action" value="blocked" data-confirm="Block everything under {{ path }} that has no decision of its own?">Block namespace</button>
+    {% if own_rule %}<button name="action" value="remove">Remove rule</button>{% endif %}
+  </form>
+</div>
+{% endif %}
+
+{% if children %}
+<div class="card flush">
+  <h2>Namespaces</h2>
+  <table>
+    <thead><tr><th>Name</th><th class="num">Packages</th><th class="num">New</th><th class="num">Blocked</th><th>Rule</th></tr></thead>
+    <tbody>
+    {% for n in children %}
+      <tr class="{{ 'is-new' if n.new }}">
+        <td><a href="/tree?type={{ type }}&path={{ n.path|urlencode }}" class="mono">{{ n.segment }}</a></td>
+        <td class="num">{{ n.packages }}</td><td class="num">{{ n.new or '' }}</td><td class="num">{{ n.blocked or '' }}</td>
+        <td>{% if n.rule %}{{ status(n.rule.status) }} <span class="muted">{{ n.rule.note }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if here %}
+<div class="card flush">
+  <h2>Packages{% if path %} directly in {{ path }}{% endif %}</h2>
+  <table>
+    <thead><tr><th>Package</th><th>Origin</th><th>Status</th><th>Decided by</th></tr></thead>
+    <tbody>
+    {% for p in here %}
+      <tr class="{{ 'is-new' if p.is_new }}">
+        <td><a href="/packages/{{ p.id }}" class="mono">{{ p.name }}</a> {{ new_badge(p) }}</td>
+        <td>{{ origin(p.origin) }}</td>
+        <td>{{ status(package_status(p)) }}</td>
+        <td class="muted">{{ decided_by(p) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -9,6 +9,7 @@ from sbominator.config import get_settings
 from sbominator.deps import DB, admin_api_key, api_client
 from sbominator.models import ApiKey, Origin, Package, Status, User
 from sbominator.services.evaluate import check, normalise_project_path, submit
+from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, export_policy, import_policy, package_rule
 from sbominator.services.sbom import ParsedSbom, SbomError, dependency_from_purl, parse_sbom
 
@@ -90,7 +91,7 @@ def list_packages(
     if origin:
         stmt = stmt.where(Package.origin == origin)
     if new is not None:
-        stmt = stmt.where(Package.reviewed_at.is_(None) if new else Package.reviewed_at.is_not(None))
+        stmt = stmt.where(new_clause(session) if new else ~new_clause(session))
     if q:
         stmt = stmt.where(func.lower(Package.key).like(f"%{q.lower()}%"))
     total = session.scalar(select(func.count()).select_from(stmt.subquery()))
@@ -99,7 +100,7 @@ def list_packages(
     return {
         "total": total, "limit": limit, "offset": offset,
         "packages": [
-            {**package_rule(p).model_dump(mode="json"), "new": p.reviewed_at is None,
+            {**package_rule(p).model_dump(mode="json"), "new": p.is_new,
              "first_seen_at": p.first_seen_at, "reviewed_at": p.reviewed_at}
             for p in pkgs
         ],
