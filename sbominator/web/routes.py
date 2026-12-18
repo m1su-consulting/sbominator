@@ -10,6 +10,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from sbominator.config import get_settings
 from sbominator.deps import DB, current_user, current_user_optional, owner_user
 from sbominator.models import (
     ApiKey,
@@ -24,11 +25,14 @@ from sbominator.models import (
     Status,
     User,
 )
-from sbominator.security import authenticate_user, create_api_key, hash_password
+from sbominator.security import MIN_PASSWORD_LENGTH, authenticate_user, create_api_key, hash_password
+from sbominator.throttle import LoginThrottle
 
 router = APIRouter(include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 PAGE_SIZE = 50
+_settings = get_settings()
+login_throttle = LoginThrottle(_settings.login_max_failures, _settings.login_window_seconds)
 
 CurrentUser = Annotated[User, Depends(current_user)]
 Owner = Annotated[User, Depends(owner_user)]
@@ -99,9 +103,18 @@ def login(
     request: Request, session: DB,
     username: Annotated[str, Form()], password: Annotated[str, Form()], next: Annotated[str, Form()] = "/",
 ):
-    user = authenticate_user(session, username.strip(), password)
+    username = username.strip()
+    keys = (f"user:{username.lower()}", f"ip:{request.client.host if request.client else '?'}")
+    if login_throttle.blocked(*keys):
+        resp = render(request, "login.html", None, next=next,
+                      error="Too many failed attempts. Wait a while and try again.")
+        resp.status_code = 429
+        return resp
+    user = authenticate_user(session, username, password)
     if user is None:
+        login_throttle.fail(*keys)
         return render(request, "login.html", None, next=next, error="Wrong username or password")
+    login_throttle.reset(keys[0])
     request.session.clear()
     request.session["uid"] = user.id
     if not next.startswith("/") or next.startswith("//"):
@@ -381,8 +394,9 @@ def admin_create_user(
     display_name: Annotated[str, Form()] = "",
 ):
     username = username.strip()
-    if role not in ("owner", "reporter") or not username or len(password) < 8:
-        return back(request, "/admin", "Username, role and a password of at least 8 characters are required")
+    if role not in ("owner", "reporter") or not username or len(password) < MIN_PASSWORD_LENGTH:
+        return back(request, "/admin",
+                    f"Username, role and a password of at least {MIN_PASSWORD_LENGTH} characters are required")
     if session.scalars(select(User).where(User.username == username)).first():
         return back(request, "/admin", f"User {username} already exists")
     u = User(username=username, display_name=display_name or username, password_hash=hash_password(password),
