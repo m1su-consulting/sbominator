@@ -1,0 +1,12 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "metadata": {"component": {"type": "application", "name": "payments-api", "purl": "pkg:npm/payments-api@1.0.0"}},
+  "components": [
+    {"type": "library", "name": "lodash", "version": "4.17.21", "purl": "pkg:npm/lodash@4.17.21"},
+    {"type": "library", "name": "core", "group": "@angular", "version": "17.0.1", "purl": "pkg:npm/%40angular/core@17.0.1",
+     "components": [{"type": "library", "name": "tslib", "version": "2.6.2", "purl": "pkg:npm/tslib@2.6.2"}]},
+    {"type": "library", "name": "billing-lib", "version": "3.2.0", "purl": "pkg:npm/%40acme/billing-lib@3.2.0"},
+    {"type": "library", "name": "no-purl-thing", "version": "0.1"}
+  ]
+}

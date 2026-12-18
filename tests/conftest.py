@@ -1,0 +1,77 @@
+import os
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("SBOMINATOR_DATABASE_URL", "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator_test")
+os.environ["SBOMINATOR_INTERNAL_PURL_PREFIXES"] = "pkg:npm/%40acme/"
+os.environ["SBOMINATOR_SECRET_KEY"] = "test"
+
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+from sbominator.db import get_engine, get_session  # noqa: E402
+from sbominator.main import create_app  # noqa: E402
+from sbominator.models import Role, User  # noqa: E402
+from sbominator.security import create_api_key, hash_password  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _migrate():
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "migrations"))
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+
+
+@pytest.fixture(autouse=True)
+def _clean():
+    with get_engine().begin() as conn:
+        conn.execute(text(
+            "TRUNCATE project_dependencies, sbom_submissions, projects, package_versions, packages, "
+            "audit_events, api_keys, users RESTART IDENTITY CASCADE"
+        ))
+    yield
+
+
+@pytest.fixture
+def session():
+    gen = get_session()
+    s = next(gen)
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def client():
+    return TestClient(create_app())
+
+
+@pytest.fixture
+def api_key(session):
+    _, plain = create_api_key(session, "ci", None)
+    return plain
+
+
+def make_user(session, username: str, role: Role, password: str = "password123") -> User:
+    u = User(username=username, display_name=username.title(), password_hash=hash_password(password), role=role)
+    session.add(u)
+    session.commit()
+    return u
+
+
+def login(client: TestClient, username: str, password: str = "password123") -> str:
+    r = client.post("/login", data={"username": username, "password": password}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    page = client.get("/").text
+    import re
+    return re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+
+
+def fixture(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()

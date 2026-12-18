@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, new_badge %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Overview</h1>
+<p class="sub">Unknown dependencies are allowed until someone blocks them. New ones are highlighted until an owner reviews them.</p>
+<div class="grid stats">
+  <a class="card stat new" href="/packages?new=1"><div class="n">{{ new_count }}</div><div class="l">New, awaiting review</div></a>
+  <a class="card stat bad" href="/packages?status=blocked"><div class="n">{{ blocked_pkgs }}</div><div class="l">Blocked packages</div></a>
+  <a class="card stat" href="/packages"><div class="n">{{ total_pkgs }}</div><div class="l">Known packages</div></a>
+  <a class="card stat" href="/projects"><div class="n">{{ project_count }}</div><div class="l">Projects</div></a>
+</div>
+<div class="grid two">
+  <div class="card flush">
+    <h2>Newest unreviewed</h2>
+    <table><tbody>
+    {% for p in newest %}
+      <tr class="is-new"><td><a href="/packages/{{ p.id }}" class="mono">{{ p.key|purl }}</a></td><td class="num muted">{{ p.first_seen_at|ago }}</td></tr>
+    {% else %}<tr><td class="empty">Nothing waiting for review.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="card flush">
+    <h2>Projects using blocked dependencies</h2>
+    <table><tbody>
+    {% for pr, n in failing %}
+      <tr><td><a href="/projects/{{ pr.id }}?status=blocked" class="mono">{{ pr.path }}</a></td>
+          <td class="num"><span class="badge b-blocked">{{ n }} blocked</span></td></tr>
+    {% else %}<tr><td class="empty">No project currently uses a blocked dependency.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+<div class="card flush">
+  <h2>Latest SBOMs</h2>
+  <table>
+    <thead><tr><th>Project</th><th>Received</th><th>Format</th><th class="num">Deps</th><th class="num">New</th><th>Verdict</th></tr></thead>
+    <tbody>
+    {% for s in recent %}
+      <tr><td><a href="/projects/{{ s.project_id }}" class="mono">{{ s.project.path }}</a></td>
+          <td class="muted">{{ s.received_at|ago }}</td><td class="muted">{{ s.format }} {{ s.spec_version }}</td>
+          <td class="num">{{ s.component_count }}</td><td class="num">{{ s.new_count or '' }}</td><td>{{ status(s.verdict) }}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No SBOMs received yet. Send one to <code>POST /api/v1/sbom?project=…</code></td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

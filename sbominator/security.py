@@ -1,0 +1,55 @@
+import hashlib
+import secrets
+from datetime import datetime, timezone
+
+import bcrypt
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from sbominator.models import ApiKey, AuditEvent, User
+
+API_KEY_PREFIX = "sbom_"
+
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode(), hashed.encode())
+    except ValueError:
+        return False
+
+
+def _hash_key(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def create_api_key(session: Session, name: str, created_by: User | None) -> tuple[ApiKey, str]:
+    """Returns the stored row and the plaintext key (shown once)."""
+    plain = API_KEY_PREFIX + secrets.token_urlsafe(32)
+    row = ApiKey(name=name, prefix=plain[: len(API_KEY_PREFIX) + 6], key_hash=_hash_key(plain),
+                 created_by_id=created_by.id if created_by else None)
+    session.add(row)
+    session.flush()
+    session.add(AuditEvent(actor_user_id=created_by.id if created_by else None, action="api_key_created",
+                           target_type="api_key", target_id=row.id, details={"name": name}))
+    session.commit()
+    return row, plain
+
+
+def lookup_api_key(session: Session, plain: str) -> ApiKey | None:
+    row = session.scalars(select(ApiKey).where(ApiKey.key_hash == _hash_key(plain))).first()
+    if row is None or row.revoked_at is not None:
+        return None
+    row.last_used_at = datetime.now(timezone.utc)
+    session.commit()
+    return row
+
+
+def authenticate_user(session: Session, username: str, password: str) -> User | None:
+    user = session.scalars(select(User).where(User.username == username)).first()
+    if user and user.is_active and verify_password(password, user.password_hash):
+        return user
+    return None

@@ -1,0 +1,5 @@
+{% macro status(s) -%}
+<span class="badge b-{{ s.value if s.value is defined else s }}">{{ (s.value if s.value is defined else s) }}</span>
+{%- endmacro %}
+{% macro new_badge(pkg) -%}{% if pkg.reviewed_at is none %}<span class="badge b-new">NEW</span>{% endif %}{%- endmacro %}
+{% macro origin(o) -%}<span class="muted">{{ 'in-house' if o.value == 'internal' else 'third-party' }}</span>{%- endmacro %}

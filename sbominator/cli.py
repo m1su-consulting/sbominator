@@ -1,0 +1,43 @@
+"""Admin commands: python -m sbominator.cli <command>."""
+
+import argparse
+import getpass
+import sys
+
+from sqlalchemy import select
+
+from sbominator.db import get_session
+from sbominator.models import Role, User
+from sbominator.security import create_api_key, hash_password
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="sbominator")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    u = sub.add_parser("create-user", help="Create a user")
+    u.add_argument("username")
+    u.add_argument("--role", choices=[r.value for r in Role], default="reporter")
+    u.add_argument("--name", default="")
+    u.add_argument("--password", help="Prompted for if omitted")
+    k = sub.add_parser("create-api-key", help="Create an API key for CI pipelines")
+    k.add_argument("name")
+    args = ap.parse_args(argv)
+
+    session = next(get_session())
+    if args.cmd == "create-user":
+        if session.scalars(select(User).where(User.username == args.username)).first():
+            print(f"User {args.username} already exists", file=sys.stderr)
+            return 1
+        pw = args.password or getpass.getpass("Password: ")
+        session.add(User(username=args.username, display_name=args.name or args.username,
+                         password_hash=hash_password(pw), role=Role(args.role)))
+        session.commit()
+        print(f"Created {args.role} {args.username}")
+    elif args.cmd == "create-api-key":
+        _, plain = create_api_key(session, args.name, None)
+        print(plain)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

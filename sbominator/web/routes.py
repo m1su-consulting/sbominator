@@ -1,0 +1,427 @@
+import secrets
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import unquote, urlencode
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from sbominator.deps import DB, current_user, current_user_optional, owner_user
+from sbominator.models import (
+    ApiKey,
+    AuditEvent,
+    Origin,
+    Package,
+    PackageVersion,
+    Project,
+    ProjectDependency,
+    Role,
+    SbomSubmission,
+    Status,
+    User,
+)
+from sbominator.security import authenticate_user, create_api_key, hash_password
+
+router = APIRouter(include_in_schema=False)
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+PAGE_SIZE = 50
+
+CurrentUser = Annotated[User, Depends(current_user)]
+Owner = Annotated[User, Depends(owner_user)]
+
+
+def _ago(dt: datetime | None) -> str:
+    if dt is None:
+        return "never"
+    s = int((datetime.now(timezone.utc) - dt).total_seconds())
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if s >= n:
+            return f"{s // n}{unit} ago"
+    return "just now"
+
+
+templates.env.filters["ago"] = _ago
+templates.env.filters["purl"] = lambda k: unquote(k or "")
+templates.env.filters["dt"] = lambda d: d.strftime("%Y-%m-%d %H:%M") if d else ""
+
+
+def _csrf(request: Request) -> str:
+    tok = request.session.get("csrf")
+    if not tok:
+        tok = request.session["csrf"] = secrets.token_urlsafe(24)
+    return tok
+
+
+def check_csrf(request: Request, csrf: Annotated[str, Form()] = "") -> None:
+    if not csrf or not secrets.compare_digest(csrf, request.session.get("csrf", "")):
+        raise HTTPException(400, "Invalid form token, reload the page and try again")
+
+
+CSRF = Depends(check_csrf)
+
+
+def render(request: Request, name: str, user: User | None, **ctx) -> HTMLResponse:
+    flash = request.session.pop("flash", None)
+    return templates.TemplateResponse(
+        request, name, {"user": user, "csrf": _csrf(request), "flash": flash, "Role": Role, **ctx}
+    )
+
+
+def back(request: Request, url: str, msg: str | None = None) -> RedirectResponse:
+    if msg:
+        request.session["flash"] = msg
+    return RedirectResponse(url, status_code=303)
+
+
+def _audit(session: Session, user: User, action: str, ttype: str, tid: int, **details) -> None:
+    session.add(AuditEvent(actor_user_id=user.id, action=action, target_type=ttype, target_id=tid, details=details))
+
+
+def _qs(params: dict, **override) -> str:
+    merged = {k: v for k, v in {**params, **override}.items() if v not in (None, "", False)}
+    return "?" + urlencode(merged) if merged else ""
+
+
+# ------------------------------------------------------------------ auth
+@router.get("/login")
+def login_form(request: Request, user: Annotated[User | None, Depends(current_user_optional)], next: str = "/"):
+    if user:
+        return RedirectResponse("/", status_code=303)
+    return render(request, "login.html", None, next=next, error=None)
+
+
+@router.post("/login")
+def login(
+    request: Request, session: DB,
+    username: Annotated[str, Form()], password: Annotated[str, Form()], next: Annotated[str, Form()] = "/",
+):
+    user = authenticate_user(session, username.strip(), password)
+    if user is None:
+        return render(request, "login.html", None, next=next, error="Wrong username or password")
+    request.session.clear()
+    request.session["uid"] = user.id
+    if not next.startswith("/") or next.startswith("//"):
+        next = "/"
+    return RedirectResponse(next, status_code=303)
+
+
+@router.post("/logout", dependencies=[CSRF])
+def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse("/login", status_code=303)
+
+
+# ------------------------------------------------------------------ dashboard
+@router.get("/")
+def dashboard(request: Request, session: DB, user: CurrentUser):
+    new_count = session.scalar(select(func.count()).select_from(Package).where(Package.reviewed_at.is_(None)))
+    blocked_pkgs = session.scalar(select(func.count()).select_from(Package).where(Package.status == Status.blocked))
+    total_pkgs = session.scalar(select(func.count()).select_from(Package))
+    project_count = session.scalar(select(func.count()).select_from(Project))
+    stats = _live_project_stats(session)
+    failing_ids = sorted((pid for pid, st in stats.items() if st["blocked"]), key=lambda pid: -stats[pid]["blocked"])[:10]
+    projects_by_id = {p.id: p for p in session.scalars(select(Project).where(Project.id.in_(failing_ids or [-1])))}
+    failing = [(projects_by_id[pid], stats[pid]["blocked"]) for pid in failing_ids]
+    recent = session.scalars(
+        select(SbomSubmission).options(selectinload(SbomSubmission.project))
+        .order_by(SbomSubmission.received_at.desc()).limit(10)
+    ).all()
+    newest = session.scalars(
+        select(Package).where(Package.reviewed_at.is_(None)).order_by(Package.first_seen_at.desc()).limit(8)
+    ).all()
+    return render(request, "dashboard.html", user, new_count=new_count, blocked_pkgs=blocked_pkgs,
+                  total_pkgs=total_pkgs, project_count=project_count, failing=failing, recent=recent,
+                  newest=newest)
+
+
+# ------------------------------------------------------------------ packages
+def _current_usage(project: Project | None = None):
+    """Rows of (version_id, project_id) that are in each project's latest SBOM."""
+    q = (
+        select(ProjectDependency.version_id, ProjectDependency.project_id)
+        .join(Project, and_(Project.id == ProjectDependency.project_id,
+                            Project.last_submission_id == ProjectDependency.last_submission_id))
+    )
+    if project is not None:
+        q = q.where(ProjectDependency.project_id == project.id)
+    return q.subquery()
+
+
+def _live_project_stats(session: Session, project_ids: list[int] | None = None) -> dict[int, dict]:
+    """Counts per project based on the current list, not on the snapshot taken when the SBOM arrived."""
+    usage = _current_usage()
+    effective = func.coalesce(PackageVersion.status_override, Package.status)
+    stmt = (
+        select(
+            usage.c.project_id,
+            func.count().label("total"),
+            func.count().filter(effective == Status.blocked).label("blocked"),
+            func.count().filter(Package.reviewed_at.is_(None)).label("new"),
+        )
+        .join(PackageVersion, PackageVersion.id == usage.c.version_id)
+        .join(Package, Package.id == PackageVersion.package_id)
+        .group_by(usage.c.project_id)
+    )
+    if project_ids is not None:
+        stmt = stmt.where(usage.c.project_id.in_(project_ids or [-1]))
+    return {r.project_id: {"total": r.total, "blocked": r.blocked, "new": r.new} for r in session.execute(stmt)}
+
+
+@router.get("/packages")
+def packages(
+    request: Request, session: DB, user: CurrentUser,
+    q: str = "", status: str = "", origin: str = "", new: str = "", project: str = "", page: int = 1,
+):
+    params = dict(q=q, status=status, origin=origin, new=new, project=project)
+    usage = _current_usage()
+    usage_count = (
+        select(PackageVersion.package_id, func.count(func.distinct(usage.c.project_id)).label("n"))
+        .join(usage, usage.c.version_id == PackageVersion.id).group_by(PackageVersion.package_id).subquery()
+    )
+    stmt = select(Package, func.coalesce(usage_count.c.n, 0)).outerjoin(usage_count, usage_count.c.package_id == Package.id)
+    if q:
+        like = f"%{q.lower()}%"
+        stmt = stmt.where(or_(func.lower(Package.key).like(like), func.lower(Package.note).like(like)))
+    if status in ("allowed", "blocked"):
+        stmt = stmt.where(Package.status == Status(status))
+    if origin in ("internal", "third_party"):
+        stmt = stmt.where(Package.origin == Origin(origin))
+    if new == "1":
+        stmt = stmt.where(Package.reviewed_at.is_(None))
+    if project:
+        like = f"{project.strip().strip('/')}%"
+        in_project = (
+            select(PackageVersion.package_id)
+            .join(ProjectDependency, ProjectDependency.version_id == PackageVersion.id)
+            .join(Project, and_(Project.id == ProjectDependency.project_id,
+                                Project.last_submission_id == ProjectDependency.last_submission_id))
+            .where(Project.path.like(like))
+        )
+        stmt = stmt.where(Package.id.in_(in_project))
+    total = session.scalar(select(func.count()).select_from(stmt.subquery()))
+    page = max(page, 1)
+    rows = session.execute(
+        stmt.order_by(Package.reviewed_at.is_(None).desc(), Package.first_seen_at.desc(), Package.key)
+        .offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
+    ).all()
+    return render(request, "packages.html", user, rows=rows, total=total, page=page, page_size=PAGE_SIZE,
+                  params=params, qs=_qs)
+
+
+def _set_package_status(session: Session, user: User, pkg: Package, status: Status, note: str | None) -> None:
+    before = {"status": pkg.status.value, "reviewed": pkg.reviewed_at is not None}
+    pkg.status = status
+    pkg.reviewed_at = datetime.now(timezone.utc)
+    pkg.reviewed_by_id = user.id
+    if note is not None:
+        pkg.note = note
+    _audit(session, user, "package_" + status.value, "package", pkg.id, key=pkg.key, before=before,
+           note=pkg.note)
+
+
+@router.post("/packages/review", dependencies=[CSRF])
+def bulk_review(
+    request: Request, session: DB, user: Owner,
+    action: Annotated[str, Form()], ids: Annotated[list[int], Form()] = [], note: Annotated[str, Form()] = "",
+    return_to: Annotated[str, Form()] = "/packages",
+):
+    if action not in ("allowed", "blocked"):
+        raise HTTPException(400, "Unknown action")
+    if not ids:
+        return back(request, return_to, "Nothing selected")
+    pkgs = session.scalars(select(Package).where(Package.id.in_(ids))).all()
+    for p in pkgs:
+        _set_package_status(session, user, p, Status(action), note or None)
+    session.commit()
+    verb = "Approved" if action == "allowed" else "Blocked"
+    if not return_to.startswith("/") or return_to.startswith("//"):
+        return_to = "/packages"
+    return back(request, return_to, f"{verb} {len(pkgs)} package(s)")
+
+
+@router.get("/packages/{package_id}")
+def package_detail(request: Request, session: DB, user: CurrentUser, package_id: int):
+    pkg = session.get(Package, package_id, options=[selectinload(Package.versions), selectinload(Package.reviewed_by)])
+    if pkg is None:
+        raise HTTPException(404)
+    usage = _current_usage()
+    projects = session.execute(
+        select(Project, PackageVersion.version)
+        .join(usage, usage.c.project_id == Project.id)
+        .join(PackageVersion, PackageVersion.id == usage.c.version_id)
+        .where(PackageVersion.package_id == pkg.id)
+        .order_by(Project.path)
+    ).all()
+    version_ids = [v.id for v in pkg.versions]
+    history = session.scalars(
+        select(AuditEvent).options(selectinload(AuditEvent.actor))
+        .where(or_(and_(AuditEvent.target_type == "package", AuditEvent.target_id == pkg.id),
+                   and_(AuditEvent.target_type == "version", AuditEvent.target_id.in_(version_ids or [-1]))))
+        .order_by(AuditEvent.at.desc()).limit(50)
+    ).all()
+    versions = sorted(pkg.versions, key=lambda v: v.first_seen_at, reverse=True)
+    return render(request, "package.html", user, pkg=pkg, versions=versions, projects=projects, history=history)
+
+
+@router.post("/packages/{package_id}", dependencies=[CSRF])
+def package_update(
+    request: Request, session: DB, user: Owner, package_id: int,
+    action: Annotated[str, Form()], note: Annotated[str, Form()] = "", origin: Annotated[str, Form()] = "",
+):
+    pkg = session.get(Package, package_id)
+    if pkg is None:
+        raise HTTPException(404)
+    if action in ("allowed", "blocked"):
+        _set_package_status(session, user, pkg, Status(action), note)
+        msg = "Approved" if action == "allowed" else "Blocked"
+    elif action == "origin" and origin in ("internal", "third_party"):
+        _audit(session, user, "package_origin", "package", pkg.id, key=pkg.key, before=pkg.origin.value, after=origin)
+        pkg.origin = Origin(origin)
+        msg = "Origin updated"
+    else:
+        raise HTTPException(400, "Unknown action")
+    session.commit()
+    return back(request, f"/packages/{pkg.id}", msg)
+
+
+@router.post("/versions/{version_id}", dependencies=[CSRF])
+def version_update(
+    request: Request, session: DB, user: Owner, version_id: int,
+    override: Annotated[str, Form()], note: Annotated[str, Form()] = "",
+):
+    ver = session.get(PackageVersion, version_id)
+    if ver is None:
+        raise HTTPException(404)
+    if override not in ("inherit", "allowed", "blocked"):
+        raise HTTPException(400, "Unknown override")
+    before = ver.status_override.value if ver.status_override else "inherit"
+    ver.status_override = None if override == "inherit" else Status(override)
+    ver.note = note
+    ver.reviewed_at = datetime.now(timezone.utc)
+    ver.reviewed_by_id = user.id
+    _audit(session, user, "version_" + override, "version", ver.id, purl=ver.purl, before=before, note=note)
+    session.commit()
+    return back(request, f"/packages/{ver.package_id}", f"Version {ver.version or '(none)'}: {override}")
+
+
+# ------------------------------------------------------------------ projects
+@router.get("/projects")
+def projects(request: Request, session: DB, user: CurrentUser, q: str = "", only: str = ""):
+    stmt = select(Project).options(selectinload(Project.last_submission)).order_by(Project.path)
+    if q:
+        stmt = stmt.where(func.lower(Project.path).like(f"%{q.lower()}%"))
+    rows = session.scalars(stmt).all()
+    stats = _live_project_stats(session, [p.id for p in rows])
+    empty = {"total": 0, "blocked": 0, "new": 0}
+    rows = [(p, stats.get(p.id, empty)) for p in rows]
+    if only in ("blocked", "new"):
+        rows = [(p, st) for p, st in rows if st[only]]
+    return render(request, "projects.html", user, projects=rows, q=q, only=only)
+
+
+@router.get("/projects/{project_id}")
+def project_detail(
+    request: Request, session: DB, user: CurrentUser, project_id: int, status: str = "", new: str = "", q: str = ""
+):
+    project = session.get(Project, project_id, options=[selectinload(Project.last_submission)])
+    if project is None:
+        raise HTTPException(404)
+    usage = _current_usage(project)
+    stmt = (
+        select(PackageVersion).join(usage, usage.c.version_id == PackageVersion.id)
+        .join(Package, Package.id == PackageVersion.package_id)
+        .options(selectinload(PackageVersion.package))
+        .order_by(Package.reviewed_at.is_(None).desc(), Package.key, PackageVersion.version)
+    )
+    if new == "1":
+        stmt = stmt.where(Package.reviewed_at.is_(None))
+    if q:
+        stmt = stmt.where(func.lower(Package.key).like(f"%{q.lower()}%"))
+    deps = session.scalars(stmt).all()
+    if status in ("allowed", "blocked"):
+        deps = [d for d in deps if d.effective_status.value == status]
+    submissions = session.scalars(
+        select(SbomSubmission).where(SbomSubmission.project_id == project.id)
+        .order_by(SbomSubmission.received_at.desc()).limit(20)
+    ).all()
+    stats = _live_project_stats(session, [project.id]).get(project.id, {"total": 0, "blocked": 0, "new": 0})
+    return render(request, "project.html", user, project=project, deps=deps, submissions=submissions, stats=stats,
+                  status=status, new=new, q=q)
+
+
+# ------------------------------------------------------------------ audit
+@router.get("/audit")
+def audit(request: Request, session: DB, user: CurrentUser, page: int = 1):
+    page = max(page, 1)
+    events = session.scalars(
+        select(AuditEvent).options(selectinload(AuditEvent.actor)).order_by(AuditEvent.at.desc())
+        .offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1)
+    ).all()
+    return render(request, "audit.html", user, events=events[:PAGE_SIZE], page=page,
+                  has_more=len(events) > PAGE_SIZE)
+
+
+# ------------------------------------------------------------------ admin
+@router.get("/admin")
+def admin(request: Request, session: DB, user: Owner):
+    users = session.scalars(select(User).order_by(User.username)).all()
+    keys = session.scalars(select(ApiKey).order_by(ApiKey.created_at.desc())).all()
+    new_key = request.session.pop("new_key", None)
+    return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key)
+
+
+@router.post("/admin/users", dependencies=[CSRF])
+def admin_create_user(
+    request: Request, session: DB, user: Owner,
+    username: Annotated[str, Form()], password: Annotated[str, Form()], role: Annotated[str, Form()],
+    display_name: Annotated[str, Form()] = "",
+):
+    username = username.strip()
+    if role not in ("owner", "reporter") or not username or len(password) < 8:
+        return back(request, "/admin", "Username, role and a password of at least 8 characters are required")
+    if session.scalars(select(User).where(User.username == username)).first():
+        return back(request, "/admin", f"User {username} already exists")
+    u = User(username=username, display_name=display_name or username, password_hash=hash_password(password),
+             role=Role(role))
+    session.add(u)
+    session.flush()
+    _audit(session, user, "user_created", "user", u.id, username=username, role=role)
+    session.commit()
+    return back(request, "/admin", f"Created {role} {username}")
+
+
+@router.post("/admin/users/{user_id}/toggle", dependencies=[CSRF])
+def admin_toggle_user(request: Request, session: DB, user: Owner, user_id: int):
+    u = session.get(User, user_id)
+    if u is None:
+        raise HTTPException(404)
+    if u.id == user.id:
+        return back(request, "/admin", "You cannot deactivate yourself")
+    u.is_active = not u.is_active
+    _audit(session, user, "user_" + ("activated" if u.is_active else "deactivated"), "user", u.id, username=u.username)
+    session.commit()
+    return back(request, "/admin", f"{u.username} {'activated' if u.is_active else 'deactivated'}")
+
+
+@router.post("/admin/keys", dependencies=[CSRF])
+def admin_create_key(request: Request, session: DB, user: Owner, name: Annotated[str, Form()]):
+    if not name.strip():
+        return back(request, "/admin", "Give the key a name")
+    _, plain = create_api_key(session, name.strip(), user)
+    request.session["new_key"] = plain
+    return back(request, "/admin")
+
+
+@router.post("/admin/keys/{key_id}/revoke", dependencies=[CSRF])
+def admin_revoke_key(request: Request, session: DB, user: Owner, key_id: int):
+    k = session.get(ApiKey, key_id)
+    if k is None:
+        raise HTTPException(404)
+    k.revoked_at = datetime.now(timezone.utc)
+    _audit(session, user, "api_key_revoked", "api_key", k.id, name=k.name)
+    session.commit()
+    return back(request, "/admin", f"Revoked {k.name}")

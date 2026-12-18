@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sbominator
+      POSTGRES_PASSWORD: sbominator
+      POSTGRES_DB: sbominator
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sbominator"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@db:5432/sbominator
+      SBOMINATOR_SECRET_KEY: ${SBOMINATOR_SECRET_KEY:-change-me-in-production}
+      SBOMINATOR_INTERNAL_PURL_PREFIXES: ${SBOMINATOR_INTERNAL_PURL_PREFIXES:-}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:

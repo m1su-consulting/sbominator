@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, new_badge, origin %}
+{% block title %}{{ pkg.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/packages">Dependencies</a> /</p>
+<div class="page-head">
+  <div>
+    <h1 class="mono" style="font-size:20px">{{ pkg.key|purl }} {{ new_badge(pkg) }}</h1>
+    <p class="sub">{{ status(pkg.status) }} · {{ origin(pkg.origin) }} · first seen {{ pkg.first_seen_at|dt }}</p>
+  </div>
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <h2>Decision</h2>
+    <dl class="meta">
+      <dt>Status</dt><dd>{{ status(pkg.status) }}{% if pkg.reviewed_at is none %} <span class="muted">(default, not reviewed)</span>{% endif %}</dd>
+      <dt>Reviewed</dt><dd>{% if pkg.reviewed_at %}{{ pkg.reviewed_at|dt }} by {{ pkg.reviewed_by.display_name if pkg.reviewed_by else '?' }}{% else %}<span class="muted">never</span>{% endif %}</dd>
+      <dt>Note</dt><dd>{{ pkg.note or '—' }}</dd>
+    </dl>
+    {% if user.role == Role.owner %}
+    <form method="post" action="/packages/{{ pkg.id }}" class="stack" style="margin-top:16px">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <textarea name="note" rows="2" placeholder="Reason / note">{{ pkg.note }}</textarea>
+      <div class="inline">
+        <button class="ok" name="action" value="allowed">Approve</button>
+        <button class="bad" name="action" value="blocked" data-confirm="Block {{ pkg.key }} in all projects?">Block</button>
+      </div>
+    </form>
+    <form method="post" action="/packages/{{ pkg.id }}" class="inline" style="margin-top:14px">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="origin">
+      <span class="muted">Origin</span>
+      <select name="origin">
+        <option value="third_party" {{ 'selected' if pkg.origin.value == 'third_party' }}>Third-party</option>
+        <option value="internal" {{ 'selected' if pkg.origin.value == 'internal' }}>In-house</option>
+      </select>
+      <button class="small">Save</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="card flush">
+    <h2>Used by ({{ projects|length }})</h2>
+    <table><tbody>
+    {% for pr, v in projects %}
+      <tr><td><a href="/projects/{{ pr.id }}" class="mono">{{ pr.path }}</a></td><td class="mono muted">{{ v or '(no version)' }}</td></tr>
+    {% else %}<tr><td class="empty">Not in any project's latest SBOM.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+
+<div class="card flush">
+  <h2>Versions</h2>
+  <table>
+    <thead><tr><th>Version</th><th>Effective</th><th>Rule</th><th>First seen</th><th>Note</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for v in versions %}
+      <tr>
+        <td class="mono">{{ v.version or '(none)' }}</td>
+        <td>{{ status(v.effective_status) }}</td>
+        <td class="muted">{{ 'override: ' ~ v.status_override.value if v.status_override else 'inherits package' }}</td>
+        <td class="muted">{{ v.first_seen_at|ago }}</td>
+        <td class="muted">{{ v.note }}</td>
+        {% if user.role == Role.owner %}
+        <td>
+          <form method="post" action="/versions/{{ v.id }}" class="row-actions">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="text" name="note" value="{{ v.note }}" placeholder="Note" style="width:160px">
+            <select name="override">
+              <option value="inherit" {{ 'selected' if not v.status_override }}>Inherit</option>
+              <option value="allowed" {{ 'selected' if v.status_override and v.status_override.value == 'allowed' }}>Allow this version</option>
+              <option value="blocked" {{ 'selected' if v.status_override and v.status_override.value == 'blocked' }}>Block this version</option>
+            </select>
+            <button class="small">Save</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+    {% else %}<tr><td colspan="6" class="empty">No versions seen.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card flush">
+  <h2>History</h2>
+  {% include "_events.html" %}
+</div>
+{% endblock %}

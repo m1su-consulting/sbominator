@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SBOMinator{% endblock %} · SBOMinator</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+{% set path = request.url.path %}
+<header class="top"><div class="inner">
+  <a class="brand" href="/">SBOM<span>inator</span></a>
+  <nav class="main">
+    <a href="/" class="{{ 'active' if path == '/' }}">Overview</a>
+    <a href="/packages" class="{{ 'active' if path.startswith('/packages') }}">Dependencies</a>
+    <a href="/projects" class="{{ 'active' if path.startswith('/projects') }}">Projects</a>
+    <a href="/audit" class="{{ 'active' if path.startswith('/audit') }}">History</a>
+    {% if user.role == Role.owner %}<a href="/admin" class="{{ 'active' if path.startswith('/admin') }}">Admin</a>{% endif %}
+  </nav>
+  <div class="who">
+    <span>{{ user.display_name or user.username }}</span>
+    <span class="badge b-muted">{{ user.role.value }}</span>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Sign out</button></form>
+  </div>
+</div></header>
+<main>
+  {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

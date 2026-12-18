@@ -1,0 +1,34 @@
+# Example: put this in the repository you want to check, as .github/workflows/sbom-gate.yml.
+# Needs two secrets/variables: SBOMINATOR_URL and SBOMINATOR_API_KEY (create the key under Admin).
+name: SBOM gate
+on: [push, pull_request]
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate SBOM (CycloneDX) with Syft
+        uses: anchore/sbom-action@v0
+        with:
+          format: cyclonedx-json
+          output-file: sbom.json
+          upload-artifact: false
+
+      - name: Send to SBOMinator
+        env:
+          URL: ${{ vars.SBOMINATOR_URL }}
+          KEY: ${{ secrets.SBOMINATOR_API_KEY }}
+        run: |
+          # Pull requests only check (nothing stored); the main branch registers the project's dependencies.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            endpoint="$URL/api/v1/check"
+          else
+            endpoint="$URL/api/v1/sbom?project=${{ github.repository }}"
+          fi
+          curl -sS --fail-with-body -H "Authorization: Bearer $KEY" \
+               -H "Content-Type: application/json" --data-binary @sbom.json "$endpoint" > result.json
+          jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED \(.purl)  \(.note)"' result.json
+          jq -r '.dependencies[] | select(.new) | "new     \(.purl)"' result.json | head -50
+          test "$(jq -r .verdict result.json)" = "allowed"

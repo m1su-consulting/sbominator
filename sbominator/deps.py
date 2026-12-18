@@ -1,0 +1,58 @@
+"""FastAPI dependencies for auth."""
+
+from typing import Annotated
+
+from fastapi import Depends, Header, HTTPException, Request
+from sqlalchemy.orm import Session
+
+from sbominator.db import get_session
+from sbominator.models import ApiKey, Role, User
+from sbominator.security import lookup_api_key
+
+DB = Annotated[Session, Depends(get_session)]
+
+
+class LoginRequired(Exception):
+    """Raised by UI dependencies; turned into a redirect to /login."""
+
+
+def current_user_optional(request: Request, session: DB) -> User | None:
+    uid = request.session.get("uid")
+    if uid is None:
+        return None
+    user = session.get(User, uid)
+    if user is None or not user.is_active:
+        request.session.clear()
+        return None
+    return user
+
+
+def current_user(user: Annotated[User | None, Depends(current_user_optional)]) -> User:
+    if user is None:
+        raise LoginRequired()
+    return user
+
+
+def owner_user(user: Annotated[User, Depends(current_user)]) -> User:
+    if user.role != Role.owner:
+        raise HTTPException(403, "Owner role required")
+    return user
+
+
+def api_client(
+    session: DB,
+    user: Annotated[User | None, Depends(current_user_optional)],
+    authorization: Annotated[str | None, Header()] = None,
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> ApiKey | User:
+    key = x_api_key
+    if not key and authorization and authorization.lower().startswith("bearer "):
+        key = authorization[7:].strip()
+    if key:
+        row = lookup_api_key(session, key)
+        if row is None:
+            raise HTTPException(401, "Invalid or revoked API key")
+        return row
+    if user is not None:
+        return user
+    raise HTTPException(401, "API key required (Authorization: Bearer <key> or X-API-Key)")

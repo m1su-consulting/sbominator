@@ -1,0 +1,13 @@
+<table>
+  <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for e in history %}
+    <tr>
+      <td class="muted">{{ e.at|dt }}</td>
+      <td>{{ e.actor.display_name if e.actor else 'system' }}</td>
+      <td>{{ e.action|replace('_', ' ') }}</td>
+      <td class="muted mono">{% for k, val in e.details.items() if val not in (None, '', {}) %}{{ k }}={{ val }}{{ ' · ' if not loop.last }}{% endfor %}</td>
+    </tr>
+  {% else %}<tr><td colspan="4" class="empty">No history yet.</td></tr>{% endfor %}
+  </tbody>
+</table>

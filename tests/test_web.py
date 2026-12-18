@@ -1,0 +1,71 @@
+from sqlalchemy import select
+
+from sbominator.models import AuditEvent, Package, Role, Status
+from tests.conftest import fixture, login, make_user
+
+
+def _seed(client, api_key):
+    client.post("/api/v1/sbom?project=acme/payments/api", content=fixture("cyclonedx.json"),
+                headers={"X-API-Key": api_key})
+    client.post("/api/v1/sbom?project=other/tool", content=fixture("cyclonedx.xml"), headers={"X-API-Key": api_key})
+
+
+def test_redirects_to_login(client):
+    r = client.get("/packages", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login")
+
+
+def test_wrong_password(client, session):
+    make_user(session, "rita", Role.reporter)
+    r = client.post("/login", data={"username": "rita", "password": "wrong"})
+    assert "Wrong username or password" in r.text
+
+
+def test_reporter_can_view_and_filter_but_not_decide(client, session, api_key):
+    make_user(session, "rita", Role.reporter)
+    _seed(client, api_key)
+    csrf = login(client, "rita")
+    page = client.get("/packages?project=acme/").text
+    assert "pkg:npm/lodash" in page and "pkg:pypi/requests" not in page
+    assert "NEW" in page and "Approve" not in page
+    assert "pkg:pypi/requests" in client.get("/packages?project=other").text
+    assert "acme/payments/api" in client.get("/projects?q=acme").text
+    assert client.get("/admin").status_code == 403
+    pkg = session.scalars(select(Package)).first()
+    r = client.post("/packages/review", data={"csrf": csrf, "action": "blocked", "ids": [pkg.id]})
+    assert r.status_code == 403
+
+
+def test_owner_bulk_block_and_audit(client, session, api_key):
+    owner = make_user(session, "olle", Role.owner)
+    _seed(client, api_key)
+    csrf = login(client, "olle")
+    ids = [p.id for p in session.scalars(select(Package).where(Package.purl_type == "pypi"))]
+    r = client.post("/packages/review", data={"csrf": csrf, "action": "blocked", "ids": ids, "note": "no python"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    session.expire_all()
+    for p in session.scalars(select(Package).where(Package.id.in_(ids))):
+        assert p.status == Status.blocked and p.reviewed_by_id == owner.id and p.note == "no python"
+    assert len(session.scalars(select(AuditEvent).where(AuditEvent.target_type == "package")).all()) == 2
+    body = client.post("/api/v1/check", content=fixture("cyclonedx.xml"), headers={"X-API-Key": api_key}).json()
+    assert body["verdict"] == "blocked"
+    # pages render
+    for url in ["/", "/packages", f"/packages/{ids[0]}", "/projects", "/projects/1", "/audit", "/admin"]:
+        assert client.get(url).status_code == 200, url
+
+
+def test_csrf_required(client, session, api_key):
+    make_user(session, "olle", Role.owner)
+    _seed(client, api_key)
+    login(client, "olle")
+    r = client.post("/packages/review", data={"csrf": "bad", "action": "allowed", "ids": [1]})
+    assert r.status_code == 400
+
+
+def test_owner_creates_api_key_shown_once(client, session):
+    make_user(session, "olle", Role.owner)
+    csrf = login(client, "olle")
+    page = client.post("/admin/keys", data={"csrf": csrf, "name": "gha"}).text
+    assert "sbom_" in page and "Copy it now" in page
+    assert "Copy it now" not in client.get("/admin").text

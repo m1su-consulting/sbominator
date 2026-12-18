@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, new_badge, origin %}
+{% block title %}{{ project.path }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/projects">Projects</a> /</p>
+{% set s = project.last_submission %}
+<h1 class="mono" style="font-size:20px">{{ project.path }}</h1>
+<p class="sub">{% if s %}Latest SBOM {{ s.received_at|dt }} · {{ stats.total }} dependencies · {{ stats.new }} new · {{ status('blocked' if stats.blocked else 'allowed') }}{% if stats.blocked %} <span class="muted">({{ stats.blocked }} blocked)</span>{% endif %}{% else %}No SBOM yet{% endif %}</p>
+
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search purl…">
+  <select name="status">
+    <option value="">Any status</option>
+    <option value="allowed" {{ 'selected' if status == 'allowed' }}>Allowed</option>
+    <option value="blocked" {{ 'selected' if status == 'blocked' }}>Blocked</option>
+  </select>
+  <label class="check"><input type="checkbox" name="new" value="1" {{ 'checked' if new == '1' }}> Only new</label>
+  <button>Filter</button>
+  <a class="muted" href="/packages?project={{ project.path|urlencode }}">Open in Dependencies</a>
+</form>
+
+<div class="card flush">
+  <h2>Current dependencies ({{ deps|length }})</h2>
+  <table>
+    <thead><tr><th>Package</th><th>Version</th><th>Origin</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for v in deps %}
+      <tr class="{{ 'is-new' if v.package.reviewed_at is none }}">
+        <td><a href="/packages/{{ v.package_id }}" class="mono">{{ v.package.key|purl }}</a> {{ new_badge(v.package) }}</td>
+        <td class="mono">{{ v.version or '—' }}</td>
+        <td>{{ origin(v.package.origin) }}</td>
+        <td>{{ status(v.effective_status) }}{% if v.status_override %} <span class="muted">(version rule)</span>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="4" class="empty">Nothing matches.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card flush">
+  <h2>SBOM history</h2>
+  <p class="muted" style="padding:0 20px">Counts and verdict as they were when each SBOM arrived.</p>
+  <table>
+    <thead><tr><th>Received</th><th>Format</th><th class="num">Deps</th><th class="num">New</th><th class="num">Blocked</th><th>Verdict</th></tr></thead>
+    <tbody>
+    {% for x in submissions %}
+      <tr><td class="muted">{{ x.received_at|dt }}</td><td class="muted">{{ x.format }} {{ x.spec_version }}</td>
+          <td class="num">{{ x.component_count }}</td><td class="num">{{ x.new_count or '' }}</td>
+          <td class="num">{{ x.blocked_count or '' }}</td><td>{{ status(x.verdict) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

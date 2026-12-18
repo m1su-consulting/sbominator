@@ -1,0 +1,13 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "example",
+  "documentDescribes": ["SPDXRef-root"],
+  "packages": [
+    {"SPDXID": "SPDXRef-root", "name": "example-app", "versionInfo": "1.0"},
+    {"SPDXID": "SPDXRef-1", "name": "log4j-core", "versionInfo": "2.14.1",
+     "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl",
+                       "referenceLocator": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"}]},
+    {"SPDXID": "SPDXRef-2", "name": "zlib", "versionInfo": "1.3"}
+  ]
+}

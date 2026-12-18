@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1>History</h1>
+<p class="sub">Every decision and admin change, newest first.</p>
+<div class="card flush">
+  {% set history = events %}
+  {% include "_events.html" %}
+  <div class="pager">
+    <span>Page {{ page }}</span>
+    <span class="inline">
+      {% if page > 1 %}<a class="btn small" href="?page={{ page - 1 }}">Newer</a>{% endif %}
+      {% if has_more %}<a class="btn small" href="?page={{ page + 1 }}">Older</a>{% endif %}
+    </span>
+  </div>
+</div>
+{% endblock %}

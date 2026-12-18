@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+{% block title %}Projects{% endblock %}
+{% block content %}
+<h1>Projects</h1>
+<p class="sub">A project is created the first time an SBOM is sent for its path.</p>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Filter by path, e.g. acme/payments">
+  <select name="only">
+    <option value="">All projects</option>
+    <option value="blocked" {{ 'selected' if only == 'blocked' }}>Using blocked dependencies</option>
+    <option value="new" {{ 'selected' if only == 'new' }}>With new dependencies</option>
+  </select>
+  <button>Filter</button>
+  {% if q or only %}<a href="/projects" class="muted">Clear</a>{% endif %}
+</form>
+<div class="card flush">
+  <table>
+    <thead><tr><th>Path</th><th>Last SBOM</th><th class="num">Deps</th><th class="num">New</th><th class="num">Blocked</th><th>Status now</th></tr></thead>
+    <tbody>
+    {% for p, st in projects %}{% set s = p.last_submission %}
+      <tr class="{{ 'is-new' if st.new }}">
+        <td><a href="/projects/{{ p.id }}" class="mono">{{ p.path }}</a></td>
+        <td class="muted">{{ s.received_at|ago if s else 'never' }}</td>
+        <td class="num">{{ st.total }}</td>
+        <td class="num">{% if st.new %}<a href="/projects/{{ p.id }}?new=1">{{ st.new }}</a>{% endif %}</td>
+        <td class="num">{% if st.blocked %}<a href="/projects/{{ p.id }}?status=blocked">{{ st.blocked }}</a>{% endif %}</td>
+        <td>{{ status('blocked' if st.blocked else 'allowed') }}</td>
+      </tr>
+    {% else %}<tr><td colspan="6" class="empty">No projects match.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

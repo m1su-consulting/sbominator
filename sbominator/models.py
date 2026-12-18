@@ -1,0 +1,187 @@
+"""Database model.
+
+Vocabulary
+----------
+package   A dependency independent of version, identified by its purl without
+          version/qualifiers, e.g. ``pkg:npm/lodash``. Owners allow or block packages.
+version   One concrete version of a package, e.g. ``pkg:npm/lodash@4.17.21``.
+          A version may override its package's status (e.g. block one bad release).
+project   A consumer of dependencies, identified by a path such as ``acme/payments/api``.
+
+Unknown dependencies are allowed until someone blocks them. Anything nobody has
+reviewed yet has ``reviewed_at IS NULL`` and is shown as *new* in the UI.
+"""
+
+import enum
+from datetime import datetime
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from sbominator.db import Base
+
+
+class Role(str, enum.Enum):
+    owner = "owner"
+    reporter = "reporter"
+
+
+class Status(str, enum.Enum):
+    allowed = "allowed"
+    blocked = "blocked"
+
+
+class Origin(str, enum.Enum):
+    internal = "internal"
+    third_party = "third_party"
+
+
+def _enum(e: type[enum.Enum], name: str) -> Enum:
+    return Enum(e, name=name, values_callable=lambda x: [m.value for m in x])
+
+
+TS = DateTime(timezone=True)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(100), unique=True)
+    display_name: Mapped[str] = mapped_column(String(200), default="")
+    password_hash: Mapped[str] = mapped_column(String(200))
+    role: Mapped[Role] = mapped_column(_enum(Role, "role"))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    prefix: Mapped[str] = mapped_column(String(16), index=True)
+    key_hash: Mapped[str] = mapped_column(String(128), unique=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    last_used_at: Mapped[datetime | None] = mapped_column(TS)
+    revoked_at: Mapped[datetime | None] = mapped_column(TS)
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(String(500), unique=True)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    last_submission_id: Mapped[int | None] = mapped_column(
+        ForeignKey("sbom_submissions.id", use_alter=True, name="fk_projects_last_submission")
+    )
+
+    last_submission: Mapped["SbomSubmission | None"] = relationship(foreign_keys=[last_submission_id])
+
+
+class Package(Base):
+    __tablename__ = "packages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(1000), unique=True)  # pkg:type/namespace/name
+    purl_type: Mapped[str] = mapped_column(String(50), index=True)
+    namespace: Mapped[str] = mapped_column(String(500), default="")
+    name: Mapped[str] = mapped_column(String(500), index=True)
+    origin: Mapped[Origin] = mapped_column(_enum(Origin, "origin"))
+    status: Mapped[Status] = mapped_column(_enum(Status, "status"), default=Status.allowed)
+    note: Mapped[str] = mapped_column(Text, default="")
+    first_seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(TS)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+    versions: Mapped[list["PackageVersion"]] = relationship(back_populates="package")
+    reviewed_by: Mapped[User | None] = relationship()
+
+    @property
+    def is_new(self) -> bool:
+        return self.reviewed_at is None
+
+
+class PackageVersion(Base):
+    __tablename__ = "package_versions"
+    __table_args__ = (UniqueConstraint("package_id", "version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    package_id: Mapped[int] = mapped_column(ForeignKey("packages.id", ondelete="CASCADE"), index=True)
+    version: Mapped[str] = mapped_column(String(200))  # "" when the SBOM gave no version
+    status_override: Mapped[Status | None] = mapped_column(_enum(Status, "status"))
+    note: Mapped[str] = mapped_column(Text, default="")
+    first_seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(TS)
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+    package: Mapped[Package] = relationship(back_populates="versions")
+
+    @property
+    def effective_status(self) -> Status:
+        return self.status_override or self.package.status
+
+    @property
+    def purl(self) -> str:
+        return f"{self.package.key}@{self.version}" if self.version else self.package.key
+
+
+class SbomSubmission(Base):
+    __tablename__ = "sbom_submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    received_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), index=True)
+    format: Mapped[str] = mapped_column(String(20))  # cyclonedx | spdx
+    spec_version: Mapped[str] = mapped_column(String(20), default="")
+    component_count: Mapped[int] = mapped_column(Integer, default=0)
+    new_count: Mapped[int] = mapped_column(Integer, default=0)
+    blocked_count: Mapped[int] = mapped_column(Integer, default=0)
+    verdict: Mapped[Status] = mapped_column(_enum(Status, "status"))
+    api_key_id: Mapped[int | None] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"))
+
+    project: Mapped[Project] = relationship(foreign_keys=[project_id])
+
+
+class ProjectDependency(Base):
+    """Which versions a project has used; rows from the latest submission are current."""
+
+    __tablename__ = "project_dependencies"
+
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("package_versions.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    first_seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    last_submission_id: Mapped[int] = mapped_column(ForeignKey("sbom_submissions.id", ondelete="CASCADE"))
+
+    project: Mapped[Project] = relationship()
+    version: Mapped[PackageVersion] = relationship()
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), index=True)
+    actor_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(50))
+    target_type: Mapped[str] = mapped_column(String(50))
+    target_id: Mapped[int] = mapped_column(Integer)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    actor: Mapped[User | None] = relationship()
