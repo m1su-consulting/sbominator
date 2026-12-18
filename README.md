@@ -26,7 +26,7 @@ The SBOM is the raw request body, or a multipart field named `file`.
 
 | Endpoint | What it does |
 |----------|--------------|
-| `POST /api/v1/sbom?project=<path>` | Evaluates the SBOM, registers unseen packages/versions as allowed-but-new, and records them as the project's current dependencies. The project (e.g. `acme/payments/api`) is created on first use. |
+| `POST /api/v1/sbom?project=<path>` | Evaluates the SBOM and answers at once; a worker then registers unseen packages/versions as allowed-but-new and records them as the project's current dependencies (the response has `job_id`). The project (e.g. `acme/payments/api`) is created on first use. `?wait_for_vulnerabilities=true` registers and looks up vulnerabilities before answering (`submission_id`). |
 | `POST /api/v1/check` | Evaluates the SBOM only. **Nothing is stored.** |
 | `GET /api/v1/lookup?purl=<purl>` | Verdict for a single purl, e.g. `pkg:npm/lodash@4.17.21`. Nothing is stored. |
 | `GET /api/v1/packages` | Lists packages and decisions. Filters: `status`, `origin`, `new`, `q`, `limit`, `offset`. |
@@ -113,7 +113,7 @@ works too, if Nexus itself may reach the internet; then `osv-mirror` isn't neede
 differently, put `{ecosystem}` in the URL (`https://nexus/repository/osv/{ecosystem}.zip`), or pass `--url` to
 `osv-sync` for a one-off. A response that isn't a zip (such as a login page) is rejected.
 
-With Docker: `docker compose exec app python -m sbominator.cli osv-import /data/Maven.zip` (mount the folder).
+With Docker: `docker compose exec worker python -m sbominator.cli osv-import /data/Maven.zip` (mount the folder).
 An import replaces earlier copies of the same records and re-checks every stored version. The Admin page shows
 when each ecosystem was last imported. Supported: npm, PyPI, Maven, Go, crates.io, RubyGems, NuGet, Packagist,
 Hex, Pub, CRAN and more. 
@@ -165,16 +165,24 @@ docker run -d -p 8000:8000 \
 
 Migrations run automatically when the container starts.
 
-With Docker Compose, building from source:
+That single container runs everything: the API, the UI and a background worker.
+
+**For performance, use Docker Compose**, which runs the API, the UI and the worker as separate services
+behind a Caddy proxy, with a tuned Postgres. See [docs/architecture.md](docs/architecture.md) for the picture
+and the measurements.
 
 ```sh
-export SBOMINATOR_SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
-docker compose up -d --build
-docker compose exec app python -m sbominator.cli create-user admin --role owner
+echo "SBOMINATOR_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" > .env
+echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')" >> .env
+echo "SBOMINATOR_SITE=sbominator.example.com" >> .env   # your host name; default localhost
+docker compose up -d
+docker compose exec api python -m sbominator.cli create-user admin --role owner
 ```
 
-Then open the app through your HTTPS reverse proxy (or set `SBOMINATOR_DEV_MODE=true` to try it on
-http://localhost:8000).
+Caddy gets a certificate for `SBOMINATOR_SITE` automatically (public host names) or uses its own CA
+(`localhost`, internal names; put `tls internal` in `deploy/Caddyfile`, or mount your own certificate). Set
+`SBOMINATOR_SITE=:80` to serve plain HTTP behind another TLS terminator. More workers when many SBOMs arrive:
+`docker compose up -d --scale worker=3`; more API processes: `API_WORKERS=8`.
 
 Locally (Python 3.11+, PostgreSQL 14+):
 
@@ -202,6 +210,9 @@ uvicorn sbominator.main:app --reload
 | `SBOMINATOR_LOGIN_MAX_FAILURES` / `SBOMINATOR_LOGIN_WINDOW_SECONDS` | 5 / 900 | Failed sign-ins per username and per IP before sign-in is paused for the window. |
 | `SBOMINATOR_INTERNAL_PURL_PREFIXES` | empty | Comma-separated purl prefixes treated as in-house, e.g. `pkg:npm/%40acme/,pkg:maven/se.acme`. |
 | `SBOMINATOR_MAX_SBOM_BYTES` | 52428800 | |
+| `SBOMINATOR_INGEST` | `queue` | `queue`: answer `/sbom` straight away and register it in a worker. `inline`: register before answering. |
+| `SBOMINATOR_EMBEDDED_WORKER` | `true` | Run a worker thread in the web process. Docker Compose turns it off and runs worker containers. |
+| `SBOMINATOR_DB_POOL_SIZE` / `_MAX_OVERFLOW` | 10 / 10 | Database connections per process. |
 | `SBOMINATOR_OSV_ENABLED` | `true` | Look up vulnerabilities on OSV.dev. |
 | `SBOMINATOR_OSV_SOURCE` | `api` | `api`: ask api.osv.dev. `local`: use the imported OSV database, no network (see Offline). |
 | `SBOMINATOR_OSV_TIMEOUT_SECONDS` | 10 | Timeout for calls to the OSV API. |

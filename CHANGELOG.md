@@ -23,8 +23,20 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   internet access, for internal servers to `osv-sync` from. Needs no database.
 - `SBOMINATOR_OSV_TIMEOUT_SECONDS` (default 10) so a slow api.osv.dev does not hold up scans.
 
+- Separate API, UI and worker processes: `create_api_app` / `create_web_app` factories and
+  `python -m sbominator.worker`. Docker Compose now runs Caddy, api, web, worker, a migration step and a tuned
+  Postgres. See docs/architecture.md.
+
 ### Changed
 - Packages covered by a namespace rule are no longer shown as new.
+- `POST /api/v1/sbom` answers with the verdict straight away and a worker registers the SBOM afterwards
+  (`job_id` instead of `submission_id`). `SBOMINATOR_INGEST=inline` or `wait_for_vulnerabilities=true`
+  keep the old behaviour. About 11x faster for 2,000 components.
+- Faster verdicts: four queries per SBOM with array parameters, only the SBOM's versions loaded, work off
+  the event loop, purl parsing cached, API key usage written at most every 5 minutes.
+
+### Fixed
+- Parallel API calls could exhaust the database connection pool.
 
 ## [0.0.1] - 2026-12-18
 

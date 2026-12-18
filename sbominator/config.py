@@ -7,6 +7,23 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SBOMINATOR_", env_file=".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator"
+    # Connections per process: pool size plus overflow. Keep (pool + overflow) x processes below Postgres'
+    # max_connections.
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    # How POST /api/v1/sbom records what it receives:
+    #   queue  - answer with the verdict straight away and let a worker register the SBOM (fast; default)
+    #   inline - register before answering (slower, but the submission id is in the response)
+    ingest: str = "queue"
+    # Run a worker thread inside the web process. Turn off when separate worker containers run
+    # (`python -m sbominator.worker`).
+    embedded_worker: bool = True
+    # The worker wakes up on new jobs at once (LISTEN/NOTIFY); this is only the fallback polling interval.
+    worker_poll_seconds: float = 5
+    # How often the worker refreshes vulnerability data that is older than SBOMINATOR_OSV_MAX_AGE_HOURS.
+    worker_scan_interval_minutes: int = 60
+    # API keys record when they were last used at most this often, to avoid a write on every call.
+    api_key_touch_seconds: int = 300
     # Signs login sessions. Required, at least 32 characters. Generate with: python -c "import secrets; print(secrets.token_urlsafe(48))"
     secret_key: str = ""
     # Development mode: allows a weak secret and cookies over plain HTTP. Never enable in production.
@@ -49,6 +66,8 @@ class Settings(BaseSettings):
         return not self.dev_mode
 
     def validate_for_startup(self) -> None:
+        if self.ingest not in ("queue", "inline"):
+            raise RuntimeError("SBOMINATOR_INGEST must be queue or inline")
         if self.osv_source not in ("api", "local"):
             raise RuntimeError("SBOMINATOR_OSV_SOURCE must be api or local")
         if self.block_on_severity.strip().upper() not in ("", "LOW", "MODERATE", "MEDIUM", "HIGH", "CRITICAL"):

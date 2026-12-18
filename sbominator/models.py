@@ -331,3 +331,18 @@ class AuditEvent(Base):
     details: Mapped[dict] = mapped_column(JSON, default=dict)
 
     actor: Mapped[User | None] = relationship()
+
+
+class IngestJob(Base):
+    """An SBOM whose verdict has been given and that a worker still has to register for its project."""
+
+    __tablename__ = "ingest_jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_path: Mapped[str] = mapped_column(String(500))
+    payload: Mapped[dict] = mapped_column(JSON)  # format, spec_version, dependencies
+    api_key_id: Mapped[int | None] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"))
+    received_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    run_after: Mapped[datetime] = mapped_column(TS, server_default=func.now(), index=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")

@@ -1,0 +1,37 @@
+# Reverse proxy in front of SBOMinator: one address, HTTPS, compression, and routing by path.
+#   /api/*, /docs, /openapi.json -> api  (the CI verdict path, several uvicorn processes)
+#   everything else              -> web  (the UI)
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$SBOMINATOR_SITE:localhost} {
+	encode zstd gzip
+
+	request_body {
+		max_size 60MB
+	}
+
+	@api path /api/* /docs /docs/* /redoc /openapi.json
+	handle @api {
+		reverse_proxy api:8000 {
+			health_uri /healthz
+			health_interval 10s
+		}
+	}
+
+	handle {
+		reverse_proxy web:8000 {
+			health_uri /healthz
+			health_interval 10s
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

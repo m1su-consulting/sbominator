@@ -3,9 +3,11 @@
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import Integer, String, any_, bindparam, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from sbominator.config import get_settings
 from sbominator.models import (
@@ -14,9 +16,11 @@ from sbominator.models import (
     PackageVersion,
     Project,
     ProjectDependency,
+    RangeRule,
     SbomSubmission,
     Status,
     Vulnerability,
+    VersionVulnerability,
 )
 from sbominator.services.namespaces import is_internal_namespace, most_specific, rules_for
 from sbominator.services.osv import severity_rank
@@ -48,7 +52,8 @@ class Report:
     new: int
     dependencies: list[DependencyResult]
     project: str | None = None
-    submission_id: int | None = None
+    submission_id: int | None = None  # set when the SBOM was registered before answering
+    job_id: int | None = None  # set when a worker registers it right after answering
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -112,15 +117,51 @@ def _report(parsed: ParsedSbom, results: list[DependencyResult]) -> Report:
     )
 
 
+def _any(column, values: list, type_):
+    """column = ANY(:array): one bound parameter however many values (an IN list costs one per value)."""
+    return column == any_(bindparam(None, values, type_=ARRAY(type_)))
+
+
+def load_for_verdict(session: Session, deps: list[Dependency]
+                     ) -> tuple[dict[str, Package], dict[tuple[int, str], PackageVersion]]:
+    """Packages and versions of an SBOM with their rules and vulnerabilities, in four queries."""
+    keys = list({d.package_key for d in deps})
+    if not keys:
+        return {}, {}
+    pkgs = {p.key: p for p in session.scalars(select(Package).where(_any(Package.key, keys, String)))}
+    if not pkgs:
+        return pkgs, {}
+    by_id = {p.id: p for p in pkgs.values()}
+    rules: dict[int, list[RangeRule]] = {}
+    for r in session.scalars(select(RangeRule).where(_any(RangeRule.package_id, list(by_id), Integer))
+                             .order_by(RangeRule.id)):
+        rules.setdefault(r.package_id, []).append(r)
+    for pid, p in by_id.items():
+        set_committed_value(p, "range_rules", rules.get(pid, []))
+
+    wanted = {(pkgs[d.package_key].id, d.version) for d in deps if d.package_key in pkgs}
+    vers: dict[tuple[int, str], PackageVersion] = {}
+    for v in session.scalars(select(PackageVersion).where(
+            _any(PackageVersion.package_id, list({p for p, _ in wanted}), Integer),
+            _any(PackageVersion.version, list({v for _, v in wanted}), String))):
+        if (v.package_id, v.version) in wanted:
+            vers[(v.package_id, v.version)] = v
+    vulns: dict[int, list[Vulnerability]] = {}
+    if vers:
+        ids = [v.id for v in vers.values()]
+        for vid, vuln in session.execute(
+                select(VersionVulnerability.version_id, Vulnerability)
+                .join(Vulnerability, Vulnerability.id == VersionVulnerability.vulnerability_id)
+                .where(_any(VersionVulnerability.version_id, ids, Integer)).order_by(Vulnerability.id)):
+            vulns.setdefault(vid, []).append(vuln)
+    for v in vers.values():
+        set_committed_value(v, "vulnerabilities", vulns.get(v.id, []))
+    return pkgs, vers
+
+
 def check(session: Session, parsed: ParsedSbom) -> Report:
     """Evaluate without writing anything."""
-    keys = {d.package_key for d in parsed.dependencies}
-    pkgs = {p.key: p for p in session.scalars(select(Package).options(selectinload(Package.range_rules)).where(Package.key.in_(keys)))} if keys else {}
-    vers: dict[tuple[int, str], PackageVersion] = {}
-    if pkgs:
-        for v in session.scalars(select(PackageVersion).options(selectinload(PackageVersion.vulnerabilities))
-                                 .where(PackageVersion.package_id.in_([p.id for p in pkgs.values()]))):
-            vers[(v.package_id, v.version)] = v
+    pkgs, vers = load_for_verdict(session, parsed.dependencies)
     results = []
     for d in parsed.dependencies:
         pkg = pkgs.get(d.package_key)
@@ -136,47 +177,51 @@ def normalise_project_path(path: str) -> str:
     return "/".join(parts)
 
 
-def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: int | None = None) -> Report:
+def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: int | None = None,
+           received_at: datetime | None = None) -> Report:
     """Evaluate, register unseen packages/versions as allowed-but-new, and record usage for the project."""
-    now = datetime.now(timezone.utc)
+    now = received_at or datetime.now(timezone.utc)
     path = normalise_project_path(project_path)
 
     session.execute(insert(Project).values(path=path).on_conflict_do_nothing(index_elements=["path"]))
-    project = session.scalars(select(Project).where(Project.path == path)).one()
+    # lock the project row: two workers handling SBOMs for the same project take turns
+    project = session.scalars(select(Project).where(Project.path == path).with_for_update()).one()
+    last = session.get(SbomSubmission, project.last_submission_id) if project.last_submission_id else None
+    latest = last is None or last.received_at <= now
 
     deps = parsed.dependencies
     keys = list({d.package_key: d for d in deps}.values())
-    existing_pkgs = set(session.scalars(select(Package.key).where(Package.key.in_([d.package_key for d in keys])))) if keys else set()
-    if keys:
+    key_list = [d.package_key for d in keys]
+    existing_pkgs = set(session.scalars(select(Package.key).where(_any(Package.key, key_list, String)))) \
+        if keys else set()
+    missing = [d for d in keys if d.package_key not in existing_pkgs]
+    if missing:
         session.execute(
             insert(Package)
             .values([
                 dict(key=d.package_key, purl_type=d.purl_type, namespace=d.namespace, name=d.name,
                      origin=origin_for(d, session), status=Status.allowed, note="")
-                for d in keys
+                for d in missing
             ])
             .on_conflict_do_nothing(index_elements=["key"])
         )
-    pkgs = {p.key: p for p in session.scalars(select(Package).options(selectinload(Package.range_rules)).where(Package.key.in_([d.package_key for d in keys])))} if keys else {}
-
-    pairs = list(dict.fromkeys((pkgs[d.package_key].id, d.version) for d in deps))
+    ids = {k: i for k, i in session.execute(select(Package.key, Package.id).where(_any(Package.key, key_list, String)))} \
+        if keys else {}
+    pairs = list(dict.fromkeys((ids[d.package_key], d.version) for d in deps))
     existing_vers: set[tuple[int, str]] = set()
     if pairs:
-        pkg_ids = list({p for p, _ in pairs})
-        existing_vers = {
-            (v.package_id, v.version)
-            for v in session.scalars(select(PackageVersion).where(PackageVersion.package_id.in_(pkg_ids)))
-        }
-        session.execute(
-            insert(PackageVersion)
-            .values([dict(package_id=p, version=v, note="") for p, v in pairs])
-            .on_conflict_do_nothing(index_elements=["package_id", "version"])
-        )
-    vers = {}
-    if pairs:
-        for v in session.scalars(select(PackageVersion).options(selectinload(PackageVersion.vulnerabilities))
-                                 .where(PackageVersion.package_id.in_([p for p, _ in pairs]))):
-            vers[(v.package_id, v.version)] = v
+        existing_vers = {tuple(r) for r in session.execute(
+            select(PackageVersion.package_id, PackageVersion.version).where(
+                _any(PackageVersion.package_id, list({p for p, _ in pairs}), Integer),
+                _any(PackageVersion.version, list({v for _, v in pairs}), String)))}
+        new_pairs = [p for p in pairs if p not in existing_vers]
+        if new_pairs:
+            session.execute(
+                insert(PackageVersion)
+                .values([dict(package_id=p, version=v, note="") for p, v in new_pairs])
+                .on_conflict_do_nothing(index_elements=["package_id", "version"])
+            )
+    pkgs, vers = load_for_verdict(session, deps)
 
     results = []
     for d in deps:
@@ -200,11 +245,14 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
             dict(project_id=project.id, version_id=vid, first_seen_at=now, last_seen_at=now, last_submission_id=sub.id)
             for vid in version_ids
         ])
-        session.execute(stmt.on_conflict_do_update(
-            index_elements=["project_id", "version_id"],
-            set_=dict(last_seen_at=now, last_submission_id=sub.id),
-        ))
-    project.last_submission_id = sub.id
+        if latest:
+            stmt = stmt.on_conflict_do_update(index_elements=["project_id", "version_id"],
+                                              set_=dict(last_seen_at=now, last_submission_id=sub.id))
+        else:  # an older SBOM processed late: record it, but keep the newer one as the project's current state
+            stmt = stmt.on_conflict_do_nothing(index_elements=["project_id", "version_id"])
+        session.execute(stmt)
+    if latest:
+        project.last_submission_id = sub.id
     session.commit()
 
     report.project = path
