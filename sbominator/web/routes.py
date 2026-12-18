@@ -18,6 +18,7 @@ from sbominator.models import (
     ApiKey,
     AuditEvent,
     NamespaceRule,
+    OsvImport,
     RangeRule,
     KeyScope,
     Origin,
@@ -449,7 +450,9 @@ def admin(request: Request, session: DB, user: Owner):
     users = session.scalars(select(User).order_by(User.username)).all()
     keys = session.scalars(select(ApiKey).order_by(ApiKey.created_at.desc())).all()
     new_key = request.session.pop("new_key", None)
-    return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings())
+    osv_imports = session.scalars(select(OsvImport).order_by(OsvImport.ecosystem)).all()
+    return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings(),
+                  osv_imports=osv_imports)
 
 
 @router.post("/admin/users", dependencies=[CSRF])

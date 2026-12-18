@@ -21,6 +21,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -149,6 +150,31 @@ class Vulnerability(Base):
         from sbominator.services.osv import severity_rank
 
         return severity_rank(self.severity)
+
+
+class OsvAffected(Base):
+    """One affected package of an OSV record, from an imported OSV database (offline mode)."""
+
+    __tablename__ = "osv_affected"
+    __table_args__ = (Index("ix_osv_affected_package", "ecosystem", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vulnerability_id: Mapped[str] = mapped_column(ForeignKey("vulnerabilities.id", ondelete="CASCADE"), index=True)
+    ecosystem: Mapped[str] = mapped_column(String(100))  # OSV name, e.g. "PyPI", "Maven"
+    name: Mapped[str] = mapped_column(String(500))  # normalised, see services.osv_local.normalise_name
+    versions: Mapped[list] = mapped_column(JSON, default=list)
+    ranges: Mapped[list] = mapped_column(JSON, default=list)
+
+
+class OsvImport(Base):
+    """When each ecosystem of the offline OSV database was last imported."""
+
+    __tablename__ = "osv_imports"
+
+    ecosystem: Mapped[str] = mapped_column(String(100), primary_key=True)
+    imported_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    records: Mapped[int] = mapped_column(Integer, default=0)
+    source: Mapped[str] = mapped_column(String(1000), default="")
 
 
 class VersionVulnerability(Base):

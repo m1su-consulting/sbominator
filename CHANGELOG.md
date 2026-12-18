@@ -15,6 +15,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Known vulnerabilities from OSV.dev per version: in API responses, on the overview, project and package pages.
   Optional automatic blocking with `SBOMINATOR_BLOCK_ON_SEVERITY`; `wait_for_vulnerabilities` on `/sbom`;
   `scan-vulns` CLI command.
+- Offline vulnerability data for airgapped installations: `SBOMINATOR_OSV_SOURCE=local` matches versions against
+  an imported copy of the OSV database. New CLI commands `osv-import` (zip files) and `osv-sync` (download and
+  import, or `--download-only`). Import status on the Admin page. `osv-sync` can fetch from an internal mirror
+  such as a Nexus raw proxy (`SBOMINATOR_OSV_DOWNLOAD_URL`, `--url`, basic auth or bearer token, custom CA).
+- `osv-mirror --to <url>` copies the OSV database into a Nexus raw (hosted) repository from a machine with
+  internet access, for internal servers to `osv-sync` from. Needs no database.
+- `SBOMINATOR_OSV_TIMEOUT_SECONDS` (default 10) so a slow api.osv.dev does not hold up scans.
 
 ### Changed
 - Packages covered by a namespace rule are no longer shown as new.
