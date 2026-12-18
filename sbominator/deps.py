@@ -6,7 +6,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from sbominator.db import get_session
-from sbominator.models import ApiKey, Role, User
+from sbominator.models import ApiKey, KeyScope, Role, User
 from sbominator.security import lookup_api_key
 
 DB = Annotated[Session, Depends(get_session)]
@@ -56,3 +56,10 @@ def api_client(
     if user is not None:
         return user
     raise HTTPException(401, "API key required (Authorization: Bearer <key> or X-API-Key)")
+
+
+def admin_api_key(client: Annotated[ApiKey | User, Depends(api_client)]) -> ApiKey:
+    """Writes through the API need an admin-scoped key (browser sessions use the UI, which has CSRF protection)."""
+    if not isinstance(client, ApiKey) or client.scope != KeyScope.admin:
+        raise HTTPException(403, "An API key with admin scope is required")
+    return client

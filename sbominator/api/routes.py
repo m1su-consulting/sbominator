@@ -1,12 +1,16 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
 
 from sbominator.config import get_settings
-from sbominator.deps import DB, api_client
-from sbominator.models import ApiKey, User
+from sbominator.deps import DB, admin_api_key, api_client
+from sbominator.models import ApiKey, Origin, Package, Status, User
 from sbominator.services.evaluate import check, normalise_project_path, submit
-from sbominator.services.sbom import SbomError, parse_sbom
+from sbominator.services.policy import PolicyDocument, export_policy, import_policy, package_rule
+from sbominator.services.sbom import ParsedSbom, SbomError, dependency_from_purl, parse_sbom
 
 router = APIRouter(prefix="/api/v1", tags=["api"])
 Client = Annotated[ApiKey | User, Depends(api_client)]
@@ -59,3 +63,57 @@ async def submit_sbom(
     parsed = _parse(await _read_sbom(request))
     key_id = client.id if isinstance(client, ApiKey) else None
     return submit(session, parsed, path, api_key_id=key_id).to_dict()
+
+
+# ---------------------------------------------------------------------- the list itself
+@router.get("/lookup", summary="Verdict for a single purl, without storing anything")
+def lookup(session: DB, client: Client, purl: Annotated[str, Query(examples=["pkg:npm/lodash@4.17.21"])]):
+    try:
+        dep = dependency_from_purl(purl)
+    except SbomError as e:
+        raise HTTPException(422, str(e)) from e
+    report = check(session, ParsedSbom("purl", "", [dep]))
+    return report.dependencies[0]
+
+
+@router.get("/packages", summary="List packages and their decisions")
+def list_packages(
+    session: DB, client: Client,
+    status: Status | None = None, origin: Origin | None = None,
+    new: Annotated[bool | None, Query(description="true: only unreviewed; false: only reviewed")] = None,
+    q: Annotated[str, Query(description="Substring of the package purl")] = "",
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100, offset: Annotated[int, Query(ge=0)] = 0,
+):
+    stmt = select(Package)
+    if status:
+        stmt = stmt.where(Package.status == status)
+    if origin:
+        stmt = stmt.where(Package.origin == origin)
+    if new is not None:
+        stmt = stmt.where(Package.reviewed_at.is_(None) if new else Package.reviewed_at.is_not(None))
+    if q:
+        stmt = stmt.where(func.lower(Package.key).like(f"%{q.lower()}%"))
+    total = session.scalar(select(func.count()).select_from(stmt.subquery()))
+    pkgs = session.scalars(stmt.options(selectinload(Package.versions)).order_by(Package.key)
+                           .offset(offset).limit(limit)).all()
+    return {
+        "total": total, "limit": limit, "offset": offset,
+        "packages": [
+            {**package_rule(p).model_dump(mode="json"), "new": p.reviewed_at is None,
+             "first_seen_at": p.first_seen_at, "reviewed_at": p.reviewed_at}
+            for p in pkgs
+        ],
+    }
+
+
+@router.get("/policy", summary="Export all decisions as JSON")
+def export(session: DB, client: Client, include_unreviewed: bool = False):
+    doc = export_policy(session, include_unreviewed)
+    return JSONResponse(doc.model_dump(mode="json"),
+                        headers={"Content-Disposition": 'attachment; filename="sbominator-policy.json"'})
+
+
+@router.post("/policy", summary="Import decisions (admin-scoped API key)")
+def import_(session: DB, doc: PolicyDocument, key: Annotated[ApiKey, Depends(admin_api_key)],
+            dry_run: bool = False):
+    return import_policy(session, doc, actor=None, dry_run=dry_run, source=f"api key {key.name}")
