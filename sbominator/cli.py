@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return _run(session, args)
     finally:
-        gen.close()
+        gen.close()  # closes the session so no transaction is left open
 
 
 def _run(session, args) -> int:
