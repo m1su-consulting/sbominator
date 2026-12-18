@@ -62,8 +62,14 @@ jobs:
         if: github.event_name == 'push'
         run: |
           tags="$IMAGE:sha-${GITHUB_SHA::7}"
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then tags="$tags $IMAGE:latest"; fi
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags="$tags $IMAGE:${GITHUB_REF#refs/tags/v}"; fi
+          # main -> edge (unreleased); a release tag vX.Y.Z -> X.Y.Z and latest (pre-releases like
+          # v1.0.0-rc1 get only their own version)
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then tags="$tags $IMAGE:edge"; fi
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF#refs/tags/v}"
+            tags="$tags $IMAGE:$version"
+            if [[ "$version" != *-* ]]; then tags="$tags $IMAGE:latest"; fi
+          fi
           for t in $tags; do docker tag sbominator:ci "$t"; docker push "$t"; done
 
       - name: Create GitHub release

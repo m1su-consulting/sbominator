@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Changed
+- Image tags: `latest` now points at the newest release; builds of `main` are tagged `edge`.
+
 ## [0.1.0] - 2026-12-18
 
 Namespace rules, vulnerability data (online and airgapped) and a much faster verdict path, with the API, UI and
