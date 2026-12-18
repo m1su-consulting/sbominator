@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from sbominator import __version__
 from sbominator.config import get_settings
 from sbominator.deps import DB, current_user, current_user_optional, owner_user
 from sbominator.models import (
@@ -55,6 +56,7 @@ def _ago(dt: datetime | None) -> str:
 
 
 templates.env.filters["ago"] = _ago
+templates.env.globals["version"] = __version__
 templates.env.filters["purl"] = lambda k: unquote(k or "")
 templates.env.filters["dt"] = lambda d: d.strftime("%Y-%m-%d %H:%M") if d else ""
 

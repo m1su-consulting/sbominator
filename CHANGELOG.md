@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.0.1] - 2026-12-18
+
+First release.
+
+### Added
+- API to receive CycloneDX (JSON/XML) and SPDX (JSON) SBOMs per project path (`POST /api/v1/sbom`) and to
+  check an SBOM without storing anything (`POST /api/v1/check`).
+- Unknown dependencies are allowed until blocked and highlighted as new until an owner reviews them.
+- Allow/block per package, per exact version and per version range (ecosystem-aware, purl `vers` notation).
+- Web UI with `owner` and `reporter` roles, filtering by project path, status, origin and "only new", and full history.
+- Lookup, list, export and import API (`/api/v1/lookup`, `/api/v1/packages`, `/api/v1/policy`) and scoped API keys.
+- Hardening: required secret key, secure sessions, security headers, sign-in throttling, SECURITY.md.
+- Docker image published to `ghcr.io/m1su-consulting/sbominator`.

@@ -82,13 +82,13 @@ for a ready CI gate.
 
 ## Running
 
-With the published image (built from `main`, tagged `latest`, `sha-<commit>` and the version for `v*` tags):
+With the published image (each release is tagged with its version, e.g. `:0.0.1`; `latest` follows `main`):
 
 ```sh
 docker run -d -p 8000:8000 \
   -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://user:pass@dbhost:5432/sbominator \
   -e SBOMINATOR_SECRET_KEY=<at least 32 random characters> \
-  ghcr.io/m1su-consulting/sbominator:latest
+  ghcr.io/m1su-consulting/sbominator:0.0.1
 ```
 
 Migrations run automatically when the container starts.
@@ -143,6 +143,17 @@ Tests need a PostgreSQL database (default `sbominator_test`, override with `SBOM
 ```sh
 pytest
 ```
+
+## Releases
+
+Releases follow [Semantic Versioning](https://semver.org/) and are listed in [CHANGELOG.md](CHANGELOG.md).
+To release:
+
+1. Set the new version in `sbominator/__init__.py` and add a section for it to `CHANGELOG.md`, in a pull request.
+2. After it is merged, tag `main`: `git tag v0.0.2 && git push origin v0.0.2`.
+
+The tag builds and tests the image, publishes `ghcr.io/m1su-consulting/sbominator:<version>` and creates a GitHub
+release with the changelog section. The workflow fails if the tag and `__version__` differ.
 
 ## License
 

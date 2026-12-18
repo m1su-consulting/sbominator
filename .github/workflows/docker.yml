@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write  # create GitHub releases for v* tags
   packages: write
 
 env:
@@ -18,8 +18,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check tag matches the version in code
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          code=$(python3 -c "import re;print(re.search(r'\"(.+)\"', open('sbominator/__init__.py').read()).group(1))")
+          test "${GITHUB_REF_NAME#v}" = "$code" || { echo "Tag $GITHUB_REF_NAME does not match __version__ $code"; exit 1; }
+
       - name: Build image
-        run: docker build -t sbominator:ci .
+        run: docker build --label org.opencontainers.image.revision=$GITHUB_SHA -t sbominator:ci .
 
       - name: Smoke test with PostgreSQL
         run: |
@@ -59,3 +65,13 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then tags="$tags $IMAGE:latest"; fi
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags="$tags $IMAGE:${GITHUB_REF#refs/tags/v}"; fi
           for t in $tags; do docker tag sbominator:ci "$t"; docker push "$t"; done
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          printf '\n**Container image:** `ghcr.io/%s:%s`\n' "$GITHUB_REPOSITORY" "$version" >> notes.md
+          gh release create "$GITHUB_REF_NAME" --title "SBOMinator $version" --notes-file notes.md --verify-tag
