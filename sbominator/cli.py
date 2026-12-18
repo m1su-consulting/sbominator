@@ -27,7 +27,15 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--all", action="store_true", help="Re-check every version, not only those not checked recently")
     args = ap.parse_args(argv)
 
-    session = next(get_session())
+    gen = get_session()
+    session = next(gen)
+    try:
+        return _run(args, session)
+    finally:
+        gen.close()  # closes the session so no transaction is left open
+
+
+def _run(args, session) -> int:
     if args.cmd == "create-user":
         if session.scalars(select(User).where(User.username == args.username)).first():
             print(f"User {args.username} already exists", file=sys.stderr)

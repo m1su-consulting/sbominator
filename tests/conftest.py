@@ -26,7 +26,9 @@ FIXTURES = Path(__file__).parent / "fixtures"
 def _migrate():
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "migrations"))
-    command.downgrade(cfg, "base")
+    # Start from an empty schema so a test database left at another branch's revision still works.
+    with get_engine().begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
     command.upgrade(cfg, "head")
 
 
