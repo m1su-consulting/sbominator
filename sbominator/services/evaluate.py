@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from sbominator.config import get_settings
 from sbominator.models import (
@@ -17,6 +17,7 @@ from sbominator.models import (
     SbomSubmission,
     Status,
 )
+from sbominator.services.ranges import decide
 from sbominator.services.sbom import Dependency, ParsedSbom
 
 
@@ -62,11 +63,14 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
             dep.purl, dep.package_key, dep.version, Status.allowed.value, True, True,
             origin_for(dep).value, "unknown package, allowed until blocked",
         )
+    status, reason, rule = decide(pkg, ver, dep.version)
     if ver is not None and ver.status_override is not None:
-        status, reason, note = ver.status_override, f"version {ver.status_override.value}", ver.note
+        note = ver.note
+    elif rule is not None:
+        note = rule.note
     else:
-        status, reason, note = pkg.status, f"package {pkg.status.value}", pkg.note
-    if pkg.reviewed_at is None:
+        note = pkg.note
+    if pkg.reviewed_at is None and rule is None:
         reason = "not yet reviewed, allowed until blocked" if status == Status.allowed else reason
     new = pkg.reviewed_at is None
     return DependencyResult(
@@ -91,7 +95,7 @@ def _report(parsed: ParsedSbom, results: list[DependencyResult]) -> Report:
 def check(session: Session, parsed: ParsedSbom) -> Report:
     """Evaluate without writing anything."""
     keys = {d.package_key for d in parsed.dependencies}
-    pkgs = {p.key: p for p in session.scalars(select(Package).where(Package.key.in_(keys)))} if keys else {}
+    pkgs = {p.key: p for p in session.scalars(select(Package).options(selectinload(Package.range_rules)).where(Package.key.in_(keys)))} if keys else {}
     vers: dict[tuple[int, str], PackageVersion] = {}
     if pkgs:
         for v in session.scalars(select(PackageVersion).where(PackageVersion.package_id.in_([p.id for p in pkgs.values()]))):
@@ -132,7 +136,7 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
             ])
             .on_conflict_do_nothing(index_elements=["key"])
         )
-    pkgs = {p.key: p for p in session.scalars(select(Package).where(Package.key.in_([d.package_key for d in keys])))} if keys else {}
+    pkgs = {p.key: p for p in session.scalars(select(Package).options(selectinload(Package.range_rules)).where(Package.key.in_([d.package_key for d in keys])))} if keys else {}
 
     pairs = list(dict.fromkeys((pkgs[d.package_key].id, d.version) for d in deps))
     existing_vers: set[tuple[int, str]] = set()

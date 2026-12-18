@@ -58,7 +58,12 @@ for a ready CI gate.
 ## How decisions work
 
 - A **package** is a purl without version (`pkg:npm/lodash`). Approving or blocking applies to all versions.
+- A **version range** allows or blocks every version in it, e.g. `<2.17.1` or `>=2.0.0, <2.17.1`. Versions are
+  compared the way each ecosystem orders them (npm semver, PEP 440 for PyPI, Maven, and so on, via
+  [univers](https://github.com/aboutcode-org/univers)), and ranges are stored in purl
+  [vers](https://github.com/package-url/purl-spec/blob/main/VERSION-RANGE-SPEC.rst) notation.
 - A **version** can override its package (`Block this version` / `Allow this version`) on the package page.
+- Precedence: exact version rule, then range rules (a blocking range wins over an allowing one), then the package.
 - Every decision is logged with who, when and the note, under **History**.
 - Decisions can be exported and imported as JSON (`sbominator-policy` format) under **Admin** or through the API,
   for backups, migrating from another tool or keeping the list in git:
@@ -67,7 +72,7 @@ for a ready CI gate.
   {"format": "sbominator-policy", "version": 1, "packages": [
     {"package": "pkg:npm/event-stream", "status": "blocked", "note": "Compromised in 2018"},
     {"package": "pkg:maven/org.apache.logging.log4j/log4j-core", "status": "allowed",
-     "versions": [{"version": "2.14.1", "status": "blocked", "note": "Log4Shell"}]}
+     "ranges": [{"range": ">=2.0.0|<2.17.1", "status": "blocked", "note": "Log4Shell"}]}
   ]}
   ```
 
