@@ -1,0 +1,237 @@
+"""Offline vulnerability data: a local copy of the OSV database.
+
+OSV publishes its whole database as one zip per ecosystem, e.g.
+https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip. Each file in the zip is one OSV
+record (https://ossf.github.io/osv-schema/). We import the records into the database and match
+package versions against their ``affected`` ranges locally, so lookups need no network at all.
+This makes SBOMinator usable in airgapped networks and independent of api.osv.dev being up.
+"""
+
+import io
+import json
+import logging
+import re
+import zipfile
+from collections.abc import Iterable, Iterator
+from datetime import datetime, timezone
+from pathlib import Path
+
+import httpx
+from sqlalchemy import delete, select, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+from univers.version_range import RANGE_CLASS_BY_SCHEMES
+
+from sbominator.config import get_settings
+from sbominator.models import OsvAffected, OsvImport, Package, PackageVersion, Vulnerability
+from sbominator.services.ranges import scheme_for
+
+log = logging.getLogger(__name__)
+
+# purl type -> OSV ecosystem (https://ossf.github.io/osv-schema/#affectedpackage-field)
+ECOSYSTEMS = {
+    "npm": "npm", "pypi": "PyPI", "maven": "Maven", "golang": "Go", "cargo": "crates.io", "gem": "RubyGems",
+    "nuget": "NuGet", "composer": "Packagist", "hex": "Hex", "pub": "Pub", "cran": "CRAN",
+    "swift": "SwiftURL", "conan": "ConanCenter", "bitnami": "Bitnami", "github": "GitHub Actions",
+}
+_BY_ECOSYSTEM = {v.lower(): k for k, v in ECOSYSTEMS.items()}
+CHUNK = 1000
+
+
+def normalise_name(ecosystem: str, name: str) -> str:
+    name = name.strip().lower()
+    if ecosystem == "PyPI":
+        return re.sub(r"[-_.]+", "-", name)
+    return name
+
+
+def osv_package(pkg: Package) -> tuple[str, str] | None:
+    """(ecosystem, name) as OSV writes them, or None when OSV has no data for this purl type."""
+    eco = ECOSYSTEMS.get(pkg.purl_type)
+    if eco is None:
+        return None
+    if pkg.purl_type == "maven":
+        name = f"{pkg.namespace}:{pkg.name}" if pkg.namespace else pkg.name
+    else:
+        name = f"{pkg.namespace}/{pkg.name}" if pkg.namespace else pkg.name
+    return eco, normalise_name(eco, name)
+
+
+# ---------------------------------------------------------------- matching
+
+def _version_class(purl_type: str, range_type: str):
+    scheme = "npm" if range_type == "SEMVER" else scheme_for(purl_type)
+    return RANGE_CLASS_BY_SCHEMES[scheme].version_class
+
+
+def _clean(purl_type: str, version: str) -> str:
+    return version[1:] if purl_type == "golang" and version.startswith("v") else version
+
+
+def _in_range(rng: dict, purl_type: str, version: str) -> bool:
+    """OSV range evaluation: sort the events, then walk them and track whether we are inside."""
+    cls = _version_class(purl_type, rng.get("type", ""))
+    try:
+        v = cls(_clean(purl_type, version))
+        events = []
+        for ev in rng.get("events") or []:
+            (kind, raw), = ev.items()
+            if kind not in ("introduced", "fixed", "last_affected"):
+                continue  # "limit" only narrows git ranges
+            at = None if raw == "0" else cls(_clean(purl_type, raw))
+            events.append((at, kind))
+    except Exception:  # a version this scheme cannot parse: no verdict from this range
+        return False
+    events.sort(key=lambda e: (0,) if e[0] is None else (1, e[0]))
+    affected = False
+    for at, kind in events:
+        if kind == "introduced" and (at is None or v >= at):
+            affected = True
+        elif kind == "fixed" and at is not None and v >= at:
+            affected = False
+        elif kind == "last_affected" and at is not None and v > at:
+            affected = False
+    return affected
+
+
+def affects(row: OsvAffected | dict, purl_type: str, version: str) -> bool:
+    versions = row["versions"] if isinstance(row, dict) else row.versions
+    ranges = row["ranges"] if isinstance(row, dict) else row.ranges
+    if version in (versions or []) or _clean(purl_type, version) in (versions or []):
+        return True
+    return any(_in_range(r, purl_type, version) for r in ranges or []
+               if r.get("type") in ("ECOSYSTEM", "SEMVER"))
+
+
+def lookup(session: Session, versions: Iterable[PackageVersion]) -> dict[int, list[str]]:
+    """version id -> ids of the vulnerabilities in the local database that affect it."""
+    wanted: dict[tuple[str, str], list[PackageVersion]] = {}
+    for ver in versions:
+        key = osv_package(ver.package) if ver.version else None
+        if key:
+            wanted.setdefault(key, []).append(ver)
+    out: dict[int, list[str]] = {}
+    keys = list(wanted)
+    for i in range(0, len(keys), CHUNK):
+        rows = session.scalars(select(OsvAffected).where(
+            tuple_(OsvAffected.ecosystem, OsvAffected.name).in_(keys[i: i + CHUNK]))).all()
+        for row in rows:
+            for ver in wanted[(row.ecosystem, row.name)]:
+                if affects(row, ver.package.purl_type, ver.version):
+                    out.setdefault(ver.id, []).append(row.vulnerability_id)
+    return out
+
+
+# ---------------------------------------------------------------- import
+
+def read_zip(data: bytes | Path | str) -> Iterator[dict]:
+    """The OSV records in an ecosystem zip (all.zip)."""
+    src = io.BytesIO(data) if isinstance(data, bytes) else data
+    with zipfile.ZipFile(src) as zf:
+        for info in zf.infolist():
+            if info.is_dir() or not info.filename.endswith(".json"):
+                continue
+            try:
+                yield json.loads(zf.read(info))
+            except ValueError:
+                log.warning("Skipping unreadable OSV record %s", info.filename)
+
+
+def _ecosystem(raw: str) -> str:
+    return raw.split(":", 1)[0]  # "Debian:12" -> "Debian"
+
+
+def _vuln_row(doc: dict, now: datetime) -> dict:
+    from sbominator.services.osv import _ts, severity_of
+
+    return {"id": doc["id"], "summary": (doc.get("summary") or doc.get("details") or "")[:500],
+            "severity": severity_of(doc), "aliases": doc.get("aliases") or [],
+            "published": _ts(doc.get("published")), "modified": _ts(doc.get("modified")), "fetched_at": now}
+
+
+def _flush(session: Session, docs: list[dict], now: datetime) -> int:
+    ids = [d["id"] for d in docs]
+    session.execute(delete(OsvAffected).where(OsvAffected.vulnerability_id.in_(ids)))
+    live = [d for d in docs if not d.get("withdrawn")]
+    if not live:
+        return 0
+    stmt = insert(Vulnerability).values([_vuln_row(d, now) for d in live])
+    session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_={
+        c: stmt.excluded[c] for c in ("summary", "severity", "aliases", "published", "modified", "fetched_at")}))
+    affected = []
+    for d in live:
+        for a in d.get("affected") or []:
+            p = a.get("package") or {}
+            if not p.get("name") or not p.get("ecosystem"):
+                continue
+            eco = _ecosystem(p["ecosystem"])
+            ranges = [r for r in a.get("ranges") or [] if r.get("type") in ("ECOSYSTEM", "SEMVER")]
+            if not ranges and not a.get("versions"):
+                continue
+            affected.append({"vulnerability_id": d["id"], "ecosystem": eco, "name": normalise_name(eco, p["name"]),
+                             "versions": a.get("versions") or [], "ranges": ranges})
+    if affected:
+        session.execute(insert(OsvAffected).values(affected))
+    return len(live)
+
+
+def import_records(session: Session, records: Iterable[dict], source: str = "") -> dict:
+    """Store OSV records, replacing earlier copies of the same records. Commits."""
+    now = datetime.now(timezone.utc)
+    stats = {"records": 0, "withdrawn": 0, "ecosystems": {}}
+    batch: list[dict] = []
+    seen: dict[str, int] = {}
+    for doc in records:
+        if not isinstance(doc, dict) or not doc.get("id"):
+            continue
+        if doc.get("withdrawn"):
+            stats["withdrawn"] += 1
+        for a in doc.get("affected") or []:
+            eco = _ecosystem((a.get("package") or {}).get("ecosystem", ""))
+            if eco:
+                seen[eco] = seen.get(eco, 0) + 1
+        batch.append(doc)
+        if len(batch) >= CHUNK:
+            stats["records"] += _flush(session, batch, now)
+            batch = []
+    if batch:
+        stats["records"] += _flush(session, batch, now)
+    for eco, n in seen.items():
+        session.merge(OsvImport(ecosystem=eco, imported_at=now, records=n, source=source[:1000]))
+    session.commit()
+    stats["ecosystems"] = seen
+    return stats
+
+
+def import_zip(session: Session, path: Path | str) -> dict:
+    return import_records(session, read_zip(path), source=Path(path).name)
+
+
+# ---------------------------------------------------------------- download
+
+def ecosystems_in_use(session: Session) -> list[str]:
+    types = session.scalars(select(Package.purl_type).distinct()).all()
+    return sorted({ECOSYSTEMS[t] for t in types if t in ECOSYSTEMS})
+
+
+def download(ecosystem: str, target_dir: Path, transport: httpx.BaseTransport | None = None) -> Path:
+    """Fetch <ecosystem>/all.zip into target_dir. Needs network access to the OSV bucket."""
+    url = f"{get_settings().osv_download_url.rstrip('/')}/{ecosystem}/all.zip"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    out = target_dir / f"{ecosystem.replace(' ', '_')}.zip"
+    tmp = out.with_suffix(".part")
+    with httpx.Client(timeout=httpx.Timeout(60, connect=10), transport=transport, follow_redirects=True,
+                      headers={"User-Agent": "sbominator"}) as http, http.stream("GET", url) as r:
+        r.raise_for_status()
+        with tmp.open("wb") as f:
+            for chunk in r.iter_bytes(1 << 20):
+                f.write(chunk)
+    tmp.replace(out)
+    return out
+
+
+def known_ecosystem(name: str) -> str | None:
+    """'pypi' or 'PyPI' -> 'PyPI'; also accepts purl types ('golang' -> 'Go')."""
+    if name.lower() in _BY_ECOSYSTEM:
+        return ECOSYSTEMS[_BY_ECOSYSTEM[name.lower()]]
+    return ECOSYSTEMS.get(name.lower())

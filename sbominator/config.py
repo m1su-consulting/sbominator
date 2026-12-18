@@ -20,7 +20,13 @@ class Settings(BaseSettings):
     max_sbom_bytes: int = 50 * 1024 * 1024
     # Vulnerability data from OSV.dev
     osv_enabled: bool = True
+    # "api": ask api.osv.dev. "local": use the OSV database imported with `sbominator osv-import`/`osv-sync`,
+    # no network needed (airgapped installations).
+    osv_source: str = "api"
     osv_url: str = "https://api.osv.dev"
+    osv_timeout_seconds: float = 10
+    # Where `osv-sync` downloads the ecosystem zips from (a mirror works too).
+    osv_download_url: str = "https://osv-vulnerabilities.storage.googleapis.com"
     osv_max_age_hours: int = 24
     # Block versions with a known vulnerability at or above this severity: LOW, MODERATE, HIGH or CRITICAL.
     # Empty = only report vulnerabilities, never block on them.
@@ -31,6 +37,8 @@ class Settings(BaseSettings):
         return not self.dev_mode
 
     def validate_for_startup(self) -> None:
+        if self.osv_source not in ("api", "local"):
+            raise RuntimeError("SBOMINATOR_OSV_SOURCE must be api or local")
         if self.block_on_severity.strip().upper() not in ("", "LOW", "MODERATE", "MEDIUM", "HIGH", "CRITICAL"):
             raise RuntimeError("SBOMINATOR_BLOCK_ON_SEVERITY must be empty, LOW, MODERATE, HIGH or CRITICAL")
         weak = not self.secret_key or len(self.secret_key) < 32 or self.secret_key.lower().startswith("change-me")

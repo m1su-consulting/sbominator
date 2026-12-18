@@ -1,7 +1,9 @@
 """Known vulnerabilities from OSV.dev (https://osv.dev), stored per package version.
 
-Lookups go through the OSV batch API by purl. Results are cached in the database and refreshed
-when older than SBOMINATOR_OSV_MAX_AGE_HOURS. Network errors are logged and never fail a request.
+With SBOMINATOR_OSV_SOURCE=api (default) lookups go through the OSV batch API by purl. With
+SBOMINATOR_OSV_SOURCE=local they are matched against an imported copy of the OSV database
+(see services.osv_local), with no network access. Results are cached per version and refreshed
+when older than SBOMINATOR_OSV_MAX_AGE_HOURS. Errors are logged and never fail a request.
 """
 
 import logging
@@ -86,7 +88,7 @@ def _ts(v: str | None) -> datetime | None:
 
 class OsvClient:
     def __init__(self, base_url: str | None = None, transport: httpx.BaseTransport | None = None):
-        self.http = httpx.Client(base_url=base_url or get_settings().osv_url, timeout=30,
+        self.http = httpx.Client(base_url=base_url or get_settings().osv_url, timeout=get_settings().osv_timeout_seconds,
                                  transport=transport, headers={"User-Agent": "sbominator"})
 
     def query(self, purls: list[str]) -> dict[str, list[str]]:
@@ -134,6 +136,8 @@ def scan(session: Session, versions: Iterable[PackageVersion] | None = None, for
             q = q.where(or_(PackageVersion.vulns_checked_at.is_(None), PackageVersion.vulns_checked_at < cutoff))
         versions = session.scalars(q).all()
     todo = [v for v in versions if force or v.vulns_checked_at is None or v.vulns_checked_at < cutoff]
+    if settings.osv_source == "local":
+        return _record(session, _scan_local(session, todo, stats), stats)
     by_purl = {p: v for v in todo if (p := _osv_purl(v))}
     if not by_purl:
         return stats
@@ -156,9 +160,21 @@ def scan(session: Session, versions: Iterable[PackageVersion] | None = None, for
         session.rollback()
         stats["error"] = str(e)
         return stats
+    return _record(session, {ver: found.get(purl, []) for purl, ver in by_purl.items()}, stats)
+
+
+def _scan_local(session: Session, todo: list[PackageVersion], stats: dict) -> dict[PackageVersion, list[str]]:
+    from sbominator.services.osv_local import lookup, osv_package
+
+    todo = [v for v in todo if v.version and osv_package(v.package)]
+    found = lookup(session, todo)
+    return {v: found.get(v.id, []) for v in todo}
+
+
+def _record(session: Session, found: dict[PackageVersion, list[str]], stats: dict) -> dict:
     now = datetime.now(timezone.utc)
-    for purl, ver in by_purl.items():
-        ids = sorted(set(found.get(purl, [])))
+    for ver, vids in found.items():
+        ids = sorted(set(vids))
         session.execute(delete(VersionVulnerability).where(VersionVulnerability.version_id == ver.id))
         if ids:
             session.execute(insert(VersionVulnerability).values(

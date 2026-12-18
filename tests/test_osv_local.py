@@ -1,0 +1,161 @@
+import io
+import json
+import zipfile
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from sbominator.config import get_settings
+from sbominator.models import OsvAffected, OsvImport, Role, Vulnerability
+from sbominator.services import osv, osv_local
+from sbominator.services.osv_local import affects
+from tests.conftest import fixture, login, make_user
+
+LOG4SHELL = {
+    "id": "GHSA-jfh8-c2jp-5v3q", "summary": "Remote code injection in Log4j", "aliases": ["CVE-2021-44228"],
+    "modified": "2024-03-01T00:00:00Z", "database_specific": {"severity": "CRITICAL"},
+    "affected": [{"package": {"ecosystem": "Maven", "name": "org.apache.logging.log4j:log4j-core"},
+                  "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.13.0"}, {"fixed": "2.15.0"},
+                                                              {"introduced": "2.0-beta9"}, {"fixed": "2.3.1"}]}]}],
+}
+ANGULAR = {
+    "id": "GHSA-test-angular", "summary": "XSS in Angular", "database_specific": {"severity": "moderate"},
+    "affected": [{"package": {"ecosystem": "npm", "name": "@angular/core"},
+                  "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"last_affected": "17.0.1"}]}]}],
+}
+WITHDRAWN = {"id": "GHSA-withdrawn", "withdrawn": "2024-01-01T00:00:00Z", "summary": "gone",
+             "affected": [{"package": {"ecosystem": "npm", "name": "tslib"}, "versions": ["2.6.2"]}]}
+
+
+def make_zip(*docs: dict) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for d in docs:
+            zf.writestr(f"{d['id']}.json", json.dumps(d))
+        zf.writestr("README.txt", "not a record")
+        zf.writestr("broken.json", "{")
+    return buf.getvalue()
+
+
+@pytest.fixture
+def local(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "osv_enabled", True)
+    monkeypatch.setattr(s, "osv_source", "local")
+    monkeypatch.setattr(s, "block_on_severity", "")
+
+    def no_network(*a, **k):
+        raise AssertionError("local mode must not use the network")
+    monkeypatch.setattr(osv.OsvClient, "__init__", no_network)
+
+
+@pytest.mark.parametrize("purl_type,rng,version,expected", [
+    ("maven", {"type": "ECOSYSTEM", "events": [{"introduced": "2.13.0"}, {"fixed": "2.15.0"}]}, "2.14.1", True),
+    ("maven", {"type": "ECOSYSTEM", "events": [{"introduced": "2.13.0"}, {"fixed": "2.15.0"}]}, "2.15.0", False),
+    ("maven", {"type": "ECOSYSTEM", "events": [{"introduced": "2.13.0"}, {"fixed": "2.15.0"}]}, "2.9", False),
+    ("pypi", {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.10"}]}, "1.9.5", True),
+    ("pypi", {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.10"}]}, "1.10.0", False),
+    ("npm", {"type": "SEMVER", "events": [{"introduced": "0"}, {"last_affected": "4.17.20"}]}, "4.17.20", True),
+    ("npm", {"type": "SEMVER", "events": [{"introduced": "0"}, {"last_affected": "4.17.20"}]}, "4.17.21", False),
+    ("golang", {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}, "v1.1.9", True),
+    ("golang", {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}, "v1.2.0", False),
+    ("npm", {"type": "SEMVER", "events": [{"introduced": "1.0.0"}]}, "9.9.9", True),
+    ("npm", {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.0.0"}]}, "not a version", False),
+])
+def test_range_matching(purl_type, rng, version, expected):
+    assert affects({"versions": [], "ranges": [rng]}, purl_type, version) is expected
+
+
+def test_explicit_versions_and_git_ranges_ignored():
+    row = {"versions": ["1.0.0"], "ranges": [{"type": "GIT", "events": [{"introduced": "0"}]}]}
+    assert affects(row, "npm", "1.0.0") and not affects(row, "npm", "1.0.1")
+
+
+def test_names():
+    assert osv_local.normalise_name("PyPI", "Django_Rest.Framework") == "django-rest-framework"
+    assert osv_local.known_ecosystem("pypi") == "PyPI"
+    assert osv_local.known_ecosystem("golang") == "Go"
+    assert osv_local.known_ecosystem("nonsense") is None
+
+
+def test_import_and_offline_scan(client, session, api_key, local):
+    stats = osv_local.import_records(session, osv_local.read_zip(make_zip(LOG4SHELL, ANGULAR, WITHDRAWN)), "t.zip")
+    assert stats["records"] == 2 and stats["withdrawn"] == 1
+    assert {i.ecosystem for i in session.scalars(select(OsvImport))} == {"Maven", "npm"}
+    assert session.scalars(select(OsvAffected).where(OsvAffected.vulnerability_id == "GHSA-withdrawn")).all() == []
+
+    h = {"X-API-Key": api_key}
+    r = client.post("/api/v1/sbom?project=java/app&wait_for_vulnerabilities=true",
+                    content=fixture("spdx.json"), headers=h).json()
+    log4j = next(d for d in r["dependencies"] if "log4j" in d["purl"])
+    assert [v["id"] for v in log4j["vulnerabilities"]] == ["GHSA-jfh8-c2jp-5v3q"]
+    assert log4j["vulnerabilities"][0]["severity"] == "CRITICAL"
+
+    r = client.post("/api/v1/sbom?project=web&wait_for_vulnerabilities=true",
+                    content=fixture("cyclonedx.json"), headers=h).json()
+    by = {d["purl"].split("@")[0]: d["vulnerabilities"] for d in r["dependencies"]}
+    assert [v["id"] for v in by["pkg:npm/%40angular/core"]] == ["GHSA-test-angular"]
+    assert by["pkg:npm/tslib"] == [] and by["pkg:npm/lodash"] == []
+
+    # importing a newer copy replaces the old record's ranges
+    fixed = {**ANGULAR, "affected": [{**ANGULAR["affected"][0], "ranges": [
+        {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "17.0.0"}]}]}]}
+    osv_local.import_records(session, [fixed])
+    assert len(session.scalars(select(OsvAffected).where(OsvAffected.vulnerability_id == ANGULAR["id"])).all()) == 1
+    osv.scan(session, force=True)
+    r = client.post("/api/v1/check", content=fixture("cyclonedx.json"), headers=h).json()
+    assert next(d for d in r["dependencies"] if "angular" in d["purl"])["vulnerabilities"] == []
+
+    make_user(session, "olle", Role.owner)
+    login(client, "olle")
+    page = client.get("/admin").text
+    assert "local copy of the" in page and "Maven" in page
+
+
+def test_admin_warns_when_nothing_imported(client, session, local):
+    make_user(session, "olle", Role.owner)
+    login(client, "olle")
+    assert "Nothing imported yet" in client.get("/admin").text
+
+
+def test_cli_import_and_sync(client, session, api_key, local, monkeypatch, tmp_path, capsys):
+    from sbominator.cli import main
+
+    client.post("/api/v1/sbom?project=java/app", content=fixture("spdx.json"), headers={"X-API-Key": api_key})
+    z = tmp_path / "Maven.zip"
+    z.write_bytes(make_zip(LOG4SHELL))
+    assert main(["osv-import", str(z)]) == 0
+    out = capsys.readouterr().out
+    assert "Imported 1 record(s) from Maven.zip (Maven)" in out and "1 vulnerable" in out
+    bad = tmp_path / "bad.zip"
+    bad.write_bytes(b"not a zip")
+    assert main(["osv-import", str(bad), "--no-rescan"]) == 1
+
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path == "/Maven/all.zip":
+            return httpx.Response(200, content=make_zip(LOG4SHELL))
+        return httpx.Response(404)
+    orig = osv_local.download
+    monkeypatch.setattr(osv_local, "download",
+                        lambda eco, target: orig(eco, target, transport=httpx.MockTransport(handler)))
+    assert main(["osv-sync"]) == 0  # ecosystems in use: Maven
+    assert calls == ["/Maven/all.zip"]
+    assert main(["osv-sync", "pypi", "--download-only", str(tmp_path / "dl")]) == 1  # 404
+    assert main(["osv-sync", "maven", "--download-only", str(tmp_path / "dl")]) == 0
+    assert (tmp_path / "dl" / "Maven.zip").exists()
+    assert session.scalars(select(Vulnerability)).one().id == LOG4SHELL["id"]
+
+
+def test_sync_needs_ecosystems(session, local, capsys):
+    from sbominator.cli import main
+    assert main(["osv-sync"]) == 1
+
+
+def test_invalid_source_refuses_start():
+    from sbominator.config import Settings
+    with pytest.raises(RuntimeError):
+        Settings(secret_key="x" * 40, osv_source="ftp").validate_for_startup()

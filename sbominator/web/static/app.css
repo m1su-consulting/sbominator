@@ -32,6 +32,7 @@ nav.main a:hover, nav.main a.active { color: var(--text); background: var(--bg);
 main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -.01em; }
 h2 { font-size: 15px; margin: 0 0 12px; }
+h3 { font-size: 13px; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .sub { color: var(--muted); margin: 0 0 20px; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; }
 .page-head .sub { margin: 0; }

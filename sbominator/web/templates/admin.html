@@ -42,10 +42,26 @@
 <div class="card">
   <h2>Vulnerability data</h2>
   <dl class="meta">
-    <dt>Source</dt><dd>{% if settings.osv_enabled %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a>, refreshed every {{ settings.osv_max_age_hours }} h{% else %}turned off (SBOMINATOR_OSV_ENABLED=false){% endif %}</dd>
+    <dt>Source</dt><dd>{% if not settings.osv_enabled %}turned off (SBOMINATOR_OSV_ENABLED=false){% elif settings.osv_source == 'local' %}local copy of the <a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> database, no network needed{% else %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> API, refreshed every {{ settings.osv_max_age_hours }} h{% endif %}</dd>
     <dt>Automatic blocking</dt><dd>{% if settings.block_on_severity %}versions with a <span class="sev sev-{{ settings.block_on_severity|upper }}">{{ settings.block_on_severity|upper }}</span> or worse vulnerability are blocked{% else %}off, vulnerabilities are only reported (set SBOMINATOR_BLOCK_ON_SEVERITY){% endif %}</dd>
   </dl>
   <p class="muted">An owner can still allow a specific vulnerable version with a version rule on the package page.</p>
+  {% if settings.osv_source == 'local' or osv_imports %}
+  <h3>Local OSV database</h3>
+  {% if osv_imports %}
+  <table>
+    <thead><tr><th>Ecosystem</th><th>Records</th><th>Imported</th></tr></thead>
+    <tbody>
+    {% for i in osv_imports %}
+      <tr><td>{{ i.ecosystem }}</td><td>{{ i.records }}</td><td>{{ i.imported_at.strftime('%Y-%m-%d %H:%M') }} UTC</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="flash">Nothing imported yet, so no vulnerabilities will be found. Run <code>sbominator osv-sync</code>, or <code>sbominator osv-import &lt;zip&gt;</code> in an airgapped network.</p>
+  {% endif %}
+  <p class="muted">Update it regularly, e.g. nightly: <code>python -m sbominator.cli osv-sync</code>.</p>
+  {% endif %}
 </div>
 
 <div class="card">

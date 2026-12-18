@@ -68,7 +68,30 @@ project pages (filter "Only vulnerable") and per version on the package page.
 - `POST /api/v1/sbom?project=…&wait_for_vulnerabilities=true` looks them up before answering, so a CI gate sees
   them on the very first run.
 - `python -m sbominator.cli scan-vulns` refreshes everything (e.g. nightly from cron); `--all` re-checks every version.
-- The server needs outbound HTTPS to `api.osv.dev`. Turn lookups off with `SBOMINATOR_OSV_ENABLED=false`.
+- By default the server needs outbound HTTPS to `api.osv.dev` (requests time out after
+  `SBOMINATOR_OSV_TIMEOUT_SECONDS`). Turn lookups off with `SBOMINATOR_OSV_ENABLED=false`.
+
+### Offline / airgapped
+
+OSV publishes its whole database as one zip per ecosystem. With `SBOMINATOR_OSV_SOURCE=local` SBOMinator imports
+those zips and matches versions locally, with no network access and no dependency on api.osv.dev being up.
+
+```sh
+# With internet access: download and import the ecosystems seen in your SBOMs (run e.g. nightly)
+python -m sbominator.cli osv-sync
+# or name them: osv-sync Maven npm PyPI Go
+
+# Airgapped: download on a connected machine ...
+python -m sbominator.cli osv-sync Maven npm PyPI --download-only ./osv
+#   (or plain: curl -O https://osv-vulnerabilities.storage.googleapis.com/Maven/all.zip)
+# ... carry the files in, and import them
+python -m sbominator.cli osv-import osv/Maven.zip osv/npm.zip osv/PyPI.zip
+```
+
+With Docker: `docker compose exec app python -m sbominator.cli osv-import /data/Maven.zip` (mount the folder).
+An import replaces earlier copies of the same records and re-checks every stored version. The Admin page shows
+when each ecosystem was last imported. Supported: npm, PyPI, Maven, Go, crates.io, RubyGems, NuGet, Packagist,
+Hex, Pub, CRAN and more. `SBOMINATOR_OSV_DOWNLOAD_URL` points `osv-sync` at an internal mirror.
 
 ## How decisions work
 
@@ -156,6 +179,9 @@ uvicorn sbominator.main:app --reload
 | `SBOMINATOR_INTERNAL_PURL_PREFIXES` | empty | Comma-separated purl prefixes treated as in-house, e.g. `pkg:npm/%40acme/,pkg:maven/se.acme`. |
 | `SBOMINATOR_MAX_SBOM_BYTES` | 52428800 | |
 | `SBOMINATOR_OSV_ENABLED` | `true` | Look up vulnerabilities on OSV.dev. |
+| `SBOMINATOR_OSV_SOURCE` | `api` | `api`: ask api.osv.dev. `local`: use the imported OSV database, no network (see Offline). |
+| `SBOMINATOR_OSV_TIMEOUT_SECONDS` | 10 | Timeout for calls to the OSV API. |
+| `SBOMINATOR_OSV_DOWNLOAD_URL` | OSV bucket | Where `osv-sync` downloads ecosystem zips from. |
 | `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 
