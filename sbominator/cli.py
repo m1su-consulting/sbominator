@@ -25,7 +25,15 @@ def main(argv: list[str] | None = None) -> int:
                    help="submit: send/check SBOMs and read the list; admin: also import decisions")
     args = ap.parse_args(argv)
 
-    session = next(get_session())
+    gen = get_session()
+    session = next(gen)
+    try:
+        return _run(args, session)
+    finally:
+        gen.close()  # closes the session so no transaction is left open
+
+
+def _run(args, session) -> int:
     if args.cmd == "create-user":
         if session.scalars(select(User).where(User.username == args.username)).first():
             print(f"User {args.username} already exists", file=sys.stderr)
