@@ -100,3 +100,7 @@ Tests need a PostgreSQL database (default `sbominator_test`, override with `SBOM
 ```sh
 pytest
 ```
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE). You may use, modify and distribute it, also commercially.
