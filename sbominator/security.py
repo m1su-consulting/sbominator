@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from sbominator.models import ApiKey, AuditEvent, User
 
 API_KEY_PREFIX = "sbom_"
+MIN_PASSWORD_LENGTH = 12
+_DUMMY_HASH = bcrypt.hashpw(b"timing-equaliser", bcrypt.gensalt()).decode()
 
 
 def hash_password(password: str) -> str:
@@ -50,6 +52,9 @@ def lookup_api_key(session: Session, plain: str) -> ApiKey | None:
 
 def authenticate_user(session: Session, username: str, password: str) -> User | None:
     user = session.scalars(select(User).where(User.username == username)).first()
-    if user and user.is_active and verify_password(password, user.password_hash):
+    if user is None:
+        verify_password(password, _DUMMY_HASH)  # same cost as a real check, so usernames can't be probed by timing
+        return None
+    if user.is_active and verify_password(password, user.password_hash):
         return user
     return None

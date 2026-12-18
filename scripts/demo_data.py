@@ -11,8 +11,8 @@ from sbominator.main import create_app
 from sbominator.security import create_api_key
 
 random.seed(4)
-cli(["create-user", "owner", "--role", "owner", "--name", "Olivia Owner", "--password", "owner1234"])
-cli(["create-user", "reporter", "--role", "reporter", "--name", "Rami Reporter", "--password", "reporter1234"])
+cli(["create-user", "owner", "--role", "owner", "--name", "Olivia Owner", "--password", "owner-demo-1234"])
+cli(["create-user", "reporter", "--role", "reporter", "--name", "Rami Reporter", "--password", "reporter-demo-1234"])
 _, key = create_api_key(next(get_session()), "demo-ci", None)
 
 npm = ["lodash", "express", "react", "react-dom", "axios", "left-pad", "moment", "chalk", "debug", "uuid", "tslib",

@@ -11,10 +11,38 @@ from sbominator.deps import LoginRequired
 from sbominator.web.routes import router as web_router
 
 
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Content-Security-Policy": (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+    ),
+}
+DOCS_CSP = "default-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net"
+
+
 def create_app() -> FastAPI:
+    settings = get_settings()
+    settings.validate_for_startup()
     app = FastAPI(title="SBOMinator", version="0.1.0", description="Developed by M1SU Consulting. Apache-2.0.")
-    app.add_middleware(SessionMiddleware, secret_key=get_settings().secret_key,
-                       session_cookie="sbominator_session", same_site="lax", https_only=False)
+    app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, session_cookie="sbominator_session",
+                       same_site="lax", https_only=settings.secure_cookies,
+                       max_age=settings.session_max_age_seconds)
+
+    @app.middleware("http")
+    async def _security_headers(request: Request, call_next):
+        response = await call_next(request)
+        for k, v in SECURITY_HEADERS.items():
+            response.headers.setdefault(k, v)
+        if request.url.path in ("/docs", "/redoc"):
+            response.headers["Content-Security-Policy"] = DOCS_CSP
+        if settings.secure_cookies:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        if request.url.path not in ("/static",) and not request.url.path.startswith("/static/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
     app.include_router(api_router)
     app.include_router(web_router)

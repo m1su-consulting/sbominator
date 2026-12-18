@@ -63,37 +63,45 @@ for a ready CI gate.
 With Docker:
 
 ```sh
+export SBOMINATOR_SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
 docker compose up -d --build
 docker compose exec app python -m sbominator.cli create-user admin --role owner
 ```
 
-Then open http://localhost:8000.
+Then open the app through your HTTPS reverse proxy (or set `SBOMINATOR_DEV_MODE=true` to try it on
+http://localhost:8000).
 
 Locally (Python 3.11+, PostgreSQL 14+):
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
-cp .env.example .env            # adjust database URL and secret
+cp .env.example .env            # adjust database URL; for local use set SBOMINATOR_DEV_MODE=true
 alembic upgrade head
 python -m sbominator.cli create-user admin --role owner
 python -m sbominator.cli create-api-key "local testing"
 uvicorn sbominator.main:app --reload
 ```
 
-`python scripts/demo_data.py` fills an empty dev database with demo users (`owner`/`owner1234`,
-`reporter`/`reporter1234`), an API key and a few projects.
+`python scripts/demo_data.py` fills an empty dev database with demo users (`owner`/`owner-demo-1234`,
+`reporter`/`reporter-demo-1234`), an API key and a few projects.
 
 ### Configuration
 
 | Variable | Default | |
 |----------|---------|---|
 | `SBOMINATOR_DATABASE_URL` | `postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator` | |
-| `SBOMINATOR_SECRET_KEY` | `change-me` | Signs login sessions. **Set this in production.** |
+| `SBOMINATOR_SECRET_KEY` | none | **Required.** Signs login sessions; at least 32 random characters. The app refuses to start without it. |
+| `SBOMINATOR_DEV_MODE` | `false` | Local development only: allows a weak secret and session cookies over plain HTTP. |
+| `SBOMINATOR_SESSION_MAX_AGE_SECONDS` | 28800 | How long a sign-in lasts. |
+| `SBOMINATOR_LOGIN_MAX_FAILURES` / `SBOMINATOR_LOGIN_WINDOW_SECONDS` | 5 / 900 | Failed sign-ins per username and per IP before sign-in is paused for the window. |
 | `SBOMINATOR_INTERNAL_PURL_PREFIXES` | empty | Comma-separated purl prefixes treated as in-house, e.g. `pkg:npm/%40acme/,pkg:maven/se.acme`. |
 | `SBOMINATOR_MAX_SBOM_BYTES` | 52428800 | |
 
-Run it behind HTTPS in production.
+Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS
+unless `SBOMINATOR_DEV_MODE=true`. Login throttling is kept in memory per process; if you run several
+processes, add rate limiting in the reverse proxy too. See [SECURITY.md](SECURITY.md) for reporting
+vulnerabilities.
 
 ## Tests
 
