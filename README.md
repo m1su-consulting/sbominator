@@ -60,7 +60,18 @@ for a ready CI gate.
 
 ## Running
 
-With Docker:
+With the published image (built from `main`, tagged `latest`, `sha-<commit>` and the version for `v*` tags):
+
+```sh
+docker run -d -p 8000:8000 \
+  -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://user:pass@dbhost:5432/sbominator \
+  -e SBOMINATOR_SECRET_KEY=<at least 32 random characters> \
+  ghcr.io/m1su-consulting/sbominator:latest
+```
+
+Migrations run automatically when the container starts.
+
+With Docker Compose, building from source:
 
 ```sh
 export SBOMINATOR_SECRET_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
