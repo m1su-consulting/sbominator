@@ -40,6 +40,15 @@
 </div>
 
 <div class="card">
+  <h2>Vulnerability data</h2>
+  <dl class="meta">
+    <dt>Source</dt><dd>{% if settings.osv_enabled %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a>, refreshed every {{ settings.osv_max_age_hours }} h{% else %}turned off (SBOMINATOR_OSV_ENABLED=false){% endif %}</dd>
+    <dt>Automatic blocking</dt><dd>{% if settings.block_on_severity %}versions with a <span class="sev sev-{{ settings.block_on_severity|upper }}">{{ settings.block_on_severity|upper }}</span> or worse vulnerability are blocked{% else %}off, vulnerabilities are only reported (set SBOMINATOR_BLOCK_ON_SEVERITY){% endif %}</dd>
+  </dl>
+  <p class="muted">An owner can still allow a specific vulnerable version with a version rule on the package page.</p>
+</div>
+
+<div class="card">
   <h2>Export and import decisions</h2>
   <p class="muted">The export contains every reviewed package and every version rule as JSON. Importing the same format
   creates or updates those packages and leaves all others as they are.</p>

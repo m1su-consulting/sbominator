@@ -12,6 +12,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Mark a namespace as in-house in the Namespaces view; packages under it (also future ones) get origin
   "in-house". Included in export/import as `internal_namespaces`.
 
+- Known vulnerabilities from OSV.dev per version: in API responses, on the overview, project and package pages.
+  Optional automatic blocking with `SBOMINATOR_BLOCK_ON_SEVERITY`; `wait_for_vulnerabilities` on `/sbom`;
+  `scan-vulns` CLI command.
+
 ### Changed
 - Packages covered by a namespace rule are no longer shown as new.
 

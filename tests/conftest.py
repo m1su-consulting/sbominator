@@ -5,6 +5,7 @@ import pytest
 
 os.environ.setdefault("SBOMINATOR_DATABASE_URL", "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator_test")
 os.environ["SBOMINATOR_INTERNAL_PURL_PREFIXES"] = "pkg:npm/%40acme/"
+os.environ["SBOMINATOR_OSV_ENABLED"] = "false"
 os.environ["SBOMINATOR_SECRET_KEY"] = "test-secret-key-that-is-long-enough-1234"
 
 from alembic import command  # noqa: E402
@@ -35,7 +36,7 @@ def _migrate():
 def _clean():
     with get_engine().begin() as conn:
         conn.execute(text(
-            "TRUNCATE internal_namespaces, namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
+            "TRUNCATE version_vulnerabilities, vulnerabilities, internal_namespaces, namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
             "audit_events, api_keys, users RESTART IDENTITY CASCADE"
         ))
     yield

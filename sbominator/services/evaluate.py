@@ -1,6 +1,6 @@
 """Judge an SBOM against the allow/block list, optionally recording it for a project."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -16,8 +16,10 @@ from sbominator.models import (
     ProjectDependency,
     SbomSubmission,
     Status,
+    Vulnerability,
 )
 from sbominator.services.namespaces import is_internal_namespace, most_specific, rules_for
+from sbominator.services.osv import severity_rank
 from sbominator.services.ranges import decide
 from sbominator.services.sbom import Dependency, ParsedSbom
 
@@ -33,6 +35,7 @@ class DependencyResult:
     origin: str
     reason: str
     note: str = ""
+    vulnerabilities: list[dict] = field(default_factory=list)  # known from OSV.dev, worst first
 
 
 @dataclass
@@ -78,6 +81,8 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
     status, reason, rule = decide(pkg, ver, dep.version)
     if ver is not None and ver.status_override is not None:
         note = ver.note
+    elif isinstance(rule, Vulnerability):
+        note = rule.summary
     elif rule is not None:
         note = rule.note
     else:
@@ -85,9 +90,12 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
     if pkg.reviewed_at is None and rule is None:
         reason = "not yet reviewed, allowed until blocked" if status == Status.allowed else reason
     new = pkg.is_new
+    vulns = sorted(ver.vulnerabilities, key=lambda v: -severity_rank(v.severity)) if ver is not None else []
     return DependencyResult(
         dep.purl, dep.package_key, dep.version, status.value, new, first_seen,
         pkg.origin.value, reason, note,
+        [{"id": v.id, "severity": v.severity, "summary": v.summary, "aliases": v.aliases, "url": v.url}
+         for v in vulns],
     )
 
 
@@ -110,7 +118,8 @@ def check(session: Session, parsed: ParsedSbom) -> Report:
     pkgs = {p.key: p for p in session.scalars(select(Package).options(selectinload(Package.range_rules)).where(Package.key.in_(keys)))} if keys else {}
     vers: dict[tuple[int, str], PackageVersion] = {}
     if pkgs:
-        for v in session.scalars(select(PackageVersion).where(PackageVersion.package_id.in_([p.id for p in pkgs.values()]))):
+        for v in session.scalars(select(PackageVersion).options(selectinload(PackageVersion.vulnerabilities))
+                                 .where(PackageVersion.package_id.in_([p.id for p in pkgs.values()]))):
             vers[(v.package_id, v.version)] = v
     results = []
     for d in parsed.dependencies:
@@ -165,7 +174,8 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
         )
     vers = {}
     if pairs:
-        for v in session.scalars(select(PackageVersion).where(PackageVersion.package_id.in_([p for p, _ in pairs]))):
+        for v in session.scalars(select(PackageVersion).options(selectinload(PackageVersion.vulnerabilities))
+                                 .where(PackageVersion.package_id.in_([p for p, _ in pairs]))):
             vers[(v.package_id, v.version)] = v
 
     results = []

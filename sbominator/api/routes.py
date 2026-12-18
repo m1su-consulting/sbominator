@@ -1,13 +1,23 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from sbominator.config import get_settings
 from sbominator.deps import DB, admin_api_key, api_client
-from sbominator.models import ApiKey, Origin, Package, Status, User
+from sbominator.models import (
+    ApiKey,
+    Origin,
+    Package,
+    PackageVersion,
+    ProjectDependency,
+    SbomSubmission,
+    Status,
+    User,
+)
+from sbominator.services.osv import scan, scan_versions_by_id
 from sbominator.services.evaluate import check, normalise_project_path, submit
 from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, export_policy, import_policy, package_rule
@@ -55,7 +65,11 @@ async def submit_sbom(
     request: Request,
     session: DB,
     client: Client,
+    background: BackgroundTasks,
     project: Annotated[str, Query(description="Project path, e.g. acme/payments/api", max_length=500)],
+    wait_for_vulnerabilities: Annotated[bool, Query(
+        description="Look up vulnerabilities on OSV.dev before answering, so the verdict includes them. "
+                    "Otherwise the lookup runs in the background and counts from the next SBOM on.")] = False,
 ):
     try:
         path = normalise_project_path(project)
@@ -63,7 +77,26 @@ async def submit_sbom(
         raise HTTPException(422, str(e)) from e
     parsed = _parse(await _read_sbom(request))
     key_id = client.id if isinstance(client, ApiKey) else None
-    return submit(session, parsed, path, api_key_id=key_id).to_dict()
+    report = submit(session, parsed, path, api_key_id=key_id)
+    version_ids = list(session.scalars(select(ProjectDependency.version_id).where(
+        ProjectDependency.last_submission_id == report.submission_id)))
+    if not get_settings().osv_enabled or not version_ids:
+        return report.to_dict()
+    if not wait_for_vulnerabilities:
+        background.add_task(scan_versions_by_id, version_ids)
+        return report.to_dict()
+    versions = session.scalars(select(PackageVersion).options(selectinload(PackageVersion.package))
+                               .where(PackageVersion.id.in_(version_ids))).all()
+    scan(session, versions)
+    session.expire_all()
+    again = check(session, parsed)
+    for new, old in zip(again.dependencies, report.dependencies):
+        new.first_seen = old.first_seen
+    again.project, again.submission_id = report.project, report.submission_id
+    sub = session.get(SbomSubmission, report.submission_id)
+    sub.verdict, sub.blocked_count, sub.new_count = Status(again.verdict), again.blocked, again.new
+    session.commit()
+    return again.to_dict()
 
 
 # ---------------------------------------------------------------------- the list itself

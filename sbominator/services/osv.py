@@ -1,0 +1,187 @@
+"""Known vulnerabilities from OSV.dev (https://osv.dev), stored per package version.
+
+Lookups go through the OSV batch API by purl. Results are cached in the database and refreshed
+when older than SBOMINATOR_OSV_MAX_AGE_HOURS. Network errors are logged and never fail a request.
+"""
+
+import logging
+from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from sqlalchemy import delete, or_, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, selectinload
+
+from sbominator.config import get_settings
+from sbominator.models import PackageVersion, Vulnerability, VersionVulnerability
+
+log = logging.getLogger(__name__)
+
+SEVERITIES = ["UNKNOWN", "LOW", "MODERATE", "HIGH", "CRITICAL"]
+_ALIASES = {"MEDIUM": "MODERATE", "MODERATE": "MODERATE", "LOW": "LOW", "HIGH": "HIGH", "CRITICAL": "CRITICAL"}
+BATCH = 500
+# purl types OSV knows about; others are skipped
+SUPPORTED_TYPES = {"npm", "pypi", "maven", "golang", "cargo", "gem", "nuget", "composer", "hex", "pub",
+                   "swift", "cocoapods", "conan", "deb", "apk", "rpm", "cran", "bitnami", "github"}
+
+
+def severity_rank(sev: str | None) -> int:
+    return SEVERITIES.index(sev) if sev in SEVERITIES else 0
+
+
+def block_threshold() -> int | None:
+    raw = get_settings().block_on_severity.strip().upper()
+    if not raw:
+        return None
+    sev = _ALIASES.get(raw)
+    if sev is None:
+        raise ValueError(f"SBOMINATOR_BLOCK_ON_SEVERITY must be LOW, MODERATE, HIGH or CRITICAL, not {raw!r}")
+    return severity_rank(sev)
+
+
+def blocking_vulnerability(ver: PackageVersion | None) -> Vulnerability | None:
+    threshold = block_threshold()
+    if threshold is None or ver is None:
+        return None
+    worst = ver.worst_vulnerability
+    return worst if worst is not None and severity_rank(worst.severity) >= threshold else None
+
+
+def severity_of(doc: dict) -> str:
+    """Severity from an OSV record: the database's own label (GHSA) or the highest CVSS score."""
+    label = (doc.get("database_specific") or {}).get("severity")
+    if isinstance(label, str) and label.upper() in _ALIASES:
+        return _ALIASES[label.upper()]
+    best = "UNKNOWN"
+    for s in doc.get("severity") or []:
+        vector = s.get("score", "")
+        try:
+            if vector.startswith("CVSS:4"):
+                from cvss import CVSS4
+
+                sev = CVSS4(vector).severity
+            elif vector.startswith("CVSS:3"):
+                from cvss import CVSS3
+
+                sev = CVSS3(vector).severities()[0]
+            else:
+                continue
+        except Exception:  # malformed vector
+            continue
+        sev = _ALIASES.get(str(sev).upper(), "UNKNOWN")
+        if severity_rank(sev) > severity_rank(best):
+            best = sev
+    return best
+
+
+def _ts(v: str | None) -> datetime | None:
+    if not v:
+        return None
+    try:
+        return datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+class OsvClient:
+    def __init__(self, base_url: str | None = None, transport: httpx.BaseTransport | None = None):
+        self.http = httpx.Client(base_url=base_url or get_settings().osv_url, timeout=30,
+                                 transport=transport, headers={"User-Agent": "sbominator"})
+
+    def query(self, purls: list[str]) -> dict[str, list[str]]:
+        """purl@version -> vulnerability ids."""
+        out: dict[str, list[str]] = {}
+        for i in range(0, len(purls), BATCH):
+            chunk = purls[i: i + BATCH]
+            pending = [(p, None) for p in chunk]
+            while pending:
+                body = {"queries": [{"package": {"purl": p}, **({"page_token": t} if t else {})} for p, t in pending]}
+                r = self.http.post("/v1/querybatch", json=body)
+                r.raise_for_status()
+                nxt = []
+                for (purl, _), res in zip(pending, r.json().get("results", [])):
+                    out.setdefault(purl, []).extend(v["id"] for v in res.get("vulns", []) or [])
+                    if res.get("next_page_token"):
+                        nxt.append((purl, res["next_page_token"]))
+                pending = nxt
+        return out
+
+    def get(self, vuln_id: str) -> dict:
+        r = self.http.get(f"/v1/vulns/{vuln_id}")
+        r.raise_for_status()
+        return r.json()
+
+
+def _osv_purl(ver: PackageVersion) -> str | None:
+    if not ver.version or ver.package.purl_type not in SUPPORTED_TYPES:
+        return None
+    return f"{ver.package.key}@{ver.version}"
+
+
+def scan(session: Session, versions: Iterable[PackageVersion] | None = None, force: bool = False,
+         client: OsvClient | None = None) -> dict:
+    """Look up vulnerabilities for versions not checked recently (or all given, with force)."""
+    settings = get_settings()
+    stats = {"checked": 0, "vulnerable": 0, "new_vulnerabilities": 0, "error": None}
+    if not settings.osv_enabled:
+        stats["error"] = "disabled"
+        return stats
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=settings.osv_max_age_hours)
+    if versions is None:
+        q = select(PackageVersion).options(selectinload(PackageVersion.package))
+        if not force:
+            q = q.where(or_(PackageVersion.vulns_checked_at.is_(None), PackageVersion.vulns_checked_at < cutoff))
+        versions = session.scalars(q).all()
+    todo = [v for v in versions if force or v.vulns_checked_at is None or v.vulns_checked_at < cutoff]
+    by_purl = {p: v for v in todo if (p := _osv_purl(v))}
+    if not by_purl:
+        return stats
+    client = client or OsvClient()
+    try:
+        found = client.query(list(by_purl))
+        known = {v.id: v for v in session.scalars(select(Vulnerability).where(
+            Vulnerability.id.in_({i for ids in found.values() for i in ids} or {""})))}
+        for vid in {i for ids in found.values() for i in ids} - set(known):
+            doc = client.get(vid)
+            known[vid] = session.merge(Vulnerability(
+                id=vid, summary=(doc.get("summary") or doc.get("details") or "")[:500],
+                severity=severity_of(doc), aliases=doc.get("aliases") or [],
+                published=_ts(doc.get("published")), modified=_ts(doc.get("modified")),
+                fetched_at=datetime.now(timezone.utc)))
+            stats["new_vulnerabilities"] += 1
+        session.flush()
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("OSV lookup failed: %s", e)
+        session.rollback()
+        stats["error"] = str(e)
+        return stats
+    now = datetime.now(timezone.utc)
+    for purl, ver in by_purl.items():
+        ids = sorted(set(found.get(purl, [])))
+        session.execute(delete(VersionVulnerability).where(VersionVulnerability.version_id == ver.id))
+        if ids:
+            session.execute(insert(VersionVulnerability).values(
+                [{"version_id": ver.id, "vulnerability_id": i} for i in ids]).on_conflict_do_nothing())
+            stats["vulnerable"] += 1
+        ver.vulns_checked_at = now
+        session.expire(ver, ["vulnerabilities"])
+        stats["checked"] += 1
+    session.commit()
+    return stats
+
+
+def scan_versions_by_id(version_ids: list[int]) -> None:
+    """Background task after an SBOM is received: runs in its own session."""
+    from sbominator.db import get_session
+
+    gen = get_session()
+    session = next(gen)
+    try:
+        versions = session.scalars(select(PackageVersion).options(selectinload(PackageVersion.package))
+                                   .where(PackageVersion.id.in_(version_ids))).all()
+        scan(session, versions)
+    except Exception:  # never let a background scan crash the worker
+        log.exception("Vulnerability scan failed")
+    finally:
+        gen.close()
