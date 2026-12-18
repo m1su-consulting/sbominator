@@ -5,7 +5,7 @@ import pytest
 
 os.environ.setdefault("SBOMINATOR_DATABASE_URL", "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator_test")
 os.environ["SBOMINATOR_INTERNAL_PURL_PREFIXES"] = "pkg:npm/%40acme/"
-os.environ["SBOMINATOR_SECRET_KEY"] = "test"
+os.environ["SBOMINATOR_SECRET_KEY"] = "test-secret-key-that-is-long-enough-1234"
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
@@ -49,7 +49,9 @@ def session():
 
 @pytest.fixture
 def client():
-    return TestClient(create_app())
+    from sbominator.web.routes import login_throttle
+    login_throttle._failures.clear()
+    return TestClient(create_app(), base_url="https://testserver")
 
 
 @pytest.fixture

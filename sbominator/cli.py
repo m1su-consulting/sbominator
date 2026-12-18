@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from sbominator.db import get_session
 from sbominator.models import KeyScope, Role, User
-from sbominator.security import create_api_key, hash_password
+from sbominator.security import MIN_PASSWORD_LENGTH, create_api_key, hash_password
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"User {args.username} already exists", file=sys.stderr)
             return 1
         pw = args.password or getpass.getpass("Password: ")
+        if len(pw) < MIN_PASSWORD_LENGTH:
+            print(f"Password must be at least {MIN_PASSWORD_LENGTH} characters", file=sys.stderr)
+            return 1
         session.add(User(username=args.username, display_name=args.name or args.username,
                          password_hash=hash_password(pw), role=Role(args.role)))
         session.commit()

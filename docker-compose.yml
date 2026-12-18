@@ -19,7 +19,8 @@ services:
         condition: service_healthy
     environment:
       SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@db:5432/sbominator
-      SBOMINATOR_SECRET_KEY: ${SBOMINATOR_SECRET_KEY:-change-me-in-production}
+      SBOMINATOR_SECRET_KEY: ${SBOMINATOR_SECRET_KEY:?Set SBOMINATOR_SECRET_KEY to a random string of at least 32 characters}
+      SBOMINATOR_DEV_MODE: ${SBOMINATOR_DEV_MODE:-false}
       SBOMINATOR_INTERNAL_PURL_PREFIXES: ${SBOMINATOR_INTERNAL_PURL_PREFIXES:-}
     ports:
       - "8000:8000"
