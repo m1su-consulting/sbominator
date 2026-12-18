@@ -5,6 +5,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
+from sbominator import __version__
 from sbominator.api.routes import router as api_router
 from sbominator.config import get_settings
 from sbominator.deps import LoginRequired
@@ -26,7 +27,7 @@ DOCS_CSP = "default-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: ht
 def create_app() -> FastAPI:
     settings = get_settings()
     settings.validate_for_startup()
-    app = FastAPI(title="SBOMinator", version="0.1.0", description="Developed by M1SU Consulting. Apache-2.0.")
+    app = FastAPI(title="SBOMinator", version=__version__, description="Developed by M1SU Consulting. Apache-2.0.")
     app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, session_cookie="sbominator_session",
                        same_site="lax", https_only=settings.secure_cookies,
                        max_age=settings.session_max_age_seconds)
@@ -53,7 +54,7 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz", include_in_schema=False)
     def healthz():
-        return {"ok": True}
+        return {"ok": True, "version": __version__}
 
     return app
 
