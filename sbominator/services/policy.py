@@ -6,7 +6,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from sbominator.models import AuditEvent, Origin, Package, PackageVersion, RangeRule, Status, User
+from sbominator.models import AuditEvent, NamespaceRule, Origin, Package, PackageVersion, RangeRule, Status, User
+from sbominator.services.namespaces import clear_cache, normalise_prefix
 from sbominator.services.evaluate import origin_for
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
@@ -59,11 +60,25 @@ class PackageRule(BaseModel):
         return self
 
 
+class NamespaceRuleModel(BaseModel):
+    type: str = Field(description="purl type, e.g. maven")
+    prefix: str = Field(description="namespace in the ecosystem's form, e.g. org.springframework")
+    status: Status
+    note: str = ""
+
+    @model_validator(mode="after")
+    def _norm(self):
+        self.type = self.type.strip().lower()
+        self.prefix = normalise_prefix(self.type, self.prefix)
+        return self
+
+
 class PolicyDocument(BaseModel):
     format: str = EXPORT_FORMAT
     version: int = EXPORT_VERSION
     exported_at: datetime | None = None
-    packages: list[PackageRule]
+    namespaces: list[NamespaceRuleModel] = []
+    packages: list[PackageRule] = []
 
     @field_validator("format")
     @classmethod
@@ -89,14 +104,32 @@ def export_policy(session: Session, include_unreviewed: bool = False) -> PolicyD
     rules = [package_rule(p) for p in pkgs
              if include_unreviewed or p.reviewed_at is not None or p.range_rules
              or any(v.status_override for v in p.versions)]
-    return PolicyDocument(exported_at=datetime.now(timezone.utc), packages=rules)
+    namespaces = [NamespaceRuleModel(type=r.purl_type, prefix=r.prefix, status=r.status, note=r.note)
+                  for r in session.scalars(select(NamespaceRule).order_by(NamespaceRule.purl_type, NamespaceRule.prefix))]
+    return PolicyDocument(exported_at=datetime.now(timezone.utc), namespaces=namespaces, packages=rules)
 
 
 def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry_run: bool = False,
                   source: str = "import") -> dict:
     """Create or update packages and version rules. Packages not in the document are left unchanged."""
     now = datetime.now(timezone.utc)
-    stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0, "range_rules": 0}
+    stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0, "range_rules": 0, "namespace_rules": 0}
+    for nr in doc.namespaces:
+        rule = session.scalars(select(NamespaceRule).where(NamespaceRule.purl_type == nr.type,
+                                                           NamespaceRule.prefix == nr.prefix)).first()
+        if rule is not None and rule.status == nr.status and rule.note == nr.note:
+            continue
+        if rule is None:
+            rule = NamespaceRule(purl_type=nr.type, prefix=nr.prefix, created_by_id=actor.id if actor else None)
+            session.add(rule)
+        rule.status, rule.note = nr.status, nr.note
+        session.flush()
+        session.add(AuditEvent(actor_user_id=actor.id if actor else None, action="namespace_imported",
+                               target_type="namespace", target_id=rule.id,
+                               details={"type": nr.type, "prefix": nr.prefix, "status": nr.status.value,
+                                        "source": source}))
+        stats["namespace_rules"] += 1
+    clear_cache(session)
     existing = {p.key: p for p in session.scalars(
         select(Package).options(selectinload(Package.versions), selectinload(Package.range_rules))
         .where(Package.key.in_([r.package for r in doc.packages] or [""])))}

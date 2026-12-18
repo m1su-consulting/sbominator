@@ -1,0 +1,113 @@
+"""purl paths split into segments, and namespace rules that apply to whole subtrees.
+
+maven groupIds are split on dots (``org.springframework.boot`` -> org / springframework / boot);
+other ecosystems on slashes (golang ``github.com/foo``, npm scope ``@angular``).
+"""
+
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, object_session
+
+from sbominator.models import NamespaceRule, Package
+
+_DOT_TYPES = {"maven", "nuget", "gradle"}
+
+
+def separator(purl_type: str) -> str:
+    return "." if purl_type in _DOT_TYPES else "/"
+
+
+def split(purl_type: str, namespace: str) -> list[str]:
+    return [s for s in namespace.split(separator(purl_type)) if s] if namespace else []
+
+
+def join(purl_type: str, segments: list[str]) -> str:
+    return separator(purl_type).join(segments)
+
+
+def normalise_prefix(purl_type: str, prefix: str) -> str:
+    p = prefix.strip()
+    if p.lower().startswith("pkg:"):
+        p = p.split("/", 1)[1] if "/" in p else ""
+    p = p.replace("%40", "@").strip("/").strip(".")
+    if purl_type in ("npm", "pypi", "github", "golang", "composer"):
+        p = p.lower()
+    segs = split(purl_type, p)
+    if not segs:
+        raise ValueError("Namespace must not be empty")
+    return join(purl_type, segs)
+
+
+def covers(rule_prefix: str, purl_type: str, namespace: str) -> bool:
+    want = split(purl_type, rule_prefix)
+    have = split(purl_type, namespace.replace("%40", "@"))
+    return len(want) <= len(have) and have[: len(want)] == want
+
+
+def most_specific(rules: list[NamespaceRule], pkg: Package) -> NamespaceRule | None:
+    hits = [r for r in rules if r.purl_type == pkg.purl_type and covers(r.prefix, pkg.purl_type, pkg.namespace)]
+    return max(hits, key=lambda r: len(split(r.purl_type, r.prefix)), default=None)
+
+
+_CACHE_KEY = "namespace_rules"
+
+
+def rules_for(session: Session | None, purl_type: str) -> list[NamespaceRule]:
+    """Namespace rules for an ecosystem, cached per session (one request)."""
+    if session is None:
+        return []
+    cache = session.info.setdefault(_CACHE_KEY, {})
+    if purl_type not in cache:
+        cache[purl_type] = list(session.scalars(select(NamespaceRule).where(NamespaceRule.purl_type == purl_type)))
+    return cache[purl_type]
+
+
+def rules_for_package(pkg: Package) -> list[NamespaceRule]:
+    return rules_for(object_session(pkg), pkg.purl_type)
+
+
+def clear_cache(session: Session) -> None:
+    session.info.pop(_CACHE_KEY, None)
+    session.info.pop(_CACHE_KEY + "_all", None)
+
+
+@dataclass
+class Node:
+    segment: str
+    path: str
+    packages: int = 0
+    new: int = 0
+    blocked: int = 0
+    rule: NamespaceRule | None = None
+
+
+def all_rules(session: Session) -> list[NamespaceRule]:
+    cache = session.info.setdefault(_CACHE_KEY + "_all", [])
+    if not cache:
+        cache.extend(session.scalars(select(NamespaceRule)))
+    return cache
+
+
+def covered_clause(rules: list[NamespaceRule]):
+    """SQL: the package falls under at least one of these namespace rules."""
+    from sqlalchemy import and_, false, or_
+
+    conds = [
+        and_(Package.purl_type == r.purl_type,
+             or_(Package.namespace == r.prefix,
+                 Package.namespace.startswith(r.prefix + separator(r.purl_type), autoescape=True)))
+        for r in rules
+    ]
+    return or_(*conds) if conds else false()
+
+
+def new_clause(session: Session):
+    """SQL: the package is new, i.e. neither it nor any namespace above it has been decided on."""
+    from sqlalchemy import and_, not_
+
+    return and_(Package.reviewed_at.is_(None), not_(covered_clause(all_rules(session))))
+
+
+def is_new(pkg: Package) -> bool:
+    return pkg.reviewed_at is None and most_specific(rules_for_package(pkg), pkg) is None

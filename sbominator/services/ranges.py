@@ -9,7 +9,7 @@ from functools import lru_cache
 
 from univers.version_range import RANGE_CLASS_BY_SCHEMES, VersionRange
 
-from sbominator.models import Package, PackageVersion, RangeRule, Status
+from sbominator.models import NamespaceRule, Package, PackageVersion, RangeRule, Status
 
 
 class RangeError(ValueError):
@@ -65,8 +65,12 @@ def matches(purl_type: str, spec: str, version: str) -> bool:
 
 
 def decide(pkg: Package, ver: PackageVersion | None, version: str | None = None
-           ) -> tuple[Status, str, RangeRule | None]:
-    """Effective status with reason. Precedence: exact version rule > range rules (block wins) > package."""
+           ) -> tuple[Status, str, "RangeRule | NamespaceRule | None"]:
+    """Effective status with reason and the rule that decided it.
+
+    Precedence: exact version rule > range rules (block wins) > the package's own decision
+    > the most specific namespace rule > default (allowed).
+    """
     if ver is not None and ver.status_override is not None:
         return ver.status_override, f"version {ver.status_override.value}", None
     v = version if version is not None else (ver.version if ver else "")
@@ -75,4 +79,10 @@ def decide(pkg: Package, ver: PackageVersion | None, version: str | None = None
         for r in hits:
             if r.status == wanted:
                 return r.status, f"range {r.spec} {r.status.value}", r
+    if pkg.reviewed_at is None:
+        from sbominator.services.namespaces import most_specific, rules_for_package
+
+        ns = most_specific(rules_for_package(pkg), pkg)
+        if ns is not None:
+            return ns.status, f"namespace {ns.prefix} {ns.status.value}", ns
     return pkg.status, f"package {pkg.status.value}", None

@@ -25,11 +25,11 @@
     <thead><tr><th>Package</th><th>Version</th><th>Origin</th><th>Status</th></tr></thead>
     <tbody>
     {% for v in deps %}
-      <tr class="{{ 'is-new' if v.package.reviewed_at is none }}">
+      <tr class="{{ 'is-new' if v.package.is_new }}">
         <td><a href="/packages/{{ v.package_id }}" class="mono">{{ v.package.key|purl }}</a> {{ new_badge(v.package) }}</td>
         <td class="mono">{{ v.version or '—' }}</td>
         <td>{{ origin(v.package.origin) }}</td>
-        <td>{{ status(v.effective_status) }}{% if v.status_override %} <span class="muted">(version rule)</span>{% elif v.matched_range %} <span class="muted">(range {{ v.matched_range.spec|replace('|', ' and ') }})</span>{% endif %}</td>
+        <td>{{ status(v.effective_status) }}{% if v.rule_label %} <span class="muted">({{ v.rule_label }})</span>{% endif %}</td>
       </tr>
     {% else %}<tr><td colspan="4" class="empty">Nothing matches.</td></tr>{% endfor %}
     </tbody>

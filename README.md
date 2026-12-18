@@ -58,18 +58,27 @@ for a ready CI gate.
 ## How decisions work
 
 - A **package** is a purl without version (`pkg:npm/lodash`). Approving or blocking applies to all versions.
+- A **namespace rule** allows or blocks everything under part of a purl path, e.g. maven `org.springframework`
+  (which also covers `org.springframework.boot`, but not `org.springframeworkx`). maven groupIds are split on dots,
+  other ecosystems on slashes (npm scopes such as `@angular`, Go paths such as `github.com/acme`). Browse and set
+  them under **Namespaces**, a tree per ecosystem with counts of new and blocked packages at each level. The most
+  specific namespace rule wins, it also applies to packages never seen before, and packages covered by one are
+  not shown as new.
 - A **version range** allows or blocks every version in it, e.g. `<2.17.1` or `>=2.0.0, <2.17.1`. Versions are
   compared the way each ecosystem orders them (npm semver, PEP 440 for PyPI, Maven, and so on, via
   [univers](https://github.com/aboutcode-org/univers)), and ranges are stored in purl
   [vers](https://github.com/package-url/purl-spec/blob/main/VERSION-RANGE-SPEC.rst) notation.
 - A **version** can override its package (`Block this version` / `Allow this version`) on the package page.
-- Precedence: exact version rule, then range rules (a blocking range wins over an allowing one), then the package.
+- Precedence: exact version rule, then range rules (a blocking range wins over an allowing one), then the
+  package's own decision, then the most specific namespace rule, then the default (allowed).
 - Every decision is logged with who, when and the note, under **History**.
 - Decisions can be exported and imported as JSON (`sbominator-policy` format) under **Admin** or through the API,
   for backups, migrating from another tool or keeping the list in git:
 
   ```json
-  {"format": "sbominator-policy", "version": 1, "packages": [
+  {"format": "sbominator-policy", "version": 1,
+   "namespaces": [{"type": "maven", "prefix": "org.springframework", "status": "allowed", "note": "Approved vendor"}],
+   "packages": [
     {"package": "pkg:npm/event-stream", "status": "blocked", "note": "Compromised in 2018"},
     {"package": "pkg:maven/org.apache.logging.log4j/log4j-core", "status": "allowed",
      "ranges": [{"range": ">=2.0.0|<2.17.1", "status": "blocked", "note": "Log4Shell"}]}

@@ -17,6 +17,7 @@ from sbominator.models import (
     SbomSubmission,
     Status,
 )
+from sbominator.services.namespaces import most_specific, rules_for
 from sbominator.services.ranges import decide
 from sbominator.services.sbom import Dependency, ParsedSbom
 
@@ -27,7 +28,7 @@ class DependencyResult:
     package: str
     version: str
     status: str  # allowed | blocked
-    new: bool  # no owner has reviewed this package yet
+    new: bool  # nobody has decided on this package or a namespace above it yet
     first_seen: bool  # never seen before this SBOM
     origin: str
     reason: str
@@ -57,8 +58,16 @@ def origin_for(dep: Dependency) -> Origin:
     return Origin.third_party
 
 
-def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, first_seen: bool) -> DependencyResult:
+def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, first_seen: bool,
+           session: Session | None = None) -> DependencyResult:
     if pkg is None:
+        probe = Package(key=dep.package_key, purl_type=dep.purl_type, namespace=dep.namespace, name=dep.name)
+        ns = most_specific(rules_for(session, dep.purl_type), probe)
+        if ns is not None:
+            return DependencyResult(
+                dep.purl, dep.package_key, dep.version, ns.status.value, True, True,
+                origin_for(dep).value, f"unknown package, namespace {ns.prefix} {ns.status.value}", ns.note,
+            )
         return DependencyResult(
             dep.purl, dep.package_key, dep.version, Status.allowed.value, True, True,
             origin_for(dep).value, "unknown package, allowed until blocked",
@@ -72,7 +81,7 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
         note = pkg.note
     if pkg.reviewed_at is None and rule is None:
         reason = "not yet reviewed, allowed until blocked" if status == Status.allowed else reason
-    new = pkg.reviewed_at is None
+    new = pkg.is_new
     return DependencyResult(
         dep.purl, dep.package_key, dep.version, status.value, new, first_seen,
         pkg.origin.value, reason, note,
@@ -104,7 +113,7 @@ def check(session: Session, parsed: ParsedSbom) -> Report:
     for d in parsed.dependencies:
         pkg = pkgs.get(d.package_key)
         ver = vers.get((pkg.id, d.version)) if pkg else None
-        results.append(_judge(d, pkg, ver, first_seen=pkg is None or ver is None))
+        results.append(_judge(d, pkg, ver, first_seen=pkg is None or ver is None, session=session))
     return _report(parsed, results)
 
 
