@@ -1,11 +1,14 @@
 from typing import Annotated
 
+import orjson
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from sbominator.config import get_settings
+from sbominator.db import session_scope
 from sbominator.deps import DB, admin_api_key, api_client
 from sbominator.models import (
     ApiKey,
@@ -18,6 +21,7 @@ from sbominator.models import (
     User,
 )
 from sbominator.services.osv import scan, scan_versions_by_id
+from sbominator.services import ingest
 from sbominator.services.evaluate import check, normalise_project_path, submit
 from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, export_policy, import_policy, package_rule
@@ -54,49 +58,80 @@ def _parse(raw: bytes):
         raise HTTPException(422, str(e)) from e
 
 
+def _json(data) -> Response:
+    return Response(orjson.dumps(data), media_type="application/json")
+
+
+def _check(raw: bytes) -> Response:
+    parsed = _parse(raw)
+    with session_scope() as session:
+        report = check(session, parsed)
+    return _json(report)
+
+
 @router.post("/check", summary="Evaluate an SBOM without storing anything")
-async def check_sbom(request: Request, session: DB, client: Client):
-    parsed = _parse(await _read_sbom(request))
-    return check(session, parsed).to_dict()
+async def check_sbom(request: Request, client: Client):
+    raw = await _read_sbom(request)
+    # parsing and database work run in a thread, so the event loop keeps serving other requests
+    return await run_in_threadpool(_check, raw)
+
+
+def _verdict_then_queue(raw: bytes, path: str, key_id: int | None) -> Response:
+    """The fast path: the same read-only evaluation as /check, then one INSERT into the ingest queue."""
+    parsed = _parse(raw)
+    with session_scope() as session:
+        report = check(session, parsed)
+        report.job_id = ingest.enqueue(session, parsed, path, key_id)
+    report.project = path
+    return _json(report)
+
+
+def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabilities: bool,
+                   background: BackgroundTasks) -> Response:
+    parsed = _parse(raw)
+    with session_scope() as session:
+        report = submit(session, parsed, path, api_key_id=key_id)
+        version_ids = list(session.scalars(select(ProjectDependency.version_id).where(
+            ProjectDependency.last_submission_id == report.submission_id)))
+        if not get_settings().osv_enabled or not version_ids:
+            return _json(report)
+        if not wait_for_vulnerabilities:
+            background.add_task(scan_versions_by_id, version_ids)
+            return _json(report)
+        versions = session.scalars(select(PackageVersion).options(selectinload(PackageVersion.package))
+                                   .where(PackageVersion.id.in_(version_ids))).all()
+        scan(session, versions)
+        session.expire_all()
+        again = check(session, parsed)
+        for new, old in zip(again.dependencies, report.dependencies):
+            new.first_seen = old.first_seen
+        again.project, again.submission_id = report.project, report.submission_id
+        sub = session.get(SbomSubmission, report.submission_id)
+        sub.verdict, sub.blocked_count, sub.new_count = Status(again.verdict), again.blocked, again.new
+        session.commit()
+        return _json(again)
 
 
 @router.post("/sbom", summary="Evaluate an SBOM for a project and register its dependencies")
 async def submit_sbom(
     request: Request,
-    session: DB,
     client: Client,
     background: BackgroundTasks,
     project: Annotated[str, Query(description="Project path, e.g. acme/payments/api", max_length=500)],
     wait_for_vulnerabilities: Annotated[bool, Query(
-        description="Look up vulnerabilities on OSV.dev before answering, so the verdict includes them. "
-                    "Otherwise the lookup runs in the background and counts from the next SBOM on.")] = False,
+        description="Register the SBOM and look up vulnerabilities before answering, so the verdict includes "
+                    "them. Slower. Otherwise the verdict comes straight away and a worker registers the SBOM "
+                    "and looks up vulnerabilities right after.")] = False,
 ):
     try:
         path = normalise_project_path(project)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    parsed = _parse(await _read_sbom(request))
+    raw = await _read_sbom(request)
     key_id = client.id if isinstance(client, ApiKey) else None
-    report = submit(session, parsed, path, api_key_id=key_id)
-    version_ids = list(session.scalars(select(ProjectDependency.version_id).where(
-        ProjectDependency.last_submission_id == report.submission_id)))
-    if not get_settings().osv_enabled or not version_ids:
-        return report.to_dict()
-    if not wait_for_vulnerabilities:
-        background.add_task(scan_versions_by_id, version_ids)
-        return report.to_dict()
-    versions = session.scalars(select(PackageVersion).options(selectinload(PackageVersion.package))
-                               .where(PackageVersion.id.in_(version_ids))).all()
-    scan(session, versions)
-    session.expire_all()
-    again = check(session, parsed)
-    for new, old in zip(again.dependencies, report.dependencies):
-        new.first_seen = old.first_seen
-    again.project, again.submission_id = report.project, report.submission_id
-    sub = session.get(SbomSubmission, report.submission_id)
-    sub.verdict, sub.blocked_count, sub.new_count = Status(again.verdict), again.blocked, again.new
-    session.commit()
-    return again.to_dict()
+    if get_settings().ingest == "queue" and not wait_for_vulnerabilities:
+        return await run_in_threadpool(_verdict_then_queue, raw, path, key_id)
+    return await run_in_threadpool(_submit_inline, raw, path, key_id, wait_for_vulnerabilities, background)
 
 
 # ---------------------------------------------------------------------- the list itself

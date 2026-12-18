@@ -1,0 +1,92 @@
+"""Background worker: registers queued SBOMs and keeps vulnerability data fresh.
+
+Run as many as you like next to the API: python -m sbominator.worker
+"""
+
+import logging
+import signal
+import threading
+import time
+
+import psycopg
+from sqlalchemy.engine import make_url
+
+from sbominator.config import get_settings
+from sbominator.db import session_scope
+from sbominator.services import ingest
+
+log = logging.getLogger("sbominator.worker")
+
+
+def _listen_connection() -> psycopg.Connection | None:
+    url = make_url(get_settings().database_url).set(drivername="postgresql")
+    try:
+        conn = psycopg.connect(url.render_as_string(hide_password=False), autocommit=True)
+        conn.execute(f"LISTEN {ingest.CHANNEL}")
+        return conn
+    except psycopg.Error as e:
+        log.warning("LISTEN not available, polling instead: %s", e)
+        return None
+
+
+def _wait(conn: psycopg.Connection | None, seconds: float, stop: threading.Event) -> psycopg.Connection | None:
+    """Sleep until a job is announced, the timeout passes or we are asked to stop."""
+    if conn is None:
+        stop.wait(seconds)
+        return _listen_connection() if not stop.is_set() else None
+    deadline = time.monotonic() + seconds
+    try:
+        while not stop.is_set() and (left := deadline - time.monotonic()) > 0:
+            if list(conn.notifies(timeout=min(left, 1.0), stop_after=1)):
+                break
+        return conn
+    except psycopg.Error as e:
+        log.warning("Lost LISTEN connection: %s", e)
+        conn.close()
+        stop.wait(1)
+        return None
+
+
+def run(stop: threading.Event | None = None) -> None:
+    settings = get_settings()
+    stop = stop or threading.Event()
+    conn = _listen_connection()
+    next_scan = 0.0
+    log.info("Worker started")
+    while not stop.is_set():
+        try:
+            with session_scope() as session:
+                handled = ingest.drain(session, limit=100)
+                if settings.osv_enabled and time.monotonic() >= next_scan:
+                    from sbominator.services.osv import scan
+
+                    scan(session)  # versions whose data is older than SBOMINATOR_OSV_MAX_AGE_HOURS
+                    next_scan = time.monotonic() + settings.worker_scan_interval_minutes * 60
+        except Exception:  # noqa: BLE001 - e.g. the database restarting; try again shortly
+            log.exception("Worker loop failed")
+            handled = 0
+            stop.wait(5)
+        if handled < 100:  # queue empty: wait for the next NOTIFY
+            conn = _wait(conn, settings.worker_poll_seconds, stop)
+    if conn is not None:
+        conn.close()
+    log.info("Worker stopped")
+
+
+def start_thread() -> threading.Event:
+    """Run a worker inside the web process (single-container installs)."""
+    stop = threading.Event()
+    threading.Thread(target=run, args=(stop,), name="sbominator-worker", daemon=True).start()
+    return stop
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    run(stop)
+
+
+if __name__ == "__main__":
+    main()

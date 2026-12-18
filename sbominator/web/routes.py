@@ -451,8 +451,10 @@ def admin(request: Request, session: DB, user: Owner):
     keys = session.scalars(select(ApiKey).order_by(ApiKey.created_at.desc())).all()
     new_key = request.session.pop("new_key", None)
     osv_imports = session.scalars(select(OsvImport).order_by(OsvImport.ecosystem)).all()
+    from sbominator.services.ingest import stats as ingest_stats
+
     return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings(),
-                  osv_imports=osv_imports)
+                  osv_imports=osv_imports, queue=ingest_stats(session))
 
 
 @router.post("/admin/users", dependencies=[CSRF])

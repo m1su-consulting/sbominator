@@ -3,6 +3,7 @@
 import json
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from defusedxml import ElementTree as ET
 from packageurl import PackageURL
@@ -48,6 +49,7 @@ def _normalise(purl_type: str, namespace: str | None, name: str, version: str | 
     return Dependency(key, t, ns, n, (version or "").strip())
 
 
+@lru_cache(maxsize=200_000)  # CI pipelines send the same purls over and over; parsing one costs ~15 us
 def dependency_from_purl(purl: str) -> Dependency:
     try:
         p = PackageURL.from_string(purl.strip())

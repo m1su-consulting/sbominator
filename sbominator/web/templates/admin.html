@@ -40,6 +40,15 @@
 </div>
 
 <div class="card">
+  <h2>Processing</h2>
+  <dl class="meta">
+    <dt>Received SBOMs</dt><dd>{% if settings.ingest == 'queue' %}verdict at once, registered by a worker{% if settings.embedded_worker %} (running inside the web process){% endif %}{% else %}registered before answering (SBOMINATOR_INGEST=inline){% endif %}</dd>
+    <dt>Waiting</dt><dd>{{ queue.pending }}{% if queue.oldest %}, oldest received {{ queue.oldest.strftime('%Y-%m-%d %H:%M:%S') }} UTC{% endif %}</dd>
+    {% if queue.failed %}<dt>Failed</dt><dd><span class="badge b-blocked">{{ queue.failed }}</span> gave up after 5 attempts; see the worker log</dd>{% endif %}
+  </dl>
+</div>
+
+<div class="card">
   <h2>Vulnerability data</h2>
   <dl class="meta">
     <dt>Source</dt><dd>{% if not settings.osv_enabled %}turned off (SBOMINATOR_OSV_ENABLED=false){% elif settings.osv_source == 'local' %}local copy of the <a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> database, no network needed{% else %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> API, refreshed every {{ settings.osv_max_age_hours }} h{% endif %}</dd>

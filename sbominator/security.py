@@ -6,6 +6,7 @@ import bcrypt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from sbominator.config import get_settings
 from sbominator.models import ApiKey, AuditEvent, KeyScope, User
 
 API_KEY_PREFIX = "sbom_"
@@ -46,8 +47,12 @@ def create_api_key(
 def lookup_api_key(session: Session, plain: str) -> ApiKey | None:
     row = session.scalars(select(ApiKey).where(ApiKey.key_hash == _hash_key(plain))).first()
     if row is None or row.revoked_at is not None:
+        session.rollback()  # end the transaction so the connection goes back to the pool
         return None
-    row.last_used_at = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    touch = get_settings().api_key_touch_seconds
+    if row.last_used_at is None or (now - row.last_used_at).total_seconds() >= touch:
+        row.last_used_at = now
     session.commit()
     return row
 
