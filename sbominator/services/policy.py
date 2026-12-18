@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from sbominator.models import AuditEvent, NamespaceRule, Origin, Package, PackageVersion, RangeRule, Status, User
-from sbominator.services.namespaces import clear_cache, normalise_prefix
+from sbominator.models import AuditEvent, InternalNamespace, NamespaceRule, Origin, Package, PackageVersion, RangeRule, Status, User
+from sbominator.services.namespaces import clear_cache, normalise_prefix, set_internal
 from sbominator.services.evaluate import origin_for
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
@@ -73,11 +73,23 @@ class NamespaceRuleModel(BaseModel):
         return self
 
 
+class InternalNamespaceModel(BaseModel):
+    type: str
+    prefix: str
+
+    @model_validator(mode="after")
+    def _norm(self):
+        self.type = self.type.strip().lower()
+        self.prefix = normalise_prefix(self.type, self.prefix)
+        return self
+
+
 class PolicyDocument(BaseModel):
     format: str = EXPORT_FORMAT
     version: int = EXPORT_VERSION
     exported_at: datetime | None = None
     namespaces: list[NamespaceRuleModel] = []
+    internal_namespaces: list[InternalNamespaceModel] = []
     packages: list[PackageRule] = []
 
     @field_validator("format")
@@ -106,14 +118,24 @@ def export_policy(session: Session, include_unreviewed: bool = False) -> PolicyD
              or any(v.status_override for v in p.versions)]
     namespaces = [NamespaceRuleModel(type=r.purl_type, prefix=r.prefix, status=r.status, note=r.note)
                   for r in session.scalars(select(NamespaceRule).order_by(NamespaceRule.purl_type, NamespaceRule.prefix))]
-    return PolicyDocument(exported_at=datetime.now(timezone.utc), namespaces=namespaces, packages=rules)
+    internal = [InternalNamespaceModel(type=n.purl_type, prefix=n.prefix) for n in session.scalars(
+        select(InternalNamespace).order_by(InternalNamespace.purl_type, InternalNamespace.prefix))]
+    return PolicyDocument(exported_at=datetime.now(timezone.utc), namespaces=namespaces,
+                          internal_namespaces=internal, packages=rules)
 
 
 def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry_run: bool = False,
                   source: str = "import") -> dict:
     """Create or update packages and version rules. Packages not in the document are left unchanged."""
     now = datetime.now(timezone.utc)
-    stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0, "range_rules": 0, "namespace_rules": 0}
+    stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0, "range_rules": 0, "namespace_rules": 0,
+             "internal_namespaces": 0}
+    for inn in doc.internal_namespaces:
+        exists = session.scalars(select(InternalNamespace).where(InternalNamespace.purl_type == inn.type,
+                                                                 InternalNamespace.prefix == inn.prefix)).first()
+        if exists is None:
+            set_internal(session, inn.type, inn.prefix, True, actor.id if actor else None)
+            stats["internal_namespaces"] += 1
     for nr in doc.namespaces:
         rule = session.scalars(select(NamespaceRule).where(NamespaceRule.purl_type == nr.type,
                                                            NamespaceRule.prefix == nr.prefix)).first()
@@ -138,7 +160,7 @@ def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry
         dep = dependency_from_purl(rule.package)
         if pkg is None:
             pkg = Package(key=dep.package_key, purl_type=dep.purl_type, namespace=dep.namespace, name=dep.name,
-                          origin=rule.origin or origin_for(dep), status=rule.status, note=rule.note,
+                          origin=rule.origin or origin_for(dep, session), status=rule.status, note=rule.note,
                           first_seen_at=now, versions=[], range_rules=[])
             session.add(pkg)
             existing[pkg.key] = pkg

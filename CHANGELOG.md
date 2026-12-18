@@ -9,6 +9,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   including packages never seen before. The most specific rule wins; a package's own decision beats it.
 - Namespaces view: a drill-down tree per ecosystem with new/blocked counts and rules per level.
 - Namespace rules in policy export/import (`namespaces`).
+- Mark a namespace as in-house in the Namespaces view; packages under it (also future ones) get origin
+  "in-house". Included in export/import as `internal_namespaces`.
 
 ### Changed
 - Packages covered by a namespace rule are no longer shown as new.

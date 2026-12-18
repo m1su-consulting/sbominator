@@ -23,6 +23,7 @@ to every package under it that has no decision of its own; the most specific rul
   <div>
     <h1 class="mono" style="font-size:20px">{{ path or type }}</h1>
     <p class="sub">{{ total.packages }} package{{ '' if total.packages == 1 else 's' }} · {{ total.new }} new · {{ total.blocked }} blocked
+      {% if internal_here %} · <span class="badge b-muted">in-house</span>{% if internal_here.prefix != path %} via <a href="/tree?type={{ type }}&path={{ internal_here.prefix|urlencode }}">{{ internal_here.prefix }}</a>{% endif %}{% endif %}
       {% if own_rule %} · rule here: {{ status(own_rule.status) }}{% elif inherited %} · inherits {{ status(inherited.status) }} from <a href="/tree?type={{ type }}&path={{ inherited.prefix|urlencode }}">{{ inherited.prefix }}</a>{% endif %}</p>
   </div>
 </div>
@@ -39,6 +40,16 @@ to every package under it that has no decision of its own; the most specific rul
     <button class="bad" name="action" value="blocked" data-confirm="Block everything under {{ path }} that has no decision of its own?">Block namespace</button>
     {% if own_rule %}<button name="action" value="remove">Remove rule</button>{% endif %}
   </form>
+  <form method="post" action="/tree/internal" class="inline" style="margin-top:12px">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="type" value="{{ type }}"><input type="hidden" name="path" value="{{ path }}">
+    {% if internal_here and internal_here.prefix == path %}
+      <span class="muted">Everything under {{ path }} is marked as in-house code.</span>
+      <button class="small" name="internal" value="0">Unmark in-house</button>
+    {% elif not internal_here %}
+      <span class="muted">Is this your own code?</span>
+      <button class="small" name="internal" value="1">Mark {{ path }} as in-house</button>
+    {% endif %}
+  </form>
 </div>
 {% endif %}
 
@@ -50,7 +61,7 @@ to every package under it that has no decision of its own; the most specific rul
     <tbody>
     {% for n in children %}
       <tr class="{{ 'is-new' if n.new }}">
-        <td><a href="/tree?type={{ type }}&path={{ n.path|urlencode }}" class="mono">{{ n.segment }}</a></td>
+        <td><a href="/tree?type={{ type }}&path={{ n.path|urlencode }}" class="mono">{{ n.segment }}</a>{% if n.internal %} <span class="badge b-muted">in-house</span>{% endif %}</td>
         <td class="num">{{ n.packages }}</td><td class="num">{{ n.new or '' }}</td><td class="num">{{ n.blocked or '' }}</td>
         <td>{% if n.rule %}{{ status(n.rule.status) }} <span class="muted">{{ n.rule.note }}</span>{% endif %}</td>
       </tr>

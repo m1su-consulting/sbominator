@@ -35,7 +35,7 @@ def _migrate():
 def _clean():
     with get_engine().begin() as conn:
         conn.execute(text(
-            "TRUNCATE namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
+            "TRUNCATE internal_namespaces, namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
             "audit_events, api_keys, users RESTART IDENTITY CASCADE"
         ))
     yield

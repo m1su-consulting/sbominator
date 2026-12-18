@@ -17,7 +17,7 @@ from sbominator.models import (
     SbomSubmission,
     Status,
 )
-from sbominator.services.namespaces import most_specific, rules_for
+from sbominator.services.namespaces import is_internal_namespace, most_specific, rules_for
 from sbominator.services.ranges import decide
 from sbominator.services.sbom import Dependency, ParsedSbom
 
@@ -51,9 +51,12 @@ class Report:
         return asdict(self)
 
 
-def origin_for(dep: Dependency) -> Origin:
+def origin_for(dep: Dependency, session: Session | None = None) -> Origin:
+    """In-house if a namespace is marked in-house in the UI, or the purl matches SBOMINATOR_INTERNAL_PURL_PREFIXES."""
     key = dep.package_key.lower()
     if any(key.startswith(p) for p in get_settings().internal_prefixes):
+        return Origin.internal
+    if is_internal_namespace(session, dep.purl_type, dep.namespace.replace("%40", "@")):
         return Origin.internal
     return Origin.third_party
 
@@ -66,11 +69,11 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
         if ns is not None:
             return DependencyResult(
                 dep.purl, dep.package_key, dep.version, ns.status.value, True, True,
-                origin_for(dep).value, f"unknown package, namespace {ns.prefix} {ns.status.value}", ns.note,
+                origin_for(dep, session).value, f"unknown package, namespace {ns.prefix} {ns.status.value}", ns.note,
             )
         return DependencyResult(
             dep.purl, dep.package_key, dep.version, Status.allowed.value, True, True,
-            origin_for(dep).value, "unknown package, allowed until blocked",
+            origin_for(dep, session).value, "unknown package, allowed until blocked",
         )
     status, reason, rule = decide(pkg, ver, dep.version)
     if ver is not None and ver.status_override is not None:
@@ -140,7 +143,7 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
             insert(Package)
             .values([
                 dict(key=d.package_key, purl_type=d.purl_type, namespace=d.namespace, name=d.name,
-                     origin=origin_for(d), status=Status.allowed, note="")
+                     origin=origin_for(d, session), status=Status.allowed, note="")
                 for d in keys
             ])
             .on_conflict_do_nothing(index_elements=["key"])

@@ -566,6 +566,10 @@ def tree(request: Request, session: DB, user: CurrentUser, type: str = "", path:
         node.new += new
         node.blocked += status == Status.blocked
     current = ns.join(type, segs)
+    internal = {n.prefix for n in ns.internal_for(session, type)}
+    for node in children.values():
+        node.internal = node.path in internal
+    internal_here = ns.is_internal_namespace(session, type, current) if segs else None
     own_rule = rule_by_prefix.get(current) if segs else None
     inherited = None
     for i in range(depth - 1, 0, -1):
@@ -575,7 +579,7 @@ def tree(request: Request, session: DB, user: CurrentUser, type: str = "", path:
     crumbs = [(ns.join(type, segs[: i + 1]), seg) for i, seg in enumerate(segs)]
     return render(request, "tree.html", user, type=type, path=current, crumbs=crumbs, total=total,
                   children=sorted(children.values(), key=lambda n: n.segment.lower()),
-                  here=here, own_rule=own_rule, inherited=inherited, rules=rules,
+                  here=here, own_rule=own_rule, inherited=inherited, rules=rules, internal_here=internal_here,
                   package_status=lambda p: _package_status(p, rules),
                   decided_by=lambda p: "package decision" if p.reviewed_at else
                   (f"namespace {r.prefix}" if (r := ns.most_specific(rules, p)) else "default (allowed)"))
@@ -613,3 +617,22 @@ def tree_rule(
     session.commit()
     verb = "Approved" if action == "allowed" else "Blocked"
     return back(request, url, f"{verb} everything under {prefix} that has no decision of its own")
+
+
+@router.post("/tree/internal", dependencies=[CSRF])
+def tree_internal(
+    request: Request, session: DB, user: Owner,
+    type: Annotated[str, Form()], path: Annotated[str, Form()], internal: Annotated[str, Form()],
+):
+    try:
+        prefix = ns.normalise_prefix(type, path)
+    except ValueError as e:
+        return back(request, f"/tree?type={type}", str(e))
+    on = internal == "1"
+    changed = ns.set_internal(session, type, prefix, on, user.id)
+    _audit(session, user, "namespace_internal" if on else "namespace_third_party", "namespace", 0,
+           type=type, prefix=prefix, packages_changed=changed)
+    session.commit()
+    what = "in-house" if on else "no longer in-house"
+    return back(request, f"/tree{_qs({'type': type, 'path': prefix})}",
+                f"{prefix} is {what}; {changed} package(s) updated")

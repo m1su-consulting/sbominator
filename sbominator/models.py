@@ -203,6 +203,19 @@ class NamespaceRule(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
+class InternalNamespace(Base):
+    """Everything under this purl path is in-house code (e.g. maven ``se.acme``)."""
+
+    __tablename__ = "internal_namespaces"
+    __table_args__ = (UniqueConstraint("purl_type", "prefix"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    purl_type: Mapped[str] = mapped_column(String(50))
+    prefix: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+
 class SbomSubmission(Base):
     __tablename__ = "sbom_submissions"
 
