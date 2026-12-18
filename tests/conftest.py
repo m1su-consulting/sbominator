@@ -38,7 +38,7 @@ def _migrate():
 def _clean():
     with get_engine().begin() as conn:
         conn.execute(text(
-            "TRUNCATE ingest_jobs, osv_affected, osv_imports, version_vulnerabilities, vulnerabilities, internal_namespaces, namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
+            "TRUNCATE group_links, ingest_jobs, osv_affected, osv_imports, version_vulnerabilities, vulnerabilities, internal_namespaces, namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
             "audit_events, api_keys, users RESTART IDENTITY CASCADE"
         ))
     yield
@@ -65,8 +65,10 @@ def api_key(session):
     return plain
 
 
-def make_user(session, username: str, role: Role, password: str = "password123") -> User:
-    u = User(username=username, display_name=username.title(), password_hash=hash_password(password), role=role)
+def make_user(session, username: str, role: Role, password: str = "password123", admin: bool | None = None) -> User:
+    # owners are administrators unless told otherwise, as after the 0009 upgrade
+    u = User(username=username, display_name=username.title(), password_hash=hash_password(password), role=role,
+             is_admin=role == Role.owner if admin is None else admin)
     session.add(u)
     session.commit()
     return u

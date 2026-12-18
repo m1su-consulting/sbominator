@@ -17,11 +17,11 @@
     <a href="/tree" class="{{ 'active' if nav_path.startswith('/tree') }}">Namespaces</a>
     <a href="/projects" class="{{ 'active' if nav_path.startswith('/projects') }}">Projects</a>
     <a href="/audit" class="{{ 'active' if nav_path.startswith('/audit') }}">History</a>
-    {% if user.role == Role.owner %}<a href="/admin" class="{{ 'active' if nav_path.startswith('/admin') }}">Admin</a>{% endif %}
+    {% if user.is_admin %}<a href="/admin" class="{{ 'active' if nav_path.startswith('/admin') }}">Admin</a>{% endif %}
   </nav>
   <div class="who">
     <span>{{ user.display_name or user.username }}</span>
-    <span class="badge b-muted">{{ user.role.value }}</span>
+    <span class="badge b-muted">{{ user.role.value }}{% if user.is_admin %} · admin{% endif %}</span>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Sign out</button></form>
   </div>
 </div></header>

@@ -21,7 +21,7 @@ def current_user_optional(request: Request, session: DB) -> User | None:
     if uid is None:
         return None
     user = session.get(User, uid)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.sync_blocked:
         request.session.clear()
         return None
     return user
@@ -36,6 +36,12 @@ def current_user(user: Annotated[User | None, Depends(current_user_optional)]) -
 def owner_user(user: Annotated[User, Depends(current_user)]) -> User:
     if user.role != Role.owner:
         raise HTTPException(403, "Owner role required")
+    return user
+
+
+def admin_user(user: Annotated[User, Depends(current_user)]) -> User:
+    if not user.is_admin:
+        raise HTTPException(403, "Administrator rights required")
     return user
 
 

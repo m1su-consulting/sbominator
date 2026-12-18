@@ -4,6 +4,20 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+**Upgrading:** migration 0009 makes every existing owner an administrator, so nothing changes until you
+want it to.
+
+### Added
+- Single sign-on with OpenID Connect (Keycloak, Entra ID, Okta, ...): PKCE, verified ID tokens, SSO button
+  on the sign-in page, and `SBOMINATOR_LOCAL_LOGIN=false` to turn passwords off.
+- Group links on the Admin page: a group gets a role (reporter, owner or admin), and the highest role wins,
+  as in GitLab.
+- Group sync from Keycloak (Admin API) or Active Directory/LDAP (nested groups, disabled accounts), at
+  sign-in and hourly in the worker. Users who leave every linked group are blocked until they are back.
+  New CLI command `group-sync` and a **Sync now** button.
+- Administrator right, separate from the role: administrators manage users, group links, keys and
+  settings, and owners decide on dependencies.
+
 ### Changed
 - Image tags: `latest` now points at the newest release; builds of `main` are tagged `edge`.
 

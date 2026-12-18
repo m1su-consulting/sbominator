@@ -81,7 +81,7 @@ button, .btn {
   padding: 7px 14px; border-radius: 8px; cursor: pointer; display: inline-block;
 }
 button:hover, .btn:hover { border-color: var(--muted); text-decoration: none; }
-button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.primary, .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 button.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
 button.bad { background: var(--bad); color: #fff; border-color: var(--bad); }
 button.link { border: 0; background: none; color: var(--muted); padding: 0; font-weight: 500; }
@@ -114,3 +114,8 @@ a.sev:hover { text-decoration: none; filter: brightness(.95); }
 .sev-HIGH { background: #e8590c; color: #fff; }
 .sev-MODERATE { background: var(--new-weak); color: var(--new); border: 1px solid var(--new); }
 .sev-LOW, .sev-UNKNOWN { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+
+/* sign-in with SSO */
+.login .sso { display: block; text-align: center; width: 100%; box-sizing: border-box; padding: 10px 14px; }
+.login .or { display: flex; align-items: center; gap: 10px; margin: 16px 0; color: var(--muted); font-size: 12px; }
+.login .or::before, .login .or::after { content: ""; flex: 1; border-top: 1px solid var(--line, #e5e7eb); }

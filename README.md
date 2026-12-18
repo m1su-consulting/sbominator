@@ -13,10 +13,16 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
 ## Roles
 
-| Role       | Can |
-|------------|-----|
-| `owner`    | Everything a reporter can, plus approve/block packages and versions, manage users and API keys. |
-| `reporter` | View and filter dependencies, projects and history. |
+| Role / right  | Can |
+|---------------|-----|
+| `owner`       | Everything a reporter can, plus approve/block packages, versions and namespaces. |
+| `reporter`    | View and filter dependencies, projects and history. |
+| administrator | Manage users, group links, API keys and settings. Separate from the role: an administrator who is a reporter makes no decisions. The first user you create is always one. |
+
+People can sign in with **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Their role comes
+from their groups through *group links* that administrators set up on the Admin page, as in GitLab. Groups
+can be synced from **Keycloak** or **Active Directory** (nested groups included), and people who leave the
+groups are blocked. See [docs/sso.md](docs/sso.md).
 
 ## API
 
@@ -222,6 +228,7 @@ uvicorn sbominator.main:app --reload
 | `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | empty | PEM file with the CA that signed the mirror's certificate. |
 | `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | empty | Credentials `osv-mirror` uses to upload to the mirror. |
 | `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
+| `SBOMINATOR_OIDC_ISSUER`, `SBOMINATOR_GROUP_SYNC`, `SBOMINATOR_LDAP_*`, ... | empty | Single sign-on and group sync, see [docs/sso.md](docs/sso.md). |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 
 Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS

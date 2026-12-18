@@ -62,6 +62,7 @@ TS = DateTime(timezone=True)
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("oidc_issuer", "oidc_subject"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(100), unique=True)
@@ -70,6 +71,42 @@ class User(Base):
     role: Mapped[Role] = mapped_column(_enum(Role, "role"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    # Single sign-on: set for users created by an OpenID Connect login. They have no usable password and
+    # their role follows their groups at the identity provider on every login.
+    oidc_issuer: Mapped[str | None] = mapped_column(String(500))
+    oidc_subject: Mapped[str | None] = mapped_column(String(255))
+    email: Mapped[str] = mapped_column(String(320), default="")
+    last_login_at: Mapped[datetime | None] = mapped_column(TS)
+    # Administrators manage users, group links, API keys and settings. It is separate from the role: an
+    # administrator who is a reporter can run the system but not allow or block dependencies.
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Set by group sync when the user left every linked group or was disabled/removed at the directory.
+    # Cleared again when they come back. Separate from is_active, which only an administrator changes.
+    sync_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    synced_at: Mapped[datetime | None] = mapped_column(TS)
+
+    @property
+    def is_sso(self) -> bool:
+        return self.oidc_subject is not None
+
+
+class GroupLink(Base):
+    """A group at the identity provider or directory that gives its members a role (like GitLab group links).
+
+    A user gets the highest role of all links that match their groups, and administrator rights if any
+    matching link says admin. Users who match no link cannot sign in with SSO.
+    """
+
+    __tablename__ = "group_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # As the provider names it: Keycloak group path or name, AD group CN, Entra ID group object id.
+    group_name: Mapped[str] = mapped_column(String(500), unique=True)
+    role: Mapped[str] = mapped_column(String(20))  # admin | owner | reporter
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+    created_by: Mapped["User | None"] = relationship()
 
 
 class ApiKey(Base):

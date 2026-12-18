@@ -2,7 +2,7 @@
 {% block title %}Admin{% endblock %}
 {% block content %}
 <h1>Admin</h1>
-<p class="sub">Owners decide on dependencies and manage access. Reporters can view and filter everything.</p>
+<p class="sub">Administrators manage access, keys and settings. Owners decide on dependencies. Reporters can view and filter everything.</p>
 
 {% if new_key %}
 <div class="card">
@@ -21,6 +21,7 @@
       <input type="text" name="display_name" placeholder="Display name">
       <input type="password" name="password" placeholder="Password (min 12 characters)" minlength="12" required>
       <select name="role"><option value="reporter">Reporter</option><option value="owner">Owner</option></select>
+      <label class="check"><input type="checkbox" name="is_admin" value="1"> Administrator</label>
       <button class="primary">Create user</button>
     </form>
   </div>
@@ -37,6 +38,41 @@
       <button class="primary">Create</button>
     </form>
   </div>
+</div>
+
+<div class="card">
+  <h2>Single sign-on and group links</h2>
+  <dl class="meta">
+    <dt>Sign-in</dt><dd>{% if settings.oidc_enabled %}SSO with <span class="mono">{{ settings.oidc_issuer }}</span>{% if settings.local_login %}, local passwords also allowed{% else %}, local passwords turned off{% endif %}{% else %}local passwords only (set SBOMINATOR_OIDC_ISSUER to turn on SSO){% endif %}</dd>
+    <dt>Groups from</dt><dd>{% if settings.group_sync == 'keycloak' %}Keycloak, synced every {{ settings.group_sync_interval_minutes }} min{% elif settings.group_sync == 'ldap' %}{{ 'Active Directory' if settings.ldap_active_directory else 'LDAP' }} (<span class="mono">{{ settings.ldap_url }}</span>), synced every {{ settings.group_sync_interval_minutes }} min{% else %}the sign-in token, checked at every sign-in (set SBOMINATOR_GROUP_SYNC to sync from Keycloak or AD){% endif %}</dd>
+    {% if settings.group_sync %}<dt>Last sync</dt><dd>{{ last_sync|ago if last_sync else 'not yet' }}</dd>{% endif %}
+    {% if settings.sso_admin_groups %}<dt>Always administrators</dt><dd class="mono">{{ settings.sso_admin_groups }}</dd>{% endif %}
+  </dl>
+  <p class="muted">Members of a linked group get its role. With several links the highest role wins, and an admin link adds administrator rights. People in no linked group cannot sign in with SSO{% if settings.group_sync %}, and synced users who leave every linked group or are disabled in the directory are blocked until they are back{% endif %}. Use the group's name, a Keycloak path such as <span class="mono">/security/owners</span>, an AD group CN, or an Entra ID group object id.</p>
+  <form method="post" action="/admin/group-links" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="text" name="group_name" placeholder="Group, e.g. sbominator-owners" required maxlength="500" style="flex:1">
+    <select name="role" aria-label="Role">
+      <option value="reporter">Reporter (view)</option>
+      <option value="owner">Owner (decide on dependencies)</option>
+      <option value="admin">Admin (users, links, keys, settings)</option>
+    </select>
+    <button class="primary">Add link</button>
+  </form>
+  {% if links %}
+  <table>
+    <thead><tr><th>Group</th><th>Role</th><th>Added</th><th></th></tr></thead>
+    <tbody>
+    {% for l in links %}
+      <tr><td class="mono">{{ l.group_name }}</td><td><span class="badge b-muted">{{ l.role }}</span></td><td class="muted">{{ l.created_at|dt }}{% if l.created_by %} by {{ l.created_by.username }}{% endif %}</td>
+        <td><form method="post" action="/admin/group-links/{{ l.id }}/delete" class="row-actions" data-confirm="Remove the link for {{ l.group_name }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="empty">No group links yet.</p>{% endif %}
+  {% if settings.group_sync %}
+  <form method="post" action="/admin/group-sync" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sync now</button></form>
+  {% endif %}
 </div>
 
 <div class="card">
@@ -81,23 +117,27 @@
     <a class="btn" href="/api/v1/policy">Download export</a>
     <a class="btn" href="/api/v1/policy?include_unreviewed=true">Export including unreviewed</a>
   </div>
+  {% if user.role == Role.owner %}
   <form method="post" action="/admin/policy" enctype="multipart/form-data" class="inline" style="margin-top:14px">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="file" name="file" accept="application/json,.json" required>
     <label class="check"><input type="checkbox" name="dry_run" value="1" checked> Dry run first</label>
     <button class="primary">Import</button>
   </form>
+  {% else %}<p class="muted">Importing changes decisions, so it needs the owner role.</p>{% endif %}
 </div>
 
 <div class="card flush">
   <h2>Users</h2>
   <table>
-    <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Sign-in</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for u in users %}
-      <tr><td class="mono">{{ u.username }}</td><td>{{ u.display_name }}</td><td><span class="badge b-muted">{{ u.role.value }}</span></td>
-        <td>{{ 'active' if u.is_active else 'deactivated' }}</td>
-        <td>{% if u.id != user.id %}<form method="post" action="/admin/users/{{ u.id }}/toggle" class="row-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Deactivate' if u.is_active else 'Activate' }}</button></form>{% endif %}</td></tr>
+      <tr><td class="mono">{{ u.username }}</td><td>{{ u.display_name }}{% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
+        <td><span class="badge b-muted">{{ u.role.value }}</span>{% if u.is_admin %} <span class="badge b-new">admin</span>{% endif %}</td>
+        <td class="muted">{{ 'SSO' if u.is_sso else 'password' }}{% if u.last_login_at %}, {{ u.last_login_at|ago }}{% endif %}</td>
+        <td>{% if not u.is_active %}deactivated{% elif u.sync_blocked %}<span class="badge b-blocked">blocked by group sync</span>{% else %}active{% endif %}</td>
+        <td>{% if u.id != user.id %}<div class="row-actions">{% if not u.is_sso %}<form method="post" action="/admin/users/{{ u.id }}/admin"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Remove admin' if u.is_admin else 'Make admin' }}</button></form>{% endif %}<form method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Deactivate' if u.is_active else 'Activate' }}</button></form></div>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
