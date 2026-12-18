@@ -24,3 +24,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -e '.[dev]'
       - run: pytest -q
+      - name: Migrations match the models
+        env:
+          SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator_test
+        run: alembic check
