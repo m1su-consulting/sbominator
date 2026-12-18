@@ -88,20 +88,30 @@ python -m sbominator.cli osv-sync Maven npm PyPI --download-only ./osv
 python -m sbominator.cli osv-import osv/Maven.zip osv/npm.zip osv/PyPI.zip
 ```
 
-**Via an internal mirror (e.g. Nexus).** Let a machine with internet access proxy the OSV bucket, for example a
-Nexus *raw (proxy)* repository with remote URL `https://osv-vulnerabilities.storage.googleapis.com/`, and point
-SBOMinator at it:
+**Via Nexus (or another internal repository).** One machine with internet access copies the OSV database into a
+Nexus *raw (hosted)* repository; every SBOMinator inside the network syncs from that repository.
 
 ```sh
-SBOMINATOR_OSV_DOWNLOAD_URL=https://nexus.example.com/repository/osv/
-SBOMINATOR_OSV_DOWNLOAD_USERNAME=sbominator        # or SBOMINATOR_OSV_DOWNLOAD_TOKEN for a bearer token
-SBOMINATOR_OSV_DOWNLOAD_PASSWORD=...
-SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE=/etc/ssl/internal-ca.pem   # if Nexus uses an internal CA
-python -m sbominator.cli osv-sync          # fetches <url>/<Ecosystem>/all.zip, e.g. .../osv/Maven/all.zip
+# On the connected machine (needs no database), e.g. nightly from cron:
+export SBOMINATOR_OSV_UPLOAD_USERNAME=osv-uploader          # or SBOMINATOR_OSV_UPLOAD_TOKEN
+export SBOMINATOR_OSV_UPLOAD_PASSWORD=...
+python -m sbominator.cli osv-mirror --to https://nexus.example.com/repository/osv/
+#   uploads .../osv/<Ecosystem>/all.zip for every ecosystem SBOMinator uses; or name them: osv-mirror Maven npm --to ...
+
+# On the internal SBOMinator server:
+export SBOMINATOR_OSV_SOURCE=local
+export SBOMINATOR_OSV_DOWNLOAD_URL=https://nexus.example.com/repository/osv/
+export SBOMINATOR_OSV_DOWNLOAD_USERNAME=sbominator          # if the repository needs a login (or _TOKEN)
+export SBOMINATOR_OSV_DOWNLOAD_PASSWORD=...
+export SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE=/etc/ssl/internal-ca.pem   # if Nexus uses an internal CA
+python -m sbominator.cli osv-sync
 ```
 
-If the files are laid out differently, put `{ecosystem}` in the URL (`https://nexus/repository/osv/{ecosystem}.zip`),
-or pass `--url` to `osv-sync` for a one-off. A response that isn't a zip (such as a login page) is rejected.
+In Nexus, create a repository of type *raw (hosted)*, give the uploading user `add` and `edit` on it and the
+SBOMinator user `read`. A raw *proxy* repository pointing at `https://osv-vulnerabilities.storage.googleapis.com/`
+works too, if Nexus itself may reach the internet; then `osv-mirror` isn't needed. If the files are laid out
+differently, put `{ecosystem}` in the URL (`https://nexus/repository/osv/{ecosystem}.zip`), or pass `--url` to
+`osv-sync` for a one-off. A response that isn't a zip (such as a login page) is rejected.
 
 With Docker: `docker compose exec app python -m sbominator.cli osv-import /data/Maven.zip` (mount the folder).
 An import replaces earlier copies of the same records and re-checks every stored version. The Admin page shows
@@ -199,6 +209,7 @@ uvicorn sbominator.main:app --reload
 | `SBOMINATOR_OSV_DOWNLOAD_USERNAME` / `_PASSWORD` | empty | Basic auth for the mirror (Nexus user or user token). |
 | `SBOMINATOR_OSV_DOWNLOAD_TOKEN` | empty | Bearer token for the mirror, instead of username and password. |
 | `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | empty | PEM file with the CA that signed the mirror's certificate. |
+| `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | empty | Credentials `osv-mirror` uses to upload to the mirror. |
 | `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 

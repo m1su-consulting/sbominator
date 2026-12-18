@@ -199,3 +199,46 @@ def test_download_from_mirror_with_credentials(monkeypatch, tmp_path):
 
     with pytest.raises(ValueError, match="did not return a zip"):
         osv_local.download("Maven", tmp_path, "https://m.example/{ecosystem}/login.zip", transport=t)
+
+
+def test_mirror_to_nexus_and_sync_from_it(client, session, api_key, local, monkeypatch, tmp_path, capsys):
+    """A connected box copies OSV into a Nexus raw repo; the airgapped server syncs from that repo."""
+    from sbominator.cli import main
+
+    s = get_settings()
+    monkeypatch.setattr(s, "osv_upload_username", "uploader")
+    monkeypatch.setattr(s, "osv_upload_password", "pw")
+    nexus: dict[str, bytes] = {}
+    log = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        log.append((request.method, request.url.host, request.url.path, request.headers.get("authorization")))
+        if request.url.host == "osv-vulnerabilities.storage.googleapis.com":
+            if request.url.path == "/Maven/all.zip":
+                return httpx.Response(200, content=make_zip(LOG4SHELL))
+            return httpx.Response(404)
+        if request.method == "PUT":
+            nexus[request.url.path] = request.read()
+            return httpx.Response(201)
+        if request.url.path in nexus:
+            return httpx.Response(200, content=nexus[request.url.path])
+        return httpx.Response(404)
+    t = httpx.MockTransport(handler)
+
+    orig_mirror, orig_download = osv_local.mirror, osv_local.download
+    monkeypatch.setattr(osv_local, "mirror", lambda *a, **k: orig_mirror(*a, transport=t, **k))
+    assert main(["osv-mirror", "maven", "pypi", "--to", "https://nexus.example/repository/osv/"]) == 1  # PyPI: 404
+    out = capsys.readouterr().out
+    assert "Uploaded Maven" in out and "Error mirroring PyPI" in out and "Mirrored 1 of 2" in out
+    put = next(x for x in log if x[0] == "PUT")
+    assert put[1:3] == ("nexus.example", "/repository/osv/Maven/all.zip") and put[3].startswith("Basic ")
+    assert all(x[3] is None for x in log if x[0] == "GET")  # no credentials sent to OSV
+    assert zipfile.is_zipfile(io.BytesIO(nexus["/repository/osv/Maven/all.zip"]))
+
+    # the internal server reads from the same repository
+    client.post("/api/v1/sbom?project=java/app", content=fixture("spdx.json"), headers={"X-API-Key": api_key})
+    monkeypatch.setattr(s, "osv_download_url", "https://nexus.example/repository/osv/")
+    monkeypatch.setattr(osv_local, "download", lambda eco, target, base_url=None: orig_download(
+        eco, target, base_url, transport=t))
+    assert main(["osv-sync"]) == 0
+    assert "1 vulnerable" in capsys.readouterr().out

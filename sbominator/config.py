@@ -28,11 +28,15 @@ class Settings(BaseSettings):
     # Where `osv-sync` downloads the ecosystem zips from. Point it at an internal mirror such as a Nexus or
     # Artifactory raw proxy of the OSV bucket. "<url>/<Ecosystem>/all.zip" is fetched, unless the URL contains
     # "{ecosystem}", e.g. "https://nexus.example/repository/osv/{ecosystem}/all.zip".
-    osv_download_url: str = "https://osv-vulnerabilities.storage.googleapis.com"
+    osv_download_url: str = "https://osv-vulnerabilities.storage.googleapis.com"  # same as osv_local.OSV_BUCKET
     # Credentials for the mirror: username + password (basic auth, also Nexus user tokens) or a bearer token.
     osv_download_username: str = ""
     osv_download_password: str = ""
     osv_download_token: str = ""
+    # Credentials for `osv-mirror`, which uploads the zips to the mirror (e.g. a Nexus raw hosted repository).
+    osv_upload_username: str = ""
+    osv_upload_password: str = ""
+    osv_upload_token: str = ""
     # CA bundle (PEM) for a mirror signed by an internal CA. Empty = the system/certifi defaults.
     osv_download_ca_bundle: str = ""
     osv_max_age_hours: int = 24

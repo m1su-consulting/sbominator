@@ -35,7 +35,15 @@ def main(argv: list[str] | None = None) -> int:
                    help="Only save the zips in DIR, e.g. to carry them into an airgapped network")
     y.add_argument("--url", help="Download from this mirror instead, e.g. a Nexus raw repository "
                                  "(default: SBOMINATOR_OSV_DOWNLOAD_URL)")
+    m = sub.add_parser("osv-mirror", help="Copy the OSV database into an internal mirror such as a Nexus raw "
+                                          "(hosted) repository, for `osv-sync` to read. Needs no database.")
+    m.add_argument("ecosystems", nargs="*", help="e.g. Maven PyPI npm (default: every ecosystem SBOMinator uses)")
+    m.add_argument("--to", required=True, metavar="URL",
+                   help="e.g. https://nexus.example.com/repository/osv/ (credentials: SBOMINATOR_OSV_UPLOAD_*)")
+    m.add_argument("--from", dest="source", metavar="URL", help="Download from here instead of the OSV bucket")
     args = ap.parse_args(argv)
+    if args.cmd == "osv-mirror":
+        return _osv_mirror(args)
 
     gen = get_session()
     session = next(gen)
@@ -123,6 +131,20 @@ def _osv_local(session, args) -> int:
     elif not getattr(args, "no_rescan", False):
         stats = scan(session, force=True)
         print(f"Re-checked {stats['checked']} version(s), {stats['vulnerable']} vulnerable")
+    return 1 if failed else 0
+
+
+def _osv_mirror(args) -> int:
+    import tempfile
+    from pathlib import Path
+
+    from sbominator.services import osv_local
+
+    names = [osv_local.known_ecosystem(e) or e for e in args.ecosystems] or sorted(set(osv_local.ECOSYSTEMS.values()))
+    with tempfile.TemporaryDirectory() as tmp:
+        failed = osv_local.mirror(names, args.to, Path(tmp), args.source or osv_local.OSV_BUCKET,
+                                  log_fn=lambda msg: print(msg, flush=True))
+    print(f"Mirrored {len(names) - len(failed)} of {len(names)} ecosystem(s)")
     return 1 if failed else 0
 
 

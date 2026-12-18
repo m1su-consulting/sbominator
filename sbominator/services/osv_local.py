@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 ECOSYSTEMS = {
     "npm": "npm", "pypi": "PyPI", "maven": "Maven", "golang": "Go", "cargo": "crates.io", "gem": "RubyGems",
     "nuget": "NuGet", "composer": "Packagist", "hex": "Hex", "pub": "Pub", "cran": "CRAN",
-    "swift": "SwiftURL", "conan": "ConanCenter", "bitnami": "Bitnami", "github": "GitHub Actions",
+    "swift": "SwiftURL", "bitnami": "Bitnami", "github": "GitHub Actions",
 }
 _BY_ECOSYSTEM = {v.lower(): k for k, v in ECOSYSTEMS.items()}
 CHUNK = 1000
@@ -264,35 +264,82 @@ def download_url(ecosystem: str, base: str | None = None) -> str:
     return f"{base.rstrip('/')}/{eco}/all.zip"
 
 
-def _http(transport: httpx.BaseTransport | None) -> httpx.Client:
-    s = get_settings()
+OSV_BUCKET = "https://osv-vulnerabilities.storage.googleapis.com"
+
+
+def _http(transport: httpx.BaseTransport | None, username: str = "", password: str = "",
+          token: str = "") -> httpx.Client:
     headers = {"User-Agent": "sbominator"}
     auth = None
-    if s.osv_download_token:
-        headers["Authorization"] = f"Bearer {s.osv_download_token}"
-    elif s.osv_download_username:
-        auth = httpx.BasicAuth(s.osv_download_username, s.osv_download_password)
-    return httpx.Client(timeout=httpx.Timeout(60, connect=10), transport=transport, follow_redirects=True,
-                        headers=headers, auth=auth, verify=s.osv_download_ca_bundle or True)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    elif username:
+        auth = httpx.BasicAuth(username, password)
+    return httpx.Client(timeout=httpx.Timeout(300, connect=10), transport=transport, follow_redirects=True,
+                        headers=headers, auth=auth, verify=get_settings().osv_download_ca_bundle or True)
+
+
+def _download_client(transport: httpx.BaseTransport | None) -> httpx.Client:
+    s = get_settings()
+    return _http(transport, s.osv_download_username, s.osv_download_password, s.osv_download_token)
 
 
 def download(ecosystem: str, target_dir: Path, base_url: str | None = None,
-             transport: httpx.BaseTransport | None = None) -> Path:
+             transport: httpx.BaseTransport | None = None, client: httpx.Client | None = None) -> Path:
     """Fetch the ecosystem's all.zip from OSV or a mirror (e.g. Nexus) into target_dir."""
     url = download_url(ecosystem, base_url)
     target_dir.mkdir(parents=True, exist_ok=True)
     out = target_dir / f"{ecosystem.replace(' ', '_')}.zip"
     tmp = out.with_suffix(".part")
-    with _http(transport) as http, http.stream("GET", url) as r:
-        r.raise_for_status()
-        with tmp.open("wb") as f:
-            for chunk in r.iter_bytes(1 << 20):
-                f.write(chunk)
+    http = client or _download_client(transport)
+    try:
+        with http.stream("GET", url) as r:
+            r.raise_for_status()
+            with tmp.open("wb") as f:
+                for chunk in r.iter_bytes(1 << 20):
+                    f.write(chunk)
+    finally:
+        if client is None:
+            http.close()
     if not zipfile.is_zipfile(tmp):
         tmp.unlink()
         raise ValueError(f"{url} did not return a zip file (login page or wrong path?)")
     tmp.replace(out)
     return out
+
+
+def upload(path: Path, ecosystem: str, target_url: str, transport: httpx.BaseTransport | None = None) -> str:
+    """PUT a zip into a mirror, e.g. a Nexus raw (hosted) repository, at the layout `osv-sync` reads."""
+    s = get_settings()
+    url = download_url(ecosystem, target_url)
+
+    def chunks():
+        with path.open("rb") as f:
+            while chunk := f.read(1 << 20):
+                yield chunk
+    with _http(transport, s.osv_upload_username, s.osv_upload_password, s.osv_upload_token) as http:
+        r = http.put(url, content=chunks(), headers={"Content-Type": "application/zip",
+                                                     "Content-Length": str(path.stat().st_size)})
+        r.raise_for_status()
+    return url
+
+
+def mirror(ecosystems: list[str], target_url: str, work_dir: Path, source_url: str = OSV_BUCKET,
+           transport: httpx.BaseTransport | None = None, log_fn=print) -> list[str]:
+    """Download each ecosystem from OSV (no credentials) and upload it to the mirror. Returns failures."""
+    failed = []
+    with _http(transport) as src:
+        for eco in ecosystems:
+            try:
+                log_fn(f"Downloading {eco} ...")
+                f = download(eco, work_dir, source_url, client=src)
+                url = upload(f, eco, target_url, transport=transport)
+                log_fn(f"Uploaded {eco} ({f.stat().st_size // 1024} KiB) to {url}")
+                f.unlink()
+            except Exception as e:  # noqa: BLE001 - report and continue with the others
+                log_fn(f"Error mirroring {eco}: {e}")
+                failed.append(eco)
+    return failed
 
 
 def known_ecosystem(name: str) -> str | None:
