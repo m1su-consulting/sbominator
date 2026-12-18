@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from sbominator.models import NamespaceRule, Package
+from sbominator.models import InternalNamespace, NamespaceRule, Origin, Package
 
 _DOT_TYPES = {"maven", "nuget", "gradle"}
 
@@ -68,8 +68,8 @@ def rules_for_package(pkg: Package) -> list[NamespaceRule]:
 
 
 def clear_cache(session: Session) -> None:
-    session.info.pop(_CACHE_KEY, None)
-    session.info.pop(_CACHE_KEY + "_all", None)
+    for suffix in ("", "_all", "_internal"):
+        session.info.pop(_CACHE_KEY + suffix, None)
 
 
 @dataclass
@@ -80,6 +80,7 @@ class Node:
     new: int = 0
     blocked: int = 0
     rule: NamespaceRule | None = None
+    internal: bool = False
 
 
 def all_rules(session: Session) -> list[NamespaceRule]:
@@ -111,3 +112,54 @@ def new_clause(session: Session):
 
 def is_new(pkg: Package) -> bool:
     return pkg.reviewed_at is None and most_specific(rules_for_package(pkg), pkg) is None
+
+
+# ------------------------------------------------------------------ in-house namespaces
+def internal_for(session: Session | None, purl_type: str) -> list[InternalNamespace]:
+    if session is None:
+        return []
+    cache = session.info.setdefault(_CACHE_KEY + "_internal", {})
+    if purl_type not in cache:
+        cache[purl_type] = list(session.scalars(
+            select(InternalNamespace).where(InternalNamespace.purl_type == purl_type)))
+    return cache[purl_type]
+
+
+def is_internal_namespace(session: Session | None, purl_type: str, namespace: str) -> InternalNamespace | None:
+    hits = [n for n in internal_for(session, purl_type) if covers(n.prefix, purl_type, namespace)]
+    return max(hits, key=lambda n: len(split(purl_type, n.prefix)), default=None)
+
+
+def packages_under(session: Session, purl_type: str, prefix: str) -> list[Package]:
+    from sqlalchemy import or_
+
+    return list(session.scalars(select(Package).where(
+        Package.purl_type == purl_type,
+        or_(Package.namespace == prefix,
+            Package.namespace.startswith(prefix + separator(purl_type), autoescape=True)))))
+
+
+def set_internal(session: Session, purl_type: str, prefix: str, internal: bool, actor_id: int | None) -> int:
+    """Mark or unmark a namespace as in-house and update the origin of the packages under it.
+
+    Returns how many packages changed origin. Does not commit.
+    """
+    from sbominator.services.evaluate import origin_for
+    from sbominator.services.sbom import Dependency
+
+    row = session.scalars(select(InternalNamespace).where(InternalNamespace.purl_type == purl_type,
+                                                          InternalNamespace.prefix == prefix)).first()
+    if internal and row is None:
+        session.add(InternalNamespace(purl_type=purl_type, prefix=prefix, created_by_id=actor_id))
+    elif not internal and row is not None:
+        session.delete(row)
+    session.flush()
+    clear_cache(session)
+    changed = 0
+    for p in packages_under(session, purl_type, prefix):
+        dep = Dependency(p.key, p.purl_type, p.namespace, p.name, "")
+        want = Origin.internal if internal else origin_for(dep, session)
+        if p.origin != want:
+            p.origin = want
+            changed += 1
+    return changed

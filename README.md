@@ -8,7 +8,8 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 - Every dependency gets a verdict. **Unknown dependencies are allowed until someone blocks them**, and are
   registered and highlighted as *new* until an owner has reviewed them.
 - Security staff review, approve and block dependencies in a web UI, per package or per version.
-- Both in-house and third-party dependencies are tracked; in-house is recognised by purl prefix.
+- Both in-house and third-party dependencies are tracked. Owners mark in-house code per namespace in the
+  **Namespaces** tree (e.g. maven `se.acme`); `SBOMINATOR_INTERNAL_PURL_PREFIXES` still works as well.
 
 ## Roles
 
@@ -78,6 +79,7 @@ for a ready CI gate.
   ```json
   {"format": "sbominator-policy", "version": 1,
    "namespaces": [{"type": "maven", "prefix": "org.springframework", "status": "allowed", "note": "Approved vendor"}],
+   "internal_namespaces": [{"type": "maven", "prefix": "se.acme"}],
    "packages": [
     {"package": "pkg:npm/event-stream", "status": "blocked", "note": "Compromised in 2018"},
     {"package": "pkg:maven/org.apache.logging.log4j/log4j-core", "status": "allowed",
