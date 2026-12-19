@@ -52,6 +52,7 @@ def pki(tmp_path_factory):
 def server(pki):
     """A TLS server on localhost that completes handshakes."""
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(pki / "cert.pem", pki / "key.pem")
     lsock = socket.create_server(("127.0.0.1", 0))
     stop = threading.Event()
@@ -102,6 +103,7 @@ def test_ca_bundle_is_trusted_for_every_connection(pki, server, monkeypatch):
 def test_certificate_without_authority_key_identifier_is_accepted(pki, server):
     if getattr(ssl, "VERIFY_X509_STRICT", 0):
         strict = ssl.create_default_context(cafile=pki / "ca.pem")
+        strict.minimum_version = ssl.TLSVersion.TLSv1_2
         if strict.verify_flags & ssl.VERIFY_X509_STRICT:  # Python 3.13+
             with pytest.raises(ssl.SSLCertVerificationError):
                 _handshake(strict, server)

@@ -19,6 +19,7 @@ from sbominator.config import get_settings
 @lru_cache(maxsize=16)
 def _context(files: tuple[str, ...]) -> ssl.SSLContext:
     ctx = ssl.create_default_context(cafile=certifi.where())
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         ctx.load_default_certs()  # the system store too, where the operating system has one
     except ssl.SSLError:  # pragma: no cover
