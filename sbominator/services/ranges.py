@@ -9,7 +9,7 @@ from functools import lru_cache
 
 from univers.version_range import RANGE_CLASS_BY_SCHEMES, VersionRange
 
-from sbominator.models import NamespaceRule, Package, PackageVersion, RangeRule, Status
+from sbominator.models import UNVERIFIED, NamespaceRule, Package, PackageVersion, RangeRule, Status
 
 
 class RangeError(ValueError):
@@ -62,6 +62,18 @@ def matches(purl_type: str, spec: str, version: str) -> bool:
         return rng.version_class(version) in rng
     except Exception:
         return False  # a version this ecosystem can't parse never matches a range
+
+
+def is_unverified(pkg: Package, ver: PackageVersion | None, status: Status, rule) -> bool:
+    """Allowed only because nobody has decided: no decision on the package or version, and no rule covers it."""
+    return (status == Status.allowed and rule is None and pkg.reviewed_at is None
+            and not (ver is not None and ver.status_override is not None))
+
+
+def shown(pkg: Package, ver: PackageVersion | None, version: str | None = None) -> str:
+    """The status to show: allowed, blocked, or unverified (passes, but nobody has decided)."""
+    status, _, rule = decide(pkg, ver, version)
+    return UNVERIFIED if is_unverified(pkg, ver, status, rule) else status.value
 
 
 def decide(pkg: Package, ver: PackageVersion | None, version: str | None = None

@@ -44,6 +44,11 @@ class Status(str, enum.Enum):
     blocked = "blocked"
 
 
+#: Shown instead of "allowed" when nobody has decided: no decision on the package or version, and no rule
+#: covers it. Such a dependency still passes (the verdict is allowed); it just isn't verified. Never stored.
+UNVERIFIED = "unverified"
+
+
 class KeyScope(str, enum.Enum):
     submit = "submit"  # send/check SBOMs and read the list (CI pipelines)
     admin = "admin"  # also import decisions
@@ -173,6 +178,11 @@ class Package(Base):
         return effective(self)[0]
 
     @property
+    def shown_status(self) -> str:
+        """allowed, blocked, or unverified while nobody has decided on it or on a namespace above it."""
+        return UNVERIFIED if self.is_new else self.effective_status.value
+
+    @property
     def status_rule(self):
         """The namespace rule that decides the status, if no decision was made on the package itself."""
         from sbominator.services.namespaces import effective
@@ -275,6 +285,13 @@ class PackageVersion(Base):
         from sbominator.services.ranges import decide
 
         return decide(self.package, self)[0]
+
+    @property
+    def shown_status(self) -> str:
+        """allowed, blocked, or unverified while no decision or rule covers this version."""
+        from sbominator.services.ranges import shown
+
+        return shown(self.package, self)
 
     @property
     def rule_label(self) -> str:

@@ -36,7 +36,7 @@
     <tbody>
     {% for v, n in vulnerable %}
       <tr><td><a href="/packages/{{ v.package_id }}" class="mono">{{ v.package.key|purl }}</a></td><td class="mono">{{ v.version }}</td>
-        <td class="num">{{ n }}</td><td>{{ vulns(v, 3) }}</td><td>{{ status(v.effective_status) }}</td></tr>
+        <td class="num">{{ n }}</td><td>{{ vulns(v, 3) }}</td><td>{{ status(v.shown_status) }}</td></tr>
     {% else %}<tr><td colspan="5" class="empty">No known vulnerabilities in any project's latest SBOM.</td></tr>{% endfor %}
     </tbody>
   </table>

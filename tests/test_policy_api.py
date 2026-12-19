@@ -14,7 +14,7 @@ def H(k):
 def test_lookup_and_list(client, session, api_key):
     client.post("/api/v1/sbom?project=p", content=fixture("cyclonedx.json"), headers=H(api_key))
     r = client.get("/api/v1/lookup", params={"purl": "pkg:npm/lodash@4.17.21"}, headers=H(api_key))
-    assert r.status_code == 200 and r.json()["status"] == "allowed" and r.json()["new"] is True
+    assert r.status_code == 200 and r.json()["status"] == "unverified" and r.json()["new"] is True
     r = client.get("/api/v1/lookup", params={"purl": "pkg:npm/never-seen@1.0"}, headers=H(api_key)).json()
     assert r["first_seen"] is True
     assert session.scalars(select(Package).where(Package.key == "pkg:npm/never-seen")).first() is None

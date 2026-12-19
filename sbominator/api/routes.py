@@ -1,17 +1,18 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 import json
 from dataclasses import asdict, is_dataclass
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from sbominator.config import get_settings
 from sbominator.db import session_scope
 from sbominator.deps import DB, admin_api_key, api_client, api_key
 from sbominator.models import (
+    UNVERIFIED,
     ApiKey,
     Origin,
     Package,
@@ -157,14 +158,23 @@ def lookup(session: DB, client: Client, purl: Annotated[str, Query(examples=["pk
 @router.get("/packages", summary="List packages and their decisions")
 def list_packages(
     session: DB, client: Client,
-    status: Status | None = None, origin: Origin | None = None,
+    status: Annotated[Literal["allowed", "blocked", "unverified"] | None, Query(
+        description="unverified: nobody has decided on the package or a namespace above it (it still passes)")] = None,
+    origin: Origin | None = None,
     new: Annotated[bool | None, Query(description="true: only unreviewed; false: only reviewed")] = None,
     q: Annotated[str, Query(description="Substring of the package purl")] = "",
     limit: Annotated[int, Query(ge=1, le=1000)] = 100, offset: Annotated[int, Query(ge=0)] = 0,
 ):
     stmt = select(Package)
-    if status:
-        stmt = stmt.where(Package.status == status)
+    if status == UNVERIFIED:
+        stmt = stmt.where(new_clause(session))
+    elif status:  # the status that applies: the package's own decision, else the namespace rule above it
+        wanted = Status(status)
+        by_rule = [p.id for p in session.scalars(select(Package).where(Package.reviewed_at.is_(None),
+                                                                        ~new_clause(session)))
+                   if p.effective_status == wanted]
+        stmt = stmt.where(or_(and_(Package.reviewed_at.is_not(None), Package.status == wanted),
+                              Package.id.in_(by_rule)))
     if origin:
         stmt = stmt.where(Package.origin == origin)
     if new is not None:
@@ -177,7 +187,7 @@ def list_packages(
     return {
         "total": total, "limit": limit, "offset": offset,
         "packages": [
-            {**package_rule(p).model_dump(mode="json"), "new": p.is_new,
+            {**package_rule(p).model_dump(mode="json"), "status": p.shown_status, "new": p.is_new,
              "first_seen_at": p.first_seen_at, "reviewed_at": p.reviewed_at}
             for p in pkgs
         ],
