@@ -43,6 +43,7 @@ from sbominator.security import (
     authenticate_user,
     create_api_key,
     hash_password,
+    start_session,
     verify_password,
 )
 from sbominator.throttle import LoginThrottle
@@ -170,8 +171,7 @@ def oidc_callback(request: Request, session: DB, code: str = "", state: str = ""
     except oidc.OidcError as e:
         session.rollback()
         return _login_page(request, next, str(e), 403)
-    request.session.clear()
-    request.session["uid"] = user.id
+    start_session(request.session, user)
     next = _safe_next(next)
     if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
         next = "/"
@@ -199,8 +199,7 @@ def login(
     login_throttle.reset(keys[0])
     user.last_login_at = datetime.now(timezone.utc)
     session.commit()
-    request.session.clear()
-    request.session["uid"] = user.id
+    start_session(request.session, user)
     next = _safe_next(next)
     if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
         next = "/"
@@ -275,6 +274,7 @@ def account_password(
     user.password_hash = hash_password(new)
     _audit(session, user, "password_changed", "user", user.id, username=user.username)
     session.commit()
+    start_session(request.session, user)  # other sessions of this user end; this one goes on
     return back(request, "/account", "Password changed")
 
 

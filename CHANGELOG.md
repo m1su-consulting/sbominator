@@ -18,6 +18,20 @@ Samba Active Directory and Nexus.
 - `SBOMINATOR_CA_BUNDLE`: internal CAs trusted for every outgoing connection (SSO, Keycloak, LDAP, the OSV
   mirror, webhooks and email), on top of the public ones.
 
+### Security
+From the security review before 1.0.
+- `POST /api/v1/sbom` needs an API key. A browser session (for example a reporter's) could store SBOMs
+  through the API before; it can still read.
+- Changing a password (in the web interface or with `cli set-password`) ends that user's other sessions.
+  Everyone has to sign in again once after upgrading.
+- An SBOM whose declared size is over the limit is refused before the body is read.
+- orjson is no longer used: its current release has open memory-safety advisories (PYSEC-2026-4403 to
+  4406) with no fixed version. Responses use the standard library.
+- The image only trusts `X-Forwarded-*` headers from `127.0.0.1` unless `FORWARDED_ALLOW_IPS` is set, so a
+  client that reaches the container directly can't fake its address. The bundled compose setup is
+  unchanged.
+- `SECURITY.md` describes the security model.
+
 ### Fixed
 - Certificates without an Authority Key Identifier (made by Samba and some internal CAs) were refused since
   Python 3.13 (`Missing Authority Key Identifier`). The chain, expiry and host name are still verified.

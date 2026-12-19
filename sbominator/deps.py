@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from sbominator.db import get_session
 from sbominator.models import ApiKey, KeyScope, Role, User
-from sbominator.security import lookup_api_key
+import secrets
+
+from sbominator.security import lookup_api_key, session_tag
 
 DB = Annotated[Session, Depends(get_session)]
 
@@ -21,7 +23,8 @@ def current_user_optional(request: Request, session: DB) -> User | None:
     if uid is None:
         return None
     user = session.get(User, uid)
-    if user is None or not user.is_active or user.sync_blocked:
+    if (user is None or not user.is_active or user.sync_blocked
+            or not secrets.compare_digest(str(request.session.get("pw", "")), session_tag(user))):
         request.session.clear()
         return None
     return user
@@ -68,4 +71,11 @@ def admin_api_key(client: Annotated[ApiKey | User, Depends(api_client)]) -> ApiK
     """Writes through the API need an admin-scoped key (browser sessions use the UI, which has CSRF protection)."""
     if not isinstance(client, ApiKey) or client.scope != KeyScope.admin:
         raise HTTPException(403, "An API key with admin scope is required")
+    return client
+
+
+def api_key(client: Annotated[ApiKey | User, Depends(api_client)]) -> ApiKey:
+    """Calls that store something need an API key; a browser session may only read."""
+    if not isinstance(client, ApiKey):
+        raise HTTPException(403, "Submitting an SBOM needs an API key (Authorization: Bearer <key> or X-API-Key)")
     return client

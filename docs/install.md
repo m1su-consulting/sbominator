@@ -582,6 +582,10 @@ docker run -d -p 8000:8000 \
 ```
 
 Put an HTTPS proxy in front of it: sign-in needs HTTPS (or `SBOMINATOR_DEV_MODE=true` for a local test only).
+The container only trusts `X-Forwarded-*` headers from `127.0.0.1`. Tell it your proxy's address with
+`-e FORWARDED_ALLOW_IPS=10.0.0.5` (a comma-separated list), otherwise it sees plain HTTP and the proxy's
+address instead of the client's, which breaks single sign-on and sign-in throttling. Don't use `*` when the
+container's port can be reached without going through the proxy: anyone could then claim any address.
 
 **Kubernetes.** Run the same image as three deployments with these commands: `api`
 (`uvicorn --factory sbominator.main:create_api_app ...`), `web` (`... create_web_app`) and `worker`

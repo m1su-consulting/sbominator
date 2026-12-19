@@ -1,6 +1,7 @@
 from typing import Annotated
 
-import orjson
+import json
+from dataclasses import asdict, is_dataclass
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
@@ -9,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from sbominator.config import get_settings
 from sbominator.db import session_scope
-from sbominator.deps import DB, admin_api_key, api_client
+from sbominator.deps import DB, admin_api_key, api_client, api_key
 from sbominator.models import (
     ApiKey,
     Origin,
@@ -33,6 +34,12 @@ Client = Annotated[ApiKey | User, Depends(api_client)]
 
 async def _read_sbom(request: Request) -> bytes:
     limit = get_settings().max_sbom_bytes
+    try:
+        declared = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(400, "Invalid Content-Length") from None
+    if declared > limit + 64 * 1024:  # room for multipart headers; refused before anything is read or spooled
+        raise HTTPException(413, f"SBOM larger than {limit} bytes")
     ctype = request.headers.get("content-type", "")
     if ctype.startswith("multipart/form-data"):
         form = await request.form()
@@ -59,7 +66,9 @@ def _parse(raw: bytes):
 
 
 def _json(data) -> Response:
-    return Response(orjson.dumps(data), media_type="application/json")
+    if is_dataclass(data):
+        data = asdict(data)
+    return Response(json.dumps(data, default=str, separators=(",", ":")), media_type="application/json")
 
 
 def _check(raw: bytes) -> Response:
@@ -115,7 +124,7 @@ def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabi
 @router.post("/sbom", summary="Evaluate an SBOM for a project and register its dependencies")
 async def submit_sbom(
     request: Request,
-    client: Client,
+    client: Annotated[ApiKey, Depends(api_key)],
     background: BackgroundTasks,
     project: Annotated[str, Query(description="Project path, e.g. acme/payments/api", max_length=500)],
     wait_for_vulnerabilities: Annotated[bool, Query(
@@ -128,7 +137,7 @@ async def submit_sbom(
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     raw = await _read_sbom(request)
-    key_id = client.id if isinstance(client, ApiKey) else None
+    key_id = client.id
     if get_settings().ingest == "queue" and not wait_for_vulnerabilities:
         return await run_in_threadpool(_verdict_then_queue, raw, path, key_id)
     return await run_in_threadpool(_submit_inline, raw, path, key_id, wait_for_vulnerabilities, background)
