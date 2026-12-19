@@ -259,6 +259,9 @@ Or, with only Docker installed: `docker compose -f docker-compose.test.yml run -
 ## Releases
 
 Releases follow [Semantic Versioning](https://semver.org/) and are listed in [CHANGELOG.md](CHANGELOG.md).
+[docs/stability.md](docs/stability.md) says what is public (API, settings, command line, webhooks, image) and
+stays compatible within a major version, and how upgrades work. CI upgrades every release since 0.1.0 to the
+current code and checks that users, keys, decisions and verdicts survive.
 To release:
 
 1. Set the new version in `sbominator/__init__.py` and add a section for it to `CHANGELOG.md`, in a pull request.
