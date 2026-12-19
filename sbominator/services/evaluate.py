@@ -177,6 +177,22 @@ def normalise_project_path(path: str) -> str:
     return "/".join(parts)
 
 
+def _notify(session: Session, path: str, report: Report, results: list[DependencyResult], created: set[str],
+            last: "SbomSubmission | None", latest: bool) -> None:
+    """Tell owners about packages nobody had seen before and about a project that just became blocked."""
+    from sbominator.services import notify
+
+    fresh = sorted({r.purl for r in results if r.new and r.package in created})
+    if fresh:
+        notify.record(session, "new_dependencies", {"project": path, "count": len(fresh), "packages": fresh[:200]},
+                      project_path=path)
+    was_blocked = last is not None and last.verdict == Status.blocked
+    if latest and report.verdict == Status.blocked.value and not was_blocked:
+        blocked = [{"purl": r.purl, "reason": r.reason} for r in results if r.status == Status.blocked.value]
+        notify.record(session, "sbom_blocked", {"project": path, "count": len(blocked), "blocked": blocked[:50]},
+                      project_path=path)
+
+
 def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: int | None = None,
            received_at: datetime | None = None) -> Report:
     """Evaluate, register unseen packages/versions as allowed-but-new, and record usage for the project."""
@@ -251,6 +267,7 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
         else:  # an older SBOM processed late: record it, but keep the newer one as the project's current state
             stmt = stmt.on_conflict_do_nothing(index_elements=["project_id", "version_id"])
         session.execute(stmt)
+    _notify(session, path, report, results, {d.package_key for d in missing}, last, latest)
     if latest:
         project.last_submission_id = sub.id
     session.commit()

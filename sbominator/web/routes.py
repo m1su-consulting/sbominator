@@ -18,6 +18,7 @@ from sbominator.models import (
     ApiKey,
     AuditEvent,
     GroupLink,
+    NotificationRule,
     NamespaceRule,
     OsvImport,
     RangeRule,
@@ -207,8 +208,55 @@ def login(
 
 
 @router.get("/account")
-def account(request: Request, user: CurrentUser):
-    return render(request, "account.html", user)
+def account(request: Request, session: DB, user: CurrentUser):
+    from sbominator.services import notify
+    from sbominator.services.osv import SEVERITIES
+
+    mine = session.scalars(select(NotificationRule).where(NotificationRule.user_id == user.id)).first()
+    return render(request, "account.html", user, mine=mine, kinds={k: notify.KINDS[k] for k in notify.OWNER_KINDS},
+                  digests=notify.DIGESTS, severities=SEVERITIES[1:], settings=get_settings())
+
+
+@router.post("/account/notifications", dependencies=[CSRF])
+def account_notifications(
+    request: Request, session: DB, user: CurrentUser,
+    kinds: Annotated[list[str], Form()] = [],  # noqa: B006 - FastAPI copies form defaults
+    project_prefix: Annotated[str, Form()] = "", min_severity: Annotated[str, Form()] = "",
+    digest_minutes: Annotated[str, Form()] = "0", email: Annotated[str, Form()] = "", enabled: Annotated[str, Form()] = "",
+):
+    from sbominator.services import notify
+
+    if user.role != Role.owner:
+        return back(request, "/account", "Notifications are for owners")
+    mine = session.scalars(select(NotificationRule).where(NotificationRule.user_id == user.id)).first()
+    if enabled != "1":
+        if mine:
+            mine.enabled = False
+            session.commit()
+        return back(request, "/account", "Email notifications turned off")
+    if not user.is_sso:  # SSO users get their address from the identity provider
+        email = email.strip()
+        if "@" not in email or len(email) > 320 or any(c in email for c in " ,;<>\r\n"):
+            return back(request, "/account", "Give a valid email address")
+        user.email = email
+    if not user.email:
+        return back(request, "/account", "Your account has no email address at the identity provider")
+    form, err = _rule_form(kinds, project_prefix, min_severity, digest_minutes, notify.OWNER_KINDS)
+    if form is None:
+        return back(request, "/account", err)
+    if mine is None:
+        mine = NotificationRule(name=f"{user.username} (email)", channel="email", user_id=user.id,
+                                created_by_id=user.id, cursor=notify.latest_event_id(session))
+        session.add(mine)
+    elif not mine.enabled:
+        mine.cursor = notify.latest_event_id(session)
+    for k, v in form.items():
+        setattr(mine, k, v)
+    mine.enabled, mine.failures, mine.next_attempt_at, mine.last_error = True, 0, None, ""
+    session.commit()
+    if not get_settings().smtp_host:
+        return back(request, "/account", "Saved, but email is not set up on this server yet (ask an administrator)")
+    return back(request, "/account", "Email notifications saved")
 
 
 @router.post("/account/password", dependencies=[CSRF])
@@ -550,10 +598,17 @@ def admin(request: Request, session: DB, user: Admin):
     from sbominator.services.groupsync import last_sync
     from sbominator.services.ingest import stats as ingest_stats
 
+    from sbominator.services import notify
+
     links = session.scalars(select(GroupLink).order_by(func.lower(GroupLink.group_name))).all()
+    rules = session.scalars(select(NotificationRule).where(NotificationRule.user_id.is_(None))
+                            .order_by(NotificationRule.name)).all()
+    personal = session.scalar(select(func.count()).select_from(NotificationRule)
+                              .where(NotificationRule.user_id.is_not(None), NotificationRule.enabled.is_(True)))
     return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings(),
                   osv_imports=osv_imports, queue=ingest_stats(session), links=links,
-                  last_sync=last_sync(session))
+                  last_sync=last_sync(session), rules=rules, personal_rules=personal, kinds=notify.KINDS,
+                  channels=notify.CHANNELS, digests=notify.DIGESTS, new_secret=request.session.pop("new_secret", None))
 
 
 @router.post("/admin/users", dependencies=[CSRF])
@@ -653,6 +708,104 @@ def admin_group_sync(request: Request, session: DB, user: Admin):
         return back(request, "/admin", f"Group sync failed, nothing changed: {r['error']}")
     return back(request, "/admin", f"Group sync: {r['checked']} user(s) checked, {r['updated']} updated, "
                                    f"{r['blocked']} blocked")
+
+
+def _rule_form(kinds: list[str], project_prefix: str, min_severity: str, digest_minutes: str,
+               allowed: list[str]) -> tuple[dict | None, str]:
+    from sbominator.services import notify
+    from sbominator.services.osv import SEVERITIES
+
+    kinds = [k for k in dict.fromkeys(kinds) if k in allowed]
+    if not kinds:
+        return None, "Pick at least one kind of event"
+    sev = min_severity.strip().upper()
+    if sev and sev not in SEVERITIES[1:]:
+        return None, "Unknown severity"
+    try:
+        digest = int(digest_minutes or 0)
+    except ValueError:
+        digest = -1
+    if digest not in notify.DIGESTS:
+        return None, "Unknown digest interval"
+    return {"kinds": kinds, "project_prefix": project_prefix.strip().strip("/")[:500], "min_severity": sev,
+            "digest_minutes": digest}, ""
+
+
+@router.post("/admin/notifications", dependencies=[CSRF])
+def admin_add_rule(
+    request: Request, session: DB, user: Admin,
+    name: Annotated[str, Form()], channel: Annotated[str, Form()], target: Annotated[str, Form()],
+    kinds: Annotated[list[str], Form()] = [],  # noqa: B006 - FastAPI copies form defaults
+    project_prefix: Annotated[str, Form()] = "", min_severity: Annotated[str, Form()] = "",
+    digest_minutes: Annotated[str, Form()] = "0",
+):
+    import secrets as _secrets
+
+    from sbominator.services import notify
+
+    name, target = name.strip()[:200], target.strip()
+    if channel not in notify.CHANNELS or not name or not target:
+        return back(request, "/admin", "Give the rule a name, a channel and where to send")
+    if channel == "email":
+        if not notify._recipients(NotificationRule(target=target)):
+            return back(request, "/admin", "Give one or more email addresses, separated by commas")
+    elif not target.startswith("https://") and not (get_settings().dev_mode and target.startswith("http://")):
+        return back(request, "/admin", "The address must start with https://")
+    form, err = _rule_form(kinds, project_prefix, min_severity, digest_minutes, list(notify.KINDS))
+    if form is None:
+        return back(request, "/admin", err)
+    rule = NotificationRule(name=name, channel=channel, target=target, created_by_id=user.id,
+                            secret=_secrets.token_urlsafe(32) if channel == "webhook" else "",
+                            cursor=notify.latest_event_id(session), **form)
+    session.add(rule)
+    session.flush()
+    _audit(session, user, "notification_rule_added", "notification_rule", rule.id, name=name, channel=channel)
+    session.commit()
+    if rule.secret:
+        request.session["new_secret"] = {"name": name, "secret": rule.secret}
+    return back(request, "/admin", f"Notifications \"{name}\" created")
+
+
+def _admin_rule(session: Session, rule_id: int) -> NotificationRule:
+    rule = session.get(NotificationRule, rule_id)
+    if rule is None or rule.user_id is not None:
+        raise HTTPException(404)
+    return rule
+
+
+@router.post("/admin/notifications/{rule_id}/toggle", dependencies=[CSRF])
+def admin_toggle_rule(request: Request, session: DB, user: Admin, rule_id: int):
+    from sbominator.services import notify
+
+    rule = _admin_rule(session, rule_id)
+    rule.enabled = not rule.enabled
+    if rule.enabled:  # start from now, not from everything that happened while it was off
+        rule.cursor, rule.failures, rule.next_attempt_at, rule.last_error = notify.latest_event_id(session), 0, None, ""
+    _audit(session, user, "notification_rule_" + ("enabled" if rule.enabled else "disabled"), "notification_rule",
+           rule.id, name=rule.name)
+    session.commit()
+    return back(request, "/admin", f"\"{rule.name}\" {'enabled' if rule.enabled else 'paused'}")
+
+
+@router.post("/admin/notifications/{rule_id}/delete", dependencies=[CSRF])
+def admin_delete_rule(request: Request, session: DB, user: Admin, rule_id: int):
+    rule = _admin_rule(session, rule_id)
+    _audit(session, user, "notification_rule_removed", "notification_rule", rule.id, name=rule.name)
+    session.delete(rule)
+    session.commit()
+    return back(request, "/admin", f"Removed \"{rule.name}\"")
+
+
+@router.post("/admin/notifications/{rule_id}/test", dependencies=[CSRF])
+def admin_test_rule(request: Request, session: DB, user: Admin, rule_id: int):
+    from sbominator.services import notify
+
+    rule = _admin_rule(session, rule_id)
+    try:
+        notify.send_test(rule)
+    except notify.DeliveryError as e:
+        return back(request, "/admin", f"Test for \"{rule.name}\" failed: {e}")
+    return back(request, "/admin", f"Test message sent to \"{rule.name}\"")
 
 
 @router.post("/admin/keys", dependencies=[CSRF])

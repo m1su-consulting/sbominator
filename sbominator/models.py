@@ -17,6 +17,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     DateTime,
     Enum,
@@ -383,3 +384,48 @@ class IngestJob(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     run_after: Mapped[datetime] = mapped_column(TS, server_default=func.now(), index=True)
     last_error: Mapped[str] = mapped_column(Text, default="")
+
+
+class NotificationEvent(Base):
+    """Something worth telling owners about. Rules pick events up from here; old ones are deleted."""
+
+    __tablename__ = "notification_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40))  # new_dependencies | sbom_blocked | vulnerability | decision | admin
+    project_path: Mapped[str] = mapped_column(String(500), default="")  # "" when not about one project
+    severity: Mapped[str] = mapped_column(String(20), default="")  # worst severity, for vulnerability events
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), index=True)
+
+
+class NotificationRule(Base):
+    """Where to send which events: a shared channel set up by an administrator, or an owner's own email
+    (user_id set). Each rule keeps a cursor into notification_events, so nothing is sent twice or lost."""
+
+    __tablename__ = "notification_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    channel: Mapped[str] = mapped_column(String(20))  # webhook | slack | teams | email
+    target: Mapped[str] = mapped_column(Text, default="")  # URL, or comma separated email addresses
+    secret: Mapped[str] = mapped_column(String(200), default="")  # webhook: HMAC-SHA256 signing key
+    kinds: Mapped[list] = mapped_column(JSON, default=list)
+    project_prefix: Mapped[str] = mapped_column(String(500), default="")
+    min_severity: Mapped[str] = mapped_column(String(20), default="")
+    digest_minutes: Mapped[int] = mapped_column(Integer, default=0)  # 0 = as soon as possible
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    cursor: Mapped[int] = mapped_column(BigInteger, default=0)
+    last_sent_at: Mapped[datetime | None] = mapped_column(TS)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(TS)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+
+    user: Mapped["User | None"] = relationship(foreign_keys=[user_id])
+
+
+# Turns audited decisions and admin changes into notifications (registers a session listener).
+from sbominator.services import notify as _notify  # noqa: E402,F401

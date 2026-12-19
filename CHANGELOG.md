@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- Notifications for owners: new dependencies, projects that become blocked, new vulnerabilities in versions
+  in use, decisions and (for shared channels) administration. They go to Slack, Microsoft Teams, email or a
+  signed JSON webhook. Administrators set up shared channels on the Admin page, with filters by project path
+  and severity and an optional digest. Owners can turn on email for themselves on the Account page.
+  Delivery runs in the worker, with batching and retries. Migration 0010.
+
 ## [0.3.0] - 2026-12-19
 
 Single sign-on with roles from groups (Keycloak, Active Directory, Entra ID), a separate administrator

@@ -69,7 +69,7 @@ td.num, th.num { text-align: right; }
 .b-muted { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
 
 form.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
-input[type=text], input[type=search], input[type=password], select, textarea {
+input[type=text], input[type=search], input[type=password], input[type=email], select, textarea {
   font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; padding: 7px 10px; min-width: 0;
 }
