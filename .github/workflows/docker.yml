@@ -50,6 +50,20 @@ jobs:
         if: failure()
         run: docker logs app || true
 
+      - name: Set up QEMU (for the arm64 image)
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build for amd64 and arm64 (Apple silicon, Graviton, Ampere)
+        if: github.event_name != 'push'
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 .
+          docker buildx build --platform linux/arm64 --load -t sbominator:arm64 .
+          docker run --rm --platform linux/arm64 -e SBOMINATOR_SECRET_KEY=ci-secret-key-that-is-at-least-32-characters sbominator:arm64 \
+            python -c "import platform, sbominator.main, sbominator.worker; print(platform.machine())"
+
       - name: Log in to GitHub Container Registry
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -70,7 +84,11 @@ jobs:
             tags="$tags $IMAGE:$version"
             if [[ "$version" != *-* ]]; then tags="$tags $IMAGE:latest"; fi
           fi
-          for t in $tags; do docker tag sbominator:ci "$t"; docker push "$t"; done
+          # one multi-platform image per tag, so `docker pull` picks the right one on Intel and ARM hosts
+          args=""
+          for t in $tags; do args="$args -t $t"; done
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --label org.opencontainers.image.revision=$GITHUB_SHA $args --push .
 
       - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
