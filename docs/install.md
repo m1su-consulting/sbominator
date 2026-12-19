@@ -66,6 +66,10 @@ folder. The containers themselves are downloaded from `ghcr.io/m1su-consulting/s
 cp deploy/compose.env.example .env
 ```
 
+This creates the file `.env` next to `docker-compose.yml`. Its name starts with a dot, so it is hidden: see it
+with `ls -a`, or in the Mac Finder with Cmd+Shift+. (period). Open it with for example `open -e .env` (Mac) or
+`nano .env`.
+
 Open `.env` in an editor and fill in four things:
 
 | Setting | What to put there |
