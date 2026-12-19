@@ -4,7 +4,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+**Upgrading (Docker Compose):** the database moved to its own file, `docker-compose.db.yml`. Add
+`COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml` to `.env` to keep using the database container (your
+data stays in the same volume). See `deploy/compose.env.example`.
+
 ### Added
+- Step-by-step installation guide, `docs/install.md`: quick start, internal or external database, HTTPS,
+  settings, SSO, notifications, offline vulnerability data, CI pipelines, upgrades, backups and
+  troubleshooting. `deploy/compose.env.example` is a ready `.env` to start from.
+- Docker Compose can use an external PostgreSQL: set `SBOMINATOR_DATABASE_URL` and leave out
+  `docker-compose.db.yml`. `POSTGRES_SHARED_BUFFERS` and `POSTGRES_EFFECTIVE_CACHE_SIZE` size the internal one.
 - Notifications for owners: new dependencies, projects that become blocked, new vulnerabilities in versions
   in use, decisions and (for shared channels) administration. They go to Slack, Microsoft Teams, email or a
   signed JSON webhook. Administrators set up shared channels on the Admin page, with filters by project path

@@ -41,7 +41,7 @@ flowchart LR
 | `web` | `uvicorn --factory sbominator.main:create_web_app --workers 2` | The UI only. Slow pages for owners never compete with CI calls. |
 | `worker` | `python -m sbominator.worker` | Registers queued SBOMs and looks up vulnerabilities. Scale with `docker compose up --scale worker=3`. |
 | `migrate` | `alembic upgrade head` | Runs once before the others start, so several containers never migrate at the same time. |
-| `db` | Postgres 16 | Tuned for a small OLTP workload (see `docker-compose.yml`). Also holds the job queue. |
+| `db` | Postgres 16 | Tuned for a small OLTP workload (see `docker-compose.db.yml`; or use your own PostgreSQL). Also holds the job queue. |
 
 The image's default command still runs everything in one process (API, UI and a worker thread), which is
 fine for trying it out or for small installations.

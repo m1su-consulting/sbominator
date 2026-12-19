@@ -164,40 +164,21 @@ Hex, Pub, CRAN and more.
 
 ## Running
 
-With the published image (each release is tagged with its version, e.g. `:0.3.0`; `latest` is the newest release and `edge` follows `main`):
+**See [docs/install.md](docs/install.md) for step-by-step installation**: a quick start with Docker Compose,
+an internal or external PostgreSQL, HTTPS, single sign-on, notifications, vulnerability data without
+internet, CI pipelines, upgrades and backups.
+
+The short version, with the database in a container:
 
 ```sh
-docker run -d -p 8000:8000 \
-  -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://user:pass@dbhost:5432/sbominator \
-  -e SBOMINATOR_SECRET_KEY=<at least 32 random characters> \
-  ghcr.io/m1su-consulting/sbominator:0.3.0
-```
-
-Migrations run automatically when the container starts.
-
-That single container runs everything: the API, the UI and a background worker.
-
-**For performance, use Docker Compose**, which runs the API, the UI and the worker as separate services
-behind a Caddy proxy, with a tuned Postgres. See [docs/architecture.md](docs/architecture.md) for the picture
-and the measurements.
-
-```sh
-echo "SBOMINATOR_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" > .env
-echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')" >> .env
-echo "SBOMINATOR_SITE=sbominator.example.com" >> .env   # your host name; default localhost
+git clone --depth 1 --branch v0.3.0 https://github.com/m1su-consulting/sbominator.git && cd sbominator
+cp deploy/compose.env.example .env     # fill in SBOMINATOR_SECRET_KEY, SBOMINATOR_SITE, POSTGRES_PASSWORD, ...
 docker compose up -d
-docker compose exec api python -m sbominator.cli set-password root
 ```
 
-The first start creates a **root** account (owner and administrator), like GitLab's. Give it a password as
-above, or set `SBOMINATOR_INITIAL_ROOT_PASSWORD` before the first start. Change it later under your name in the
-top bar. Root needs no SSO group and can still sign in when password sign-in is turned off for everyone else,
-so you can always get in. Lost it? `docker compose exec api python -m sbominator.cli set-password root`.
-
-Caddy gets a certificate for `SBOMINATOR_SITE` automatically (public host names) or uses its own CA
-(`localhost`, internal names; put `tls internal` in `deploy/Caddyfile`, or mount your own certificate). Set
-`SBOMINATOR_SITE=:80` to serve plain HTTP behind another TLS terminator. More workers when many SBOMs arrive:
-`docker compose up -d --scale worker=3`; more API processes: `API_WORKERS=8`.
+Images are published as `ghcr.io/m1su-consulting/sbominator:<version>` (`latest` is the newest release,
+`edge` follows `main`). The first start creates a **root** account (owner and administrator) that can always
+sign in. See the guide.
 
 Locally (Python 3.11+, PostgreSQL 14+):
 
