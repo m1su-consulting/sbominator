@@ -23,8 +23,8 @@ x-app: &app
     SBOMINATOR_OSV_SOURCE: ${SBOMINATOR_OSV_SOURCE:-api}
     SBOMINATOR_OSV_DOWNLOAD_URL: ${SBOMINATOR_OSV_DOWNLOAD_URL:-https://osv-vulnerabilities.storage.googleapis.com}
     SBOMINATOR_BLOCK_ON_SEVERITY: ${SBOMINATOR_BLOCK_ON_SEVERITY:-}
-    # First start creates the root account; without this its random password is printed by `migrate`
-    # (docker compose logs migrate).
+    # First start creates the root account with this password; leave it empty and run
+    # `docker compose exec api python -m sbominator.cli set-password root` instead.
     SBOMINATOR_INITIAL_ROOT_PASSWORD: ${SBOMINATOR_INITIAL_ROOT_PASSWORD:-}
     # Single sign-on and group sync, see docs/sso.md
     SBOMINATOR_OIDC_ISSUER: ${SBOMINATOR_OIDC_ISSUER:-}

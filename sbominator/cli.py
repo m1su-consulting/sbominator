@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from sbominator.db import get_session
 from sbominator.models import AuditEvent, KeyScope, Role, User
-from sbominator.security import MIN_PASSWORD_LENGTH, create_api_key, hash_password
+from sbominator.security import MIN_LENGTH, create_api_key, hash_password
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,8 +66,8 @@ def _run(session, args) -> int:
             print(f"User {args.username} already exists", file=sys.stderr)
             return 1
         pw = args.password or getpass.getpass("Password: ")
-        if len(pw) < MIN_PASSWORD_LENGTH:
-            print(f"Password must be at least {MIN_PASSWORD_LENGTH} characters", file=sys.stderr)
+        if len(pw) < MIN_LENGTH:
+            print(f"Use at least {MIN_LENGTH} characters", file=sys.stderr)
             return 1
         # without an administrator nobody could add users or group links, so the first one always is
         admin = args.admin or not session.scalars(select(User).where(User.is_admin.is_(True))).first()
@@ -78,27 +78,24 @@ def _run(session, args) -> int:
     elif args.cmd == "init":
         from sbominator.services.bootstrap import ensure_root
 
-        generated = ensure_root(session)
-        if generated:
-            print("=" * 72)
-            print("Created the root account. Sign in with:")
-            print(f"  username: root\n  password: {generated}")
-            print("Change the password under Account after signing in. It is not shown again.")
-            print("=" * 72)
+        if ensure_root(session) == "locked":
+            print("Created the root account without a password. Give it one with:\n"
+                  "  docker compose exec api python -m sbominator.cli set-password root\n"
+                  "or set SBOMINATOR_INITIAL_ROOT_PASSWORD before the first start.")
     elif args.cmd == "set-password":
         user = session.scalars(select(User).where(User.username == args.username)).first()
         if user is None or user.is_sso:
             print(f"No local user {args.username}", file=sys.stderr)
             return 1
         pw = args.password or getpass.getpass("New password: ")
-        if len(pw) < MIN_PASSWORD_LENGTH:
-            print(f"Password must be at least {MIN_PASSWORD_LENGTH} characters", file=sys.stderr)
+        if len(pw) < MIN_LENGTH:
+            print(f"Use at least {MIN_LENGTH} characters", file=sys.stderr)
             return 1
         user.password_hash = hash_password(pw)
         session.add(AuditEvent(actor_user_id=None, action="password_changed", target_type="user",
                                target_id=user.id, details={"username": user.username, "via": "cli"}))
         session.commit()
-        print(f"Password set for {user.username}")
+        print(f"Done: {args.username} can sign in with the new password")
     elif args.cmd == "group-sync":
         from sbominator.services.groupsync import sync_all
 

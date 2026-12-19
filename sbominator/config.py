@@ -82,7 +82,7 @@ class Settings(BaseSettings):
     # owner and administrator, needs no group, and can sign in with its password even when
     # SBOMINATOR_LOCAL_LOGIN=false, so you can always get in. Set false to lock it out too.
     root_login: bool = True
-    # Password for the root account created on first start. Empty: a random one is printed once in the log.
+    # Password for the root account created on first start. Empty: root has none until `cli set-password root`.
     initial_root_password: str = ""
 
     # Group sync: read group membership straight from the directory, at sign-in and every

@@ -24,7 +24,8 @@ GitLab's LDAP and OIDC group sync does:
 ## The root account
 
 The first start creates a local `root` account (owner and administrator), as in GitLab. Its password is
-`SBOMINATOR_INITIAL_ROOT_PASSWORD`, or a random one printed once (`docker compose logs migrate`). Use it to
+`SBOMINATOR_INITIAL_ROOT_PASSWORD`; without it root has no password until you run
+`docker compose exec api python -m sbominator.cli set-password root` (no secret is ever written to a log). Use it to
 sign in before any group is linked and add the first group links. Root needs no group, cannot be
 deactivated, and can sign in with its password even when `SBOMINATOR_LOCAL_LOGIN=false` (through
 **Sign in as root** on the sign-in page). Set `SBOMINATOR_ROOT_LOGIN=false` to lock it out as well. Forgot
@@ -57,7 +58,7 @@ SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
 | `SBOMINATOR_OIDC_REDIRECT_URI` | from the request | Set it if a proxy hides the real host name. |
 | `SBOMINATOR_LOCAL_LOGIN` | `true` | Username and password sign-in. |
 | `SBOMINATOR_ROOT_LOGIN` | `true` | Root may sign in with its password even when local sign-in is off. |
-| `SBOMINATOR_INITIAL_ROOT_PASSWORD` | empty | Root's password on first start; empty prints a random one. |
+| `SBOMINATOR_INITIAL_ROOT_PASSWORD` | empty | Root's password on first start; empty leaves root without one until `set-password root`. |
 | `SBOMINATOR_GROUP_SYNC` | empty | `keycloak` or `ldap`. Empty uses only the groups in the token. |
 | `SBOMINATOR_GROUP_SYNC_INTERVAL_MINUTES` | 60 | |
 

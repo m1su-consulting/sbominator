@@ -417,19 +417,20 @@ def test_login_never_redirects_off_site(client, session, target):
 
 
 # ------------------------------------------------------------------ root account
-def test_init_creates_root_once_with_printed_password(session, capsys, monkeypatch):
+def test_init_creates_root_once_without_a_password(session, capsys, monkeypatch, client):
     from sbominator.cli import main
 
     monkeypatch.setattr(get_settings(), "initial_root_password", "")
     assert main(["init"]) == 0
-    out = capsys.readouterr().out
-    password = out.split("password: ")[1].split()[0]
+    assert "set-password root" in capsys.readouterr().out
     root = session.scalars(select(User)).one()
-    assert (root.username, root.role, root.is_admin) == ("root", Role.owner, True)
-    assert main(["init"]) == 0 and "password" not in capsys.readouterr().out  # never again
-    from sbominator.security import verify_password
-
-    assert verify_password(password, root.password_hash)
+    assert (root.username, root.role, root.is_admin, root.password_hash) == ("root", Role.owner, True, "!")
+    assert main(["init"]) == 0 and capsys.readouterr().out == ""  # never again
+    # no password, no way in, until set-password
+    r = client.post("/login", data={"username": "root", "password": "!"}, follow_redirects=False)
+    assert r.status_code == 200
+    assert main(["set-password", "root", "--password", "first-root-pass"]) == 0
+    login(client, "root", "first-root-pass")
 
 
 def test_init_uses_given_password_and_nothing_when_users_exist(session, monkeypatch, capsys):
@@ -441,7 +442,11 @@ def test_init_uses_given_password_and_nothing_when_users_exist(session, monkeypa
     session.execute(__import__("sqlalchemy").text("DELETE FROM users"))
     session.commit()
     monkeypatch.setattr(get_settings(), "initial_root_password", "root-password-123")
-    assert main(["init"]) == 0 and "password:" not in capsys.readouterr().out
+    assert main(["init"]) == 0 and "set-password" not in capsys.readouterr().out
+    login_ok = session.scalars(select(User).where(User.username == "root")).one()
+    from sbominator.security import verify_password
+
+    assert verify_password("root-password-123", login_ok.password_hash)
     monkeypatch.setattr(get_settings(), "initial_root_password", "short")
     session.execute(__import__("sqlalchemy").text("DELETE FROM users"))
     session.commit()
