@@ -12,6 +12,8 @@ data stays in the same volume). See `deploy/compose.env.example`.
 - Step-by-step installation guide, `docs/install.md`: quick start, internal or external database, HTTPS,
   settings, SSO, notifications, offline vulnerability data, CI pipelines, upgrades, backups and
   troubleshooting. `deploy/compose.env.example` is a ready `.env` to start from.
+- `docs/local-testing.md`: trying SBOMinator on your own computer, trying a branch in Docker, and running the
+  tests. `docker-compose.test.yml` runs the test suite with neither Python nor PostgreSQL installed.
 - Docker Compose can use an external PostgreSQL: set `SBOMINATOR_DATABASE_URL` and leave out
   `docker-compose.db.yml`. `POSTGRES_SHARED_BUFFERS` and `POSTGRES_EFFECTIVE_CACHE_SIZE` size the internal one.
 - Notifications for owners: new dependencies, projects that become blocked, new vulnerabilities in versions

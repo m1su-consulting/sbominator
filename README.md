@@ -166,7 +166,8 @@ Hex, Pub, CRAN and more.
 
 **See [docs/install.md](docs/install.md) for step-by-step installation**: a quick start with Docker Compose,
 an internal or external PostgreSQL, HTTPS, single sign-on, notifications, vulnerability data without
-internet, CI pipelines, upgrades and backups.
+internet, CI pipelines, upgrades and backups. To try it on your own computer or test a branch, see
+[docs/local-testing.md](docs/local-testing.md).
 
 The short version, with the database in a container:
 
@@ -249,6 +250,9 @@ Tests need a PostgreSQL database (default `sbominator_test`, override with `SBOM
 ```sh
 pytest
 ```
+
+Or, with only Docker installed: `docker compose -f docker-compose.test.yml run --rm tests`. See
+[docs/local-testing.md](docs/local-testing.md) for trying SBOMinator and its branches on your own computer.
 
 ## Releases
 

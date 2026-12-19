@@ -3,6 +3,8 @@
 This guide takes you from an empty server to a running SBOMinator that your CI pipelines can send SBOMs
 to. Do part 1 first. Every section after it is optional: read the ones you need.
 
+Just want to try it on your own computer, or test a branch? See [local-testing.md](local-testing.md).
+
 1. [Quick start](#1-quick-start) (about 15 minutes)
 2. [Internal or external database](#2-internal-or-external-database)
 3. [HTTPS and the host name](#3-https-and-the-host-name)
