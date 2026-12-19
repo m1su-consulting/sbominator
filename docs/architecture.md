@@ -110,6 +110,32 @@ process unless noted:
 | 20 parallel `/sbom` calls, 200 components, 4 processes | – | 204 req/s, p50 38 ms |
 | Worker, registering | about 2,900 dependencies/s | about 5,600 dependencies/s per worker |
 
+### Load test before 1.0
+
+`scripts/loadtest.py` sends SBOMs from many parallel clients for a while and reports throughput, latency
+and errors; run it against a test installation (it creates projects and packages):
+
+```sh
+python scripts/loadtest.py --url https://sbominator-test.example.com --key sbom_... \
+    --concurrency 20 --duration 60 --components 200 --max-p99-ms 1000
+```
+
+Results on the same 4-core VM, with 3 API processes, Postgres, the worker and the load generator sharing
+the cores (2,000 known packages, 2 % never seen before, every 50th package blocked):
+
+| Test | Result |
+|---|---|
+| `POST /sbom`, 200 components, 10 clients, 2 minutes | 137 req/s (27,000 components/s), p50 58 ms, p99 220 ms, 0 errors of 16,431 |
+| `POST /sbom`, 200 components, 20 clients, 30 s | 99 req/s, p50 188 ms, p99 445 ms, 0 errors (CPU saturated) |
+| `POST /check`, 2,000 components, 4 clients, 20 s | 28 req/s (57,000 components/s), p50 126 ms, p99 292 ms, 0 errors |
+| API memory over the 2-minute run | unchanged (428 MB for 3 processes) |
+| Worker, registering | about 5,900 dependencies/s per worker; 3 workers about 16,700/s, no lock conflicts |
+
+Verdicts stayed just as fast while 15,000 SBOMs were waiting in the queue: the API never waits for the
+worker. Under sustained load like the above, one worker falls behind (it registers about 29 SBOMs of 200
+components a second). The queue then grows but nothing is lost; add workers with
+`docker compose up -d --scale worker=3` if the Admin page shows SBOMs waiting for long.
+
 ### Sizing
 
 - Database connections: `api` uses up to `API_WORKERS × (DB_POOL_SIZE + DB_MAX_OVERFLOW)` = 4 × 20 = 80,

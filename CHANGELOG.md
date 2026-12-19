@@ -17,6 +17,8 @@ Samba Active Directory and Nexus.
   Nexus mirroring the OSV data, and SBOMinator with demo projects.
 - `SBOMINATOR_CA_BUNDLE`: internal CAs trusted for every outgoing connection (SSO, Keycloak, LDAP, the OSV
   mirror, webhooks and email), on top of the public ones.
+- `scripts/loadtest.py`: a load test for the verdict API. Results before 1.0 are in
+  [docs/architecture.md](docs/architecture.md#load-test-before-10).
 
 ### Security
 From the security review before 1.0.
