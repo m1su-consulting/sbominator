@@ -12,6 +12,7 @@ Samba Active Directory and Nexus.
   webhooks, image and Compose service names), and what is not.
 - CI job "Upgrade": every release since 0.1.0 is installed, filled with data and upgraded to the current
   code; users, API keys, decisions and verdicts must survive (`scripts/upgrade_check.py`).
+- End-to-end tests (`e2e/`, CI job "End-to-end") against real Keycloak, Samba Active Directory and Nexus.
 - `demo/`: a complete demo on one machine with `docker compose up -d`: Keycloak with users and groups,
   Nexus mirroring the OSV data, and SBOMinator with demo projects.
 - `SBOMINATOR_CA_BUNDLE`: internal CAs trusted for every outgoing connection (SSO, Keycloak, LDAP, the OSV
