@@ -93,7 +93,7 @@ def nexus() -> bool:
 
 
 def mirror() -> None:
-    ecosystems = os.environ.get("DEMO_OSV_ECOSYSTEMS", "npm PyPI").split()
+    ecosystems = os.environ.get("DEMO_OSV_ECOSYSTEMS", "npm PyPI Maven").split()
     missing = [e for e in ecosystems
                if httpx.head(f"{REPO}{e}/all.zip", auth=READER, timeout=30).status_code != 200]
     if not missing:

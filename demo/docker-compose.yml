@@ -80,7 +80,7 @@ services:
     environment:
       <<: *env
       SBOMINATOR_INGEST: inline
-      DEMO_OSV_ECOSYSTEMS: ${DEMO_OSV_ECOSYSTEMS:-npm PyPI}
+      DEMO_OSV_ECOSYSTEMS: ${DEMO_OSV_ECOSYSTEMS:-npm PyPI Maven}
       # Nexus asks you to accept its EULA (https://links.sonatype.com/products/nxrm/ce-eula); set to true if you agree
       DEMO_ACCEPT_NEXUS_EULA: ${DEMO_ACCEPT_NEXUS_EULA:-}
     volumes:

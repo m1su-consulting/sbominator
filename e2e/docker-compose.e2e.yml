@@ -14,7 +14,7 @@ services:
   setup:
     image: sbominator:e2e
     environment:
-      DEMO_OSV_ECOSYSTEMS: PyPI npm
+      DEMO_OSV_ECOSYSTEMS: PyPI npm Maven
 
   dc1:
     image: diegogslomp/samba-ad-dc:latest

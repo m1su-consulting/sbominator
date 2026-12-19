@@ -79,13 +79,15 @@ Other accounts:
    ```
 
 5. **Vulnerabilities without internet.** The versions in the demo projects are checked against the copy in
-   Nexus (repository `osv`). Open a package to see its vulnerabilities. Set
+   Nexus (repository `osv`). Open a package to see its vulnerabilities, e.g. `log4j-core` 2.14.1 (Log4Shell)
+   in the Java project `acme/payments/ledger-service`, or `spring-webmvc` 5.3.17 (Spring4Shell). The project
+   `acme/mobile/android-app` is a Gradle build. Set
    `SBOMINATOR_BLOCK_ON_SEVERITY: CRITICAL` in `docker-compose.yml` and run `docker compose up -d` to block
    the worst ones automatically.
 
 ## More ecosystems
 
-The setup copies npm and PyPI. For more, e.g. Maven and Go:
+The setup copies npm, PyPI and Maven. For more, e.g. Go:
 
 ```sh
 DEMO_OSV_ECOSYSTEMS="npm PyPI Maven Go" docker compose run --rm setup
