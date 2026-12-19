@@ -5,7 +5,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 **Upgrading:** migration 0009 makes every existing owner an administrator, so nothing changes until you
-want it to.
+want it to. Existing installs get no root account (it is only created when there are no users); an
+existing administrator plays that part.
 
 ### Added
 - Single sign-on with OpenID Connect (Keycloak, Entra ID, Okta, ...): PKCE, verified ID tokens, SSO button
@@ -15,6 +16,9 @@ want it to.
 - Group sync from Keycloak (Admin API) or Active Directory/LDAP (nested groups, disabled accounts), at
   sign-in and hourly in the worker. Users who leave every linked group are blocked until they are back.
   New CLI command `group-sync` and a **Sync now** button.
+- A `root` account is created on first start (password from `SBOMINATOR_INITIAL_ROOT_PASSWORD` or printed
+  once). It needs no SSO group and can sign in even with local sign-in off. New commands `init` and
+  `set-password`, and an Account page to change your password.
 - Administrator right, separate from the role: administrators manage users, group links, keys and
   settings, and owners decide on dependencies.
 

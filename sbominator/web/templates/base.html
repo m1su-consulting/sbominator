@@ -20,7 +20,7 @@
     {% if user.is_admin %}<a href="/admin" class="{{ 'active' if nav_path.startswith('/admin') }}">Admin</a>{% endif %}
   </nav>
   <div class="who">
-    <span>{{ user.display_name or user.username }}</span>
+    <a href="/account" class="me">{{ user.display_name or user.username }}</a>
     <span class="badge b-muted">{{ user.role.value }}{% if user.is_admin %} · admin{% endif %}</span>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Sign out</button></form>
   </div>

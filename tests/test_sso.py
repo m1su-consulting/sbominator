@@ -414,3 +414,95 @@ def test_login_never_redirects_off_site(client, session, target):
     r = client.post("/login", data={"username": "bob", "password": "password123", "next": target},
                     follow_redirects=False)
     assert r.headers["location"] == "/"
+
+
+# ------------------------------------------------------------------ root account
+def test_init_creates_root_once_with_printed_password(session, capsys, monkeypatch):
+    from sbominator.cli import main
+
+    monkeypatch.setattr(get_settings(), "initial_root_password", "")
+    assert main(["init"]) == 0
+    out = capsys.readouterr().out
+    password = out.split("password: ")[1].split()[0]
+    root = session.scalars(select(User)).one()
+    assert (root.username, root.role, root.is_admin) == ("root", Role.owner, True)
+    assert main(["init"]) == 0 and "password" not in capsys.readouterr().out  # never again
+    from sbominator.security import verify_password
+
+    assert verify_password(password, root.password_hash)
+
+
+def test_init_uses_given_password_and_nothing_when_users_exist(session, monkeypatch, capsys):
+    from sbominator.cli import main
+
+    make_user(session, "existing", Role.owner)
+    assert main(["init"]) == 0
+    assert session.scalars(select(User).where(User.username == "root")).first() is None
+    session.execute(__import__("sqlalchemy").text("DELETE FROM users"))
+    session.commit()
+    monkeypatch.setattr(get_settings(), "initial_root_password", "root-password-123")
+    assert main(["init"]) == 0 and "password:" not in capsys.readouterr().out
+    monkeypatch.setattr(get_settings(), "initial_root_password", "short")
+    session.execute(__import__("sqlalchemy").text("DELETE FROM users"))
+    session.commit()
+    with pytest.raises(RuntimeError):
+        main(["init"])
+
+
+def test_root_signs_in_without_groups_even_with_local_login_off(client, session, idp, monkeypatch):
+    make_user(session, "root", Role.owner)
+    make_user(session, "bob", Role.owner)
+    monkeypatch.setattr(get_settings(), "local_login", False)
+    page = client.get("/login").text
+    assert "Sign in as root" in page and 'name="username" autocomplete' not in page
+    assert 'value="root"' in client.get("/login?root=1").text
+    r = client.post("/login", data={"username": "bob", "password": "password123"}, follow_redirects=False)
+    assert r.status_code == 403
+    r = client.post("/login", data={"username": "root", "password": "password123"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert client.get("/admin").status_code == 200
+    monkeypatch.setattr(get_settings(), "root_login", False)
+    client.cookies.clear()
+    r = client.post("/login", data={"username": "root", "password": "password123"}, follow_redirects=False)
+    assert r.status_code == 403
+
+
+def test_root_cannot_be_deactivated_or_demoted(client, session):
+    root = make_user(session, "root", Role.owner)
+    make_user(session, "ops", Role.reporter, admin=True)
+    csrf = login(client, "ops")
+    assert "cannot be deactivated" in client.post(f"/admin/users/{root.id}/toggle", data={"csrf": csrf}).text
+    assert "always an administrator" in client.post(f"/admin/users/{root.id}/admin", data={"csrf": csrf}).text
+    session.refresh(root)
+    assert root.is_active and root.is_admin
+
+
+def test_change_password_and_cli_reset(client, session, capsys):
+    from sbominator.cli import main
+
+    make_user(session, "root", Role.owner)
+    csrf = login(client, "root")
+    assert "Change password" in client.get("/account").text
+    form = {"csrf": csrf, "current": "wrong", "new": "n" * 12, "repeat": "n" * 12}
+    assert "current password is wrong" in client.post("/account/password", data=form).text
+    form["current"] = "password123"
+    assert "do not match" in client.post("/account/password", data={**form, "repeat": "x" * 12}).text
+    assert "at least" in client.post("/account/password", data={**form, "new": "short", "repeat": "short"}).text
+    assert "Password changed" in client.post("/account/password", data=form).text
+    client.post("/logout", data={"csrf": csrf})
+    login(client, "root", "n" * 12)
+    assert main(["set-password", "root", "--password", "back-in-again-1"]) == 0
+    assert main(["set-password", "nobody", "--password", "back-in-again-1"]) == 1
+    assert main(["set-password", "root", "--password", "short"]) == 1
+    client.cookies.clear()
+    login(client, "root", "back-in-again-1")
+
+
+def test_sso_user_has_no_password_to_change(client, session, idp):
+    link(session, "readers", "reporter")
+    sso_login(client, idp, groups=["readers"])
+    page = client.get("/account").text
+    assert "single sign-on" in page and "Change password" not in page
+    csrf = __import__("re").search(r'name="csrf" value="([^"]+)"', page).group(1)
+    r = client.post("/account/password", data={"csrf": csrf, "current": "!sso", "new": "x" * 12, "repeat": "x" * 12})
+    assert "change your password there" in r.text

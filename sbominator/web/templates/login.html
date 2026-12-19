@@ -21,6 +21,18 @@
       <label>Password<br><input type="password" name="password" autocomplete="current-password" required></label>
       <button class="{{ '' if oidc else 'primary' }}">Sign in</button>
     </form>
+    {% elif root_only %}
+    {% if show_root %}
+    <div class="or"><span>root account</span></div>
+    <form method="post" action="/login" class="stack">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="username" value="root">
+      <label>Password for root<br><input type="password" name="password" autocomplete="current-password" autofocus required></label>
+      <button>Sign in as root</button>
+    </form>
+    {% else %}
+    <p class="muted root-link"><a href="/login?root=1&amp;next={{ next|urlencode }}">Sign in as root</a></p>
+    {% endif %}
     {% endif %}
   </div>
 </div></div>

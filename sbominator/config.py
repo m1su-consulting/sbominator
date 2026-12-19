@@ -78,6 +78,12 @@ class Settings(BaseSettings):
     # Username/password sign-in. Turn off once SSO works (keep one local owner for emergencies if you like:
     # it still works from the CLI-created account when this is true).
     local_login: bool = True
+    # The root account (like GitLab's root) is created on first start when there are no users yet. It is an
+    # owner and administrator, needs no group, and can sign in with its password even when
+    # SBOMINATOR_LOCAL_LOGIN=false, so you can always get in. Set false to lock it out too.
+    root_login: bool = True
+    # Password for the root account created on first start. Empty: a random one is printed once in the log.
+    initial_root_password: str = ""
 
     # Group sync: read group membership straight from the directory, at sign-in and every
     # group_sync_interval_minutes, so roles follow the directory and people who left are blocked without

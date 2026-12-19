@@ -37,7 +37,13 @@ from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, import_policy
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
-from sbominator.security import MIN_PASSWORD_LENGTH, authenticate_user, create_api_key, hash_password
+from sbominator.security import (
+    MIN_PASSWORD_LENGTH,
+    authenticate_user,
+    create_api_key,
+    hash_password,
+    verify_password,
+)
 from sbominator.throttle import LoginThrottle
 
 router = APIRouter(include_in_schema=False)
@@ -116,7 +122,9 @@ def _safe_next(next: str | None) -> str:
 def _login_page(request: Request, next: str, error: str | None, status: int = 200) -> HTMLResponse:
     s = get_settings()
     resp = render(request, "login.html", None, next=next, error=error, oidc=s.oidc_enabled,
-                  oidc_label=s.oidc_button_label, local_login=s.local_login)
+                  oidc_label=s.oidc_button_label, local_login=s.local_login,
+                  root_only=not s.local_login and s.root_login,
+                  show_root=request.query_params.get("root") == "1" or (error is not None and not s.local_login))
     resp.status_code = status
     return resp
 
@@ -174,9 +182,12 @@ def login(
     request: Request, session: DB,
     username: Annotated[str, Form()], password: Annotated[str, Form()], next: Annotated[str, Form()] = "/",
 ):
-    if not get_settings().local_login:
-        return _login_page(request, next, "Sign in with SSO.", 403)
+    from sbominator.services.bootstrap import ROOT
+
+    s = get_settings()
     username = username.strip()
+    if not s.local_login and not (s.root_login and username == ROOT):
+        return _login_page(request, next, "Sign in with SSO.", 403)
     keys = (f"user:{username.lower()}", f"ip:{request.client.host if request.client else '?'}")
     if login_throttle.blocked(*keys):
         return _login_page(request, next, "Too many failed attempts. Wait a while and try again.", 429)
@@ -193,6 +204,30 @@ def login(
     if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
         next = "/"
     return RedirectResponse(next, status_code=303)
+
+
+@router.get("/account")
+def account(request: Request, user: CurrentUser):
+    return render(request, "account.html", user)
+
+
+@router.post("/account/password", dependencies=[CSRF])
+def account_password(
+    request: Request, session: DB, user: CurrentUser,
+    current: Annotated[str, Form()], new: Annotated[str, Form()], repeat: Annotated[str, Form()],
+):
+    if user.is_sso:
+        return back(request, "/account", "You sign in with SSO: change your password there")
+    if not verify_password(current, user.password_hash):
+        return back(request, "/account", "The current password is wrong")
+    if new != repeat:
+        return back(request, "/account", "The new passwords do not match")
+    if len(new) < MIN_PASSWORD_LENGTH:
+        return back(request, "/account", f"Use at least {MIN_PASSWORD_LENGTH} characters")
+    user.password_hash = hash_password(new)
+    _audit(session, user, "password_changed", "user", user.id, username=user.username)
+    session.commit()
+    return back(request, "/account", "Password changed")
 
 
 @router.post("/logout", dependencies=[CSRF])
@@ -549,6 +584,11 @@ def admin_toggle_user(request: Request, session: DB, user: Admin, user_id: int):
         raise HTTPException(404)
     if u.id == user.id:
         return back(request, "/admin", "You cannot deactivate yourself")
+    from sbominator.services.bootstrap import is_root
+
+    if is_root(u):
+        return back(request, "/admin", "The root account cannot be deactivated (set SBOMINATOR_ROOT_LOGIN=false "
+                                       "to lock it out)")
     u.is_active = not u.is_active
     _audit(session, user, "user_" + ("activated" if u.is_active else "deactivated"), "user", u.id, username=u.username)
     session.commit()
@@ -564,6 +604,10 @@ def admin_toggle_admin(request: Request, session: DB, user: Admin, user_id: int)
         return back(request, "/admin", f"{u.username} signs in with SSO: their rights follow their groups")
     if u.id == user.id:
         return back(request, "/admin", "You cannot remove your own administrator rights")
+    from sbominator.services.bootstrap import is_root
+
+    if is_root(u):
+        return back(request, "/admin", "The root account is always an administrator")
     u.is_admin = not u.is_admin
     _audit(session, user, "admin_" + ("granted" if u.is_admin else "revoked"), "user", u.id, username=u.username)
     session.commit()

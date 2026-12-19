@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<h1>Account</h1>
+<div class="grid two">
+  <div class="card">
+    <h2>{{ user.display_name or user.username }}</h2>
+    <dl class="meta">
+      <dt>Username</dt><dd class="mono">{{ user.username }}</dd>
+      {% if user.email %}<dt>Email</dt><dd>{{ user.email }}</dd>{% endif %}
+      <dt>Role</dt><dd>{{ user.role.value }}{% if user.is_admin %}, administrator{% endif %}</dd>
+      <dt>Sign-in</dt><dd>{% if user.is_sso %}single sign-on; your role follows your groups{% else %}password{% endif %}</dd>
+    </dl>
+  </div>
+  {% if not user.is_sso %}
+  <div class="card">
+    <h2>Change password</h2>
+    <form method="post" action="/account/password" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="password" name="current" placeholder="Current password" autocomplete="current-password" required>
+      <input type="password" name="new" placeholder="New password (min 12 characters)" minlength="12" autocomplete="new-password" required>
+      <input type="password" name="repeat" placeholder="New password again" minlength="12" autocomplete="new-password" required>
+      <button class="primary">Change password</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

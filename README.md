@@ -17,7 +17,7 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 |---------------|-----|
 | `owner`       | Everything a reporter can, plus approve/block packages, versions and namespaces. |
 | `reporter`    | View and filter dependencies, projects and history. |
-| administrator | Manage users, group links, API keys and settings. Separate from the role: an administrator who is a reporter makes no decisions. The first user you create is always one. |
+| administrator | Manage users, group links, API keys and settings. Separate from the role: an administrator who is a reporter makes no decisions. The `root` account created on first start is always one. |
 
 People can sign in with **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Their role comes
 from their groups through *group links* that administrators set up on the Admin page, as in GitLab. Groups
@@ -182,8 +182,13 @@ echo "SBOMINATOR_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_ur
 echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')" >> .env
 echo "SBOMINATOR_SITE=sbominator.example.com" >> .env   # your host name; default localhost
 docker compose up -d
-docker compose exec api python -m sbominator.cli create-user admin --role owner
+docker compose logs migrate     # shows the password of the root account created on first start
 ```
+
+The first start creates a **root** account (owner and administrator), like GitLab's. Sign in as `root` and
+change the password under your name in the top bar, or set `SBOMINATOR_INITIAL_ROOT_PASSWORD` before the first
+start. Root needs no SSO group and can still sign in when password sign-in is turned off for everyone else,
+so you can always get in. Lost it? `docker compose exec api python -m sbominator.cli set-password root`.
 
 Caddy gets a certificate for `SBOMINATOR_SITE` automatically (public host names) or uses its own CA
 (`localhost`, internal names; put `tls internal` in `deploy/Caddyfile`, or mount your own certificate). Set
@@ -197,7 +202,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
 cp .env.example .env            # adjust database URL; for local use set SBOMINATOR_DEV_MODE=true
 alembic upgrade head
-python -m sbominator.cli create-user admin --role owner
+python -m sbominator.cli init     # creates root and prints its password
 python -m sbominator.cli create-api-key "local testing"          # add --scope admin to allow imports
 uvicorn sbominator.main:app --reload
 ```
