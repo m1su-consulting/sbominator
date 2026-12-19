@@ -4,6 +4,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-19
+
 ### Added
 - The container image is published for both `linux/amd64` and `linux/arm64`, so it runs natively on
   Apple silicon Macs and ARM servers. Before, `docker compose up` on an ARM machine failed with
