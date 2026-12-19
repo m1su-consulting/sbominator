@@ -31,6 +31,8 @@ email. See [docs/notifications.md](docs/notifications.md).
 ## API
 
 Authenticate with an API key (created under **Admin**) in `Authorization: Bearer <key>` or `X-API-Key: <key>`.
+When you are signed in to the web interface, your browser may also read through the API, but submitting an
+SBOM (`POST /api/v1/sbom`) always needs an API key.
 Keys have a scope: `submit` (send/check SBOMs and read the list, for CI) or `admin` (also import decisions).
 The SBOM is the raw request body, or a multipart field named `file`.
 

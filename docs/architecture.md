@@ -94,7 +94,7 @@ up vulnerabilities before answering.
   sent. Before, 20 parallel calls exhausted the connection pool.
 - **API keys are written at most every 5 minutes** (`last_used_at`), not on every call.
 - **Parsed purls are cached** in each process; CI pipelines send the same ones again and again.
-- **orjson** serialises responses.
+- Responses are serialised with the standard library `json` module.
 
 ### Measurements
 

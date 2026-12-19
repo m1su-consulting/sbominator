@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timezone
 
@@ -66,3 +67,15 @@ def authenticate_user(session: Session, username: str, password: str) -> User | 
     if user.is_active and verify_password(password, user.password_hash):
         return user
     return None
+
+
+def session_tag(user: User) -> str:
+    """A tag of the user's password hash, kept in the session cookie: changing the password ends other sessions."""
+    key = get_settings().secret_key.encode()
+    return hmac.new(key, (user.password_hash or "").encode(), hashlib.sha256).hexdigest()[:24]
+
+
+def start_session(request_session: dict, user: User) -> None:
+    request_session.clear()
+    request_session["uid"] = user.id
+    request_session["pw"] = session_tag(user)
