@@ -1,0 +1,35 @@
+# End-to-end test stack: the demo (Keycloak, Nexus, SBOMinator built from this code) plus a Samba Active
+# Directory. Used by .github/workflows/e2e.yml with e2e/run.py:
+#
+#   docker compose -f demo/docker-compose.yml -f e2e/docker-compose.e2e.yml up -d --build
+
+services:
+  sbominator:
+    image: sbominator:e2e
+    build: ..
+    volumes: [samba-tls:/samba-tls:ro]
+  setup:
+    image: sbominator:e2e
+    environment:
+      DEMO_OSV_ECOSYSTEMS: PyPI npm
+
+  dc1:
+    image: diegogslomp/samba-ad-dc:latest
+    hostname: dc1
+    privileged: true
+    environment:
+      REALM: DEMO.EXAMPLE
+      DOMAIN: DEMO
+      ADMIN_PASS: E2e-Admin-Pass-1
+      DNS_FORWARDER: 8.8.8.8
+      BIND_NETWORK_INTERFACES: "false"
+    command: ["/bin/bash", "-c", "samba-domain-provision && (/e2e/ad-users.sh &) && exec samba -F"]
+    volumes:
+      - ../e2e/ad-users.sh:/e2e/ad-users.sh:ro   # paths are relative to demo/, the first file
+      - samba-tls:/usr/local/samba/private/tls
+    networks:
+      default:
+        aliases: [dc1.demo.example]
+
+volumes:
+  samba-tls:

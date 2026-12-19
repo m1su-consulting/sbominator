@@ -1,0 +1,56 @@
+name: Upgrade
+# Installs every release since 0.1.0, fills it with users, an API key, decisions and SBOMs, upgrades the
+# database to this code and checks that everything still works (scripts/upgrade_check.py, docs/stability.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["migrations/**", "sbominator/models.py", "sbominator/api/**", "sbominator/services/policy.py",
+            "sbominator/cli.py", "scripts/upgrade_check.py", ".github/workflows/upgrade.yml", "pyproject.toml"]
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sbominator
+          POSTGRES_PASSWORD: sbominator
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sbominator" --health-interval 3s --health-retries 20
+    env:
+      PGPASSWORD: sbominator
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the release tags
+          path: new
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install this code
+        run: python -m venv venv-new && venv-new/bin/pip install -q ./new
+      - name: Upgrade from every release since 0.1.0
+        run: |
+          set -euo pipefail
+          tags=$(git -C new tag -l 'v[0-9]*' --sort=v:refname | awk -F'[v.]' '($2>0 || $3>=1)' )
+          echo "Releases: $tags"
+          for tag in $tags; do
+            echo "::group::$tag"
+            db="up_${tag//./_}"
+            psql -h localhost -U sbominator -d postgres -qc "CREATE DATABASE $db"
+            export SBOMINATOR_DATABASE_URL="postgresql+psycopg://sbominator:sbominator@localhost:5432/$db"
+            git -C new worktree add -q "../old-$tag" "$tag"
+            python -m venv "venv-$tag" && "venv-$tag/bin/pip" install -q "./old-$tag"
+            (cd "old-$tag" && "../venv-$tag/bin/alembic" upgrade head)
+            "venv-$tag/bin/python" new/scripts/upgrade_check.py seed "state-$tag.json"
+            (cd new && ../venv-new/bin/alembic upgrade head && ../venv-new/bin/alembic check)
+            venv-new/bin/python new/scripts/upgrade_check.py verify "state-$tag.json"
+            echo "::endgroup::"
+          done
