@@ -550,7 +550,7 @@ def range_add(
 
 
 @router.post("/ranges/{rule_id}/delete", dependencies=[CSRF])
-def range_delete(request: Request, session: DB, user: Owner, rule_id: int):
+def range_delete(request: Request, session: DB, user: Owner, rule_id: int, return_to: str = ""):
     rule = session.get(RangeRule, rule_id)
     if rule is None:
         raise HTTPException(404)
@@ -558,7 +558,7 @@ def range_delete(request: Request, session: DB, user: Owner, rule_id: int):
     _audit(session, user, "range_removed", "range", pid, range=rule.spec, status=rule.status.value)
     session.delete(rule)
     session.commit()
-    return back(request, f"/packages/{pid}", f"Removed range {rule.spec}")
+    return back(request, "/rules" if return_to == "/rules" else f"/packages/{pid}", f"Removed range {rule.spec}")
 
 
 @router.post("/versions/{version_id}", dependencies=[CSRF])
@@ -1062,7 +1062,7 @@ def rules_page(request: Request, session: DB, user: CurrentUser):
 def rules_add(
     request: Request, session: DB, user: Owner,
     type: Annotated[str, Form()], scope: Annotated[str, Form()], value: Annotated[str, Form()],
-    action: Annotated[str, Form()], note: Annotated[str, Form()] = "",
+    action: Annotated[str, Form()], note: Annotated[str, Form()] = "", versions: Annotated[str, Form()] = "",
 ):
     if action not in ("allowed", "blocked") or scope not in ("namespace", "package"):
         raise HTTPException(400, "Unknown action")
@@ -1094,19 +1094,35 @@ def rules_add(
         dep = dependency_from_purl(_package_purl(purl_type, value))
     except SbomError as e:
         return back(request, "/rules", str(e))
-    if dep.version:
-        return back(request, "/rules", "Give the package without a version. For single versions or version ranges, "
-                                       "open the package and add a version rule there.")
-    pkg = session.scalars(select(Package).where(Package.key == dep.package_key)).first()
+    spec = versions.strip()
+    if dep.version and not spec:  # e.g. lodash@4.17.20: that one version
+        spec = dep.version
+    if spec:
+        if not any(spec.startswith(c) for c in "<>=!*"):
+            spec = "=" + spec  # a bare version means exactly that version
+        try:
+            spec = validate_range(dep.purl_type, spec)
+        except RangeError as e:
+            return back(request, "/rules", str(e))
+    pkg = session.scalars(select(Package).options(selectinload(Package.range_rules))
+                          .where(Package.key == dep.package_key)).first()
     if pkg is None:
+        # a version rule alone leaves the package itself undecided (allowed and new)
         pkg = Package(key=dep.package_key, purl_type=dep.purl_type, namespace=dep.namespace, name=dep.name,
-                      origin=origin_for(dep, session), status=Status(action), note=note,
-                      first_seen_at=datetime.now(timezone.utc))
+                      origin=origin_for(dep, session), status=Status(action) if not spec else Status.allowed,
+                      note=note if not spec else "", first_seen_at=datetime.now(timezone.utc), range_rules=[])
         session.add(pkg)
         session.flush()
-    _set_package_status(session, user, pkg, Status(action), note)
+    if not spec:
+        _set_package_status(session, user, pkg, Status(action), note)
+        session.commit()
+        return back(request, "/rules", f"{verb} {pkg.purl_type} {pkg.display_name}")
+    if any(r.spec == spec and r.status == Status(action) for r in pkg.range_rules):
+        return back(request, "/rules", "That rule already exists")
+    pkg.range_rules.append(RangeRule(spec=spec, status=Status(action), note=note, created_by_id=user.id))
+    _audit(session, user, f"range_{action}", "range", pkg.id, key=pkg.key, range=spec, note=note)
     session.commit()
-    return back(request, "/rules", f"{verb} {pkg.purl_type} {pkg.display_name}")
+    return back(request, "/rules", f"{verb} {pkg.purl_type} {pkg.display_name} versions {spec.replace('|', ' and ')}")
 
 
 @router.post("/rules/namespace/{rule_id}/delete", dependencies=[CSRF])

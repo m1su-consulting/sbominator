@@ -62,8 +62,6 @@ def test_block_a_package_before_it_is_seen_and_remove_rules(client, session, api
     pkg = session.scalars(select(Package).where(Package.key == "pkg:npm/event-stream")).one()
     assert pkg.status == Status.blocked and pkg.reviewed_at is not None
     assert "event-stream" in client.get("/rules").text
-    assert "without a version" in client.post("/rules", data={
-        "csrf": csrf, "type": "npm", "scope": "package", "value": "lodash@4.17.21", "action": "blocked"}).text
     client.post("/rules", data={"csrf": csrf, "type": "npm", "scope": "namespace", "value": "@acme", "action": "allowed"})
     rule = session.scalars(select(NamespaceRule).where(NamespaceRule.prefix == "@acme")).one()
     client.post(f"/rules/namespace/{rule.id}/delete", data={"csrf": csrf})
@@ -82,3 +80,35 @@ def test_reporters_see_rules_but_cannot_change_them(client, session, api_key):
     assert "Namespace rules" in page and "Block or allow" not in page
     r = client.post("/rules", data={"csrf": csrf, "type": "npm", "scope": "package", "value": "x", "action": "blocked"})
     assert r.status_code == 403
+
+
+def test_version_ranges_from_the_rules_page(client, session, api_key):
+    make_user(session, "olle", Role.owner)
+    csrf = login(client, "olle")
+    r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+                                    "value": "org.apache.logging.log4j/log4j-core", "versions": "<2.17.1",
+                                    "action": "blocked", "note": "Log4Shell"})
+    assert "versions &lt;2.17.1" in r.text or "versions <2.17.1" in r.text
+    pkg = session.scalars(select(Package).where(Package.name == "log4j-core")).one()
+    assert pkg.reviewed_at is None and pkg.status == Status.allowed  # the package itself stays undecided
+    # a bare version means exactly that version; a version in the purl works too
+    client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+                                "value": "org.apache.logging.log4j/log4j-core", "versions": "2.17.1",
+                                "action": "allowed"})
+    client.post("/rules", data={"csrf": csrf, "type": "npm", "scope": "package", "value": "lodash@4.17.20",
+                                "action": "blocked"})
+    assert "comparator" in client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+                                                       "value": "a/b", "versions": "<<1", "action": "blocked"}).text
+    session.expire_all()
+    specs = {r.spec for p in session.scalars(select(Package)) for r in p.range_rules}
+    assert specs == {"<2.17.1", "=2.17.1", "=4.17.20"}
+    bom = {"bomFormat": "CycloneDX", "specVersion": "1.6", "components": [
+        {"type": "library", "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1", "name": "log4j-core"},
+        {"type": "library", "purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1", "name": "log4j-core"}]}
+    deps = client.post("/api/v1/check", content=json.dumps(bom), headers={"X-API-Key": api_key}).json()["dependencies"]
+    assert [d["status"] for d in deps] == ["blocked", "allowed"]
+    page = client.get("/rules").text
+    assert "&lt;2.17.1" in page and "Log4Shell" in page
+    rule = next(r for p in session.scalars(select(Package)) for r in p.range_rules if r.spec == "<2.17.1")
+    r = client.post(f"/ranges/{rule.id}/delete?return_to=/rules", data={"csrf": csrf}, follow_redirects=False)
+    assert r.headers["location"].startswith("/rules")

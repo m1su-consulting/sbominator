@@ -76,3 +76,16 @@ document.querySelectorAll("form[data-live-filter]").forEach((form) => {
     later(0);
   });
 });
+
+// Rules page: versions only apply to a single package.
+function syncVersionsField(form) {
+  const field = form.querySelector("input[name=versions]");
+  const scope = form.querySelector("input[name=scope]:checked");
+  if (!field || !scope) return;
+  field.disabled = scope.value !== "package";
+  field.closest("label").classList.toggle("is-disabled", field.disabled);
+}
+document.querySelectorAll("form.rule-form").forEach((form) => {
+  syncVersionsField(form);
+  form.addEventListener("change", () => syncVersionsField(form));
+});

@@ -142,3 +142,5 @@ button.fold[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .rule-form fieldset.seg legend { color: var(--muted); padding: 0; margin-bottom: 4px; }
 .rule-form fieldset.seg label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
 .small { font-size: 13px; }
+.rule-form label.versions-field { flex: 0 1 260px; }
+.rule-form label.is-disabled { opacity: .45; }

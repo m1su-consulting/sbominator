@@ -25,6 +25,9 @@
     <label class="grow">Namespace or package
       <input type="text" name="value" required placeholder="e.g. ch.qos.logback  or  ch.qos.logback/logback-classic  or  @acme  or  left-pad">
     </label>
+    <label class="versions-field">Versions <span class="muted">(only for one package)</span>
+      <input type="text" name="versions" placeholder="all versions, or e.g. <2.17.1  >=2.0.0|<2.17.1  1.2.3">
+    </label>
     <label class="grow">Reason
       <input type="text" name="note" placeholder="Shown to everyone and in CI results (optional)">
     </label>
@@ -35,7 +38,8 @@
   </form>
   <p class="muted small">Examples: Maven namespace <code>ch.qos</code> covers <code>ch.qos.logback/logback-classic</code>;
     npm namespace <code>@acme</code> covers <code>@acme/ui-kit</code>. A package that hasn't been seen yet can be blocked in
-    advance. For single versions or version ranges, open the package from <a href="/packages">Dependencies</a>.</p>
+    advance. Versions: leave empty for every version, or give one version (<code>2.14.1</code>) or a range
+    (<code>&lt;2.17.1</code>, <code>&gt;=2.0.0|&lt;2.17.1</code>); a version rule wins over the package's own status.</p>
 </div>
 {% endif %}
 
@@ -86,17 +90,19 @@
 <div class="card flush">
   <h2>Version rules</h2>
   <table>
-    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Versions</th><th>Status</th><th>Reason</th></tr></thead>
+    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Versions</th><th>Status</th><th>Reason</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for v in versions %}
       <tr><td><span class="badge b-type">{{ v.package.purl_type }}</span></td>
         <td><a class="mono" href="/packages/{{ v.package.id }}">{{ v.package.display_name }}</a></td>
-        <td class="mono">{{ v.version }}</td><td>{{ status(v.status_override) }}</td><td class="muted">{{ v.note }}</td></tr>
+        <td class="mono">{{ v.version }}</td><td>{{ status(v.status_override) }}</td><td class="muted">{{ v.note }}</td>{% if user.role == Role.owner %}<td></td>{% endif %}</tr>
     {% endfor %}
     {% for r in ranges %}
       <tr><td><span class="badge b-type">{{ r.package.purl_type }}</span></td>
         <td><a class="mono" href="/packages/{{ r.package.id }}">{{ r.package.display_name }}</a></td>
-        <td class="mono">{{ r.spec }}</td><td>{{ status(r.status) }}</td><td class="muted">{{ r.note }}</td></tr>
+        <td class="mono">{{ r.spec|replace('|', ' and ') }}</td><td>{{ status(r.status) }}</td><td class="muted">{{ r.note }}</td>
+        {% if user.role == Role.owner %}<td class="num"><form method="post" action="/ranges/{{ r.id }}/delete?return_to=/rules" data-confirm="Remove this version rule?">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table>
