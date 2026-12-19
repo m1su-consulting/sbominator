@@ -1,0 +1,51 @@
+# The internal database: PostgreSQL in a container next to SBOMinator, data in the volume "pgdata".
+# Used together with docker-compose.yml (COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml in .env).
+# For your own PostgreSQL server leave this file out and set SBOMINATOR_DATABASE_URL instead (docs/install.md).
+
+x-db-url: &db-url
+  SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:${POSTGRES_PASSWORD:-sbominator}@db:5432/sbominator
+
+services:
+  migrate:
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *db-url
+  api:
+    environment: *db-url
+  web:
+    environment: *db-url
+  worker:
+    environment: *db-url
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    shm_size: 1g
+    environment:
+      POSTGRES_USER: sbominator
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sbominator}
+      POSTGRES_DB: sbominator
+    # Tuned for a host with about 4 GB of RAM for Postgres; scale shared_buffers/effective_cache_size with it.
+    command: >-
+      postgres
+      -c max_connections=200
+      -c shared_buffers=${POSTGRES_SHARED_BUFFERS:-1GB}
+      -c effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-3GB}
+      -c work_mem=16MB
+      -c maintenance_work_mem=256MB
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+      -c wal_compression=on
+      -c max_wal_size=2GB
+      -c checkpoint_completion_target=0.9
+      -c jit=off
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sbominator"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  pgdata:

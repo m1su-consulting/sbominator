@@ -1,0 +1,40 @@
+# Runs the test suite in containers, so you need neither Python nor PostgreSQL on your machine.
+#
+#   docker compose -f docker-compose.test.yml run --rm tests
+#   docker compose -f docker-compose.test.yml down -v     # clean up afterwards
+#
+# See docs/local-testing.md.
+
+name: sbominator-test
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sbominator
+      POSTGRES_PASSWORD: sbominator
+      POSTGRES_DB: sbominator_test
+    tmpfs:
+      - /var/lib/postgresql/data   # throw-away data, kept in memory
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sbominator"]
+      interval: 2s
+      retries: 30
+
+  tests:
+    image: python:3.13-slim
+    working_dir: /src
+    volumes:
+      - .:/src
+      - pip-cache:/root/.cache/pip
+    environment:
+      SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@db:5432/sbominator_test
+    depends_on:
+      db:
+        condition: service_healthy
+    # Extra arguments after "tests" replace this, e.g. `run --rm tests pytest -q tests/test_api.py`.
+    entrypoint: ["sh", "-c", "pip install -q --root-user-action=ignore -e '.[dev]' && exec \"$@\"", "--"]
+    command: ["sh", "-c", "pytest -q && alembic check"]
+
+volumes:
+  pip-cache:
