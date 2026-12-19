@@ -18,6 +18,7 @@ from datetime import datetime
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Float,
     Boolean,
     DateTime,
     Enum,
@@ -198,6 +199,8 @@ class Vulnerability(Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     severity: Mapped[str] = mapped_column(String(20), default="UNKNOWN")  # LOW|MODERATE|HIGH|CRITICAL|UNKNOWN
     aliases: Mapped[list] = mapped_column(JSON, default=list)
+    cvss_score: Mapped[float | None] = mapped_column(Float)  # base score of the newest CVSS version in the record
+    cvss_vector: Mapped[str | None] = mapped_column(String(200))  # e.g. CVSS:3.1/AV:N/AC:L/...
     published: Mapped[datetime | None] = mapped_column(TS)
     modified: Mapped[datetime | None] = mapped_column(TS)
     fetched_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
@@ -205,6 +208,12 @@ class Vulnerability(Base):
     @property
     def url(self) -> str:
         return f"https://osv.dev/vulnerability/{self.id}"
+
+    @property
+    def cvss_version(self) -> str:
+        """3.1, 4.0, 2.0 or empty."""
+        v = self.cvss_vector or ""
+        return v[5:8] if v.startswith("CVSS:") else ("2.0" if v else "")
 
     @property
     def severity_rank(self) -> int:

@@ -51,6 +51,33 @@ def blocking_vulnerability(ver: PackageVersion | None) -> Vulnerability | None:
     return worst if worst is not None and severity_rank(worst.severity) >= threshold else None
 
 
+def cvss_of(doc: dict) -> tuple[float | None, str | None]:
+    """Base score and vector of the newest CVSS version in an OSV record (4.0 before 3.x before 2.0)."""
+    best: tuple[tuple, float, str] | None = None
+    for s in doc.get("severity") or []:
+        vector = (s.get("score") or "").strip()
+        try:
+            if vector.startswith("CVSS:4"):
+                from cvss import CVSS4
+
+                rank, score = (4, 0), float(CVSS4(vector).base_score)
+            elif vector.startswith("CVSS:3"):
+                from cvss import CVSS3
+
+                rank, score = (3, int(vector[7:8] or 0)), float(CVSS3(vector).scores()[0])
+            elif s.get("type") == "CVSS_V2" and vector:
+                from cvss import CVSS2
+
+                rank, score = (2, 0), float(CVSS2(vector).scores()[0])
+            else:
+                continue
+        except Exception:  # malformed vector
+            continue
+        if len(vector) <= 200 and (best is None or rank > best[0]):
+            best = (rank, score, vector)
+    return (best[1], best[2]) if best else (None, None)
+
+
 def severity_of(doc: dict) -> str:
     """Severity from an OSV record: the database's own label (GHSA) or the highest CVSS score."""
     label = (doc.get("database_specific") or {}).get("severity")
@@ -147,14 +174,17 @@ def scan(session: Session, versions: Iterable[PackageVersion] | None = None, for
         found = client.query(list(by_purl))
         known = {v.id: v for v in session.scalars(select(Vulnerability).where(
             Vulnerability.id.in_({i for ids in found.values() for i in ids} or {""})))}
-        for vid in {i for ids in found.values() for i in ids} - set(known):
+        stale = {v.id for v in known.values() if v.fetched_at is None or v.fetched_at < cutoff}
+        for vid in ({i for ids in found.values() for i in ids} - set(known)) | stale:
             doc = client.get(vid)
+            score, vector = cvss_of(doc)
+            if vid not in known:
+                stats["new_vulnerabilities"] += 1
             known[vid] = session.merge(Vulnerability(
                 id=vid, summary=(doc.get("summary") or doc.get("details") or "")[:500],
-                severity=severity_of(doc), aliases=doc.get("aliases") or [],
+                severity=severity_of(doc), cvss_score=score, cvss_vector=vector, aliases=doc.get("aliases") or [],
                 published=_ts(doc.get("published")), modified=_ts(doc.get("modified")),
                 fetched_at=datetime.now(timezone.utc)))
-            stats["new_vulnerabilities"] += 1
         session.flush()
     except (httpx.HTTPError, ValueError) as e:
         log.warning("OSV lookup failed: %s", e)
@@ -213,6 +243,7 @@ def _notify_new(session: Session, added: dict[PackageVersion, set[str]]) -> None
     for version_id, path in rows:
         ver = by_version[version_id]
         items = sorted(({"id": i, "severity": vulns[i].severity if i in vulns else "UNKNOWN",
+                         "cvss_score": vulns[i].cvss_score if i in vulns else None,
                          "summary": vulns[i].summary[:200] if i in vulns else ""} for i in added[ver]),
                        key=lambda x: -severity_rank(x["severity"]))
         notify.record(session, "vulnerability", {"project": path, "purl": f"{ver.package.key}@{ver.version}",

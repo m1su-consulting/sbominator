@@ -71,8 +71,9 @@ for a ready CI gate.
 ## Vulnerabilities
 
 Every package version is looked up on [OSV.dev](https://osv.dev) (GitHub advisories, PyPA, Go, RustSec and more),
-in the background after each SBOM, and refreshed when older than 24 hours. Known vulnerabilities, with severity,
-show up in API responses (`vulnerabilities` per dependency), on the overview ("Known vulnerabilities in use"), on
+in the background after each SBOM, and refreshed when older than 24 hours. Known vulnerabilities, with severity
+and CVSS base score (`cvss_score`, `cvss_vector`: the newest CVSS version in the record, 4.0 before 3.x before
+2.0), show up in API responses (`vulnerabilities` per dependency), on the overview ("Known vulnerabilities in use"), on
 project pages (filter "Only vulnerable") and per version on the package page.
 
 - Set `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL` to **block** versions with a

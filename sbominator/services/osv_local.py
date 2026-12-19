@@ -182,10 +182,11 @@ def _ecosystem(raw: str) -> str:
 
 
 def _vuln_row(doc: dict, now: datetime) -> dict:
-    from sbominator.services.osv import _ts, severity_of
+    from sbominator.services.osv import _ts, cvss_of, severity_of
 
+    score, vector = cvss_of(doc)
     return {"id": doc["id"], "summary": (doc.get("summary") or doc.get("details") or "")[:500],
-            "severity": severity_of(doc), "aliases": doc.get("aliases") or [],
+            "severity": severity_of(doc), "cvss_score": score, "cvss_vector": vector, "aliases": doc.get("aliases") or [],
             "published": _ts(doc.get("published")), "modified": _ts(doc.get("modified")), "fetched_at": now}
 
 
@@ -197,7 +198,7 @@ def _flush(session: Session, docs: list[dict], now: datetime) -> int:
         return 0
     stmt = insert(Vulnerability).values([_vuln_row(d, now) for d in live])
     session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_={
-        c: stmt.excluded[c] for c in ("summary", "severity", "aliases", "published", "modified", "fetched_at")}))
+        c: stmt.excluded[c] for c in ("summary", "severity", "cvss_score", "cvss_vector", "aliases", "published", "modified", "fetched_at")}))
     affected = []
     for d in live:
         for a in d.get("affected") or []:

@@ -99,7 +99,8 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
     return DependencyResult(
         dep.purl, dep.package_key, dep.version, status.value, new, first_seen,
         pkg.origin.value, reason, note,
-        [{"id": v.id, "severity": v.severity, "summary": v.summary, "aliases": v.aliases, "url": v.url}
+        [{"id": v.id, "severity": v.severity, "cvss_score": v.cvss_score, "cvss_vector": v.cvss_vector,
+          "summary": v.summary, "aliases": v.aliases, "url": v.url}
          for v in vulns],
     )
 

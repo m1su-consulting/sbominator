@@ -110,6 +110,7 @@ dl.meta dd { margin: 0; }
 .foot { max-width: 1200px; margin: 0 auto; padding: 0 24px 32px; color: var(--muted); font-size: 12px; }
 .sev { display: inline-block; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: .03em; margin: 1px 2px 1px 0; white-space: nowrap; text-decoration: none; }
 a.sev:hover { text-decoration: none; filter: brightness(.95); }
+.sev .cvss { font-weight: 600; opacity: .85; margin-left: 2px; }
 .sev-CRITICAL { background: var(--bad); color: #fff; }
 .sev-HIGH { background: #e8590c; color: #fff; }
 .sev-MODERATE { background: var(--new-weak); color: var(--new); border: 1px solid var(--new); }

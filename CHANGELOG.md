@@ -4,6 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- **CVSS** for vulnerabilities: the base score is shown next to each vulnerability in the UI (hover for the
+  vector), and the API gives `cvss_score` and `cvss_vector` per vulnerability. It is the newest CVSS version in
+  the OSV record (4.0 before 3.x before 2.0). Migration 0011. Records fetched before the upgrade are fetched
+  again on the next scan; with an offline OSV database, run `osv-sync` (or `osv-import`) once more. Records
+  from OSV.dev are now also refreshed when older than `SBOMINATOR_OSV_MAX_AGE_HOURS`.
+
 ### Changed
 - Dependencies: the type (maven, npm, ...) is a column of its own and packages are shown without `pkg:type/`,
   e.g. `org.jetbrains.kotlin/kotlin-stdlib`. Packages in the same namespace fold into one row. The list filters
