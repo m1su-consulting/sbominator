@@ -5,7 +5,8 @@
 # wins over this file. Keep passwords out of this file: put them in Docker/Kubernetes secrets, as files named
 # like the variable in /run/secrets (e.g. /run/secrets/SBOMINATOR_OIDC_CLIENT_SECRET), or in variables.
 #
-# Unknown keys are refused at start, so a typo does not go unnoticed. Everything below is optional; the values
+# Top-level keys must come before the first [table]. Unknown keys are refused at start, so a typo does not
+# go unnoticed. Everything below is optional; the values
 # shown are the defaults unless the comment says "example".
 
 # database_url = "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator"  # password: use a secret
@@ -14,6 +15,8 @@
 # max_sbom_bytes = 52428800
 # ingest = "queue"                      # or "inline"
 # block_on_severity = ""                # LOW, MODERATE, HIGH or CRITICAL
+# public_url = "https://sbominator.example.com"   # example; used for links in notifications
+# notification_retention_days = 30
 
 # ---------------------------------------------------------------- sign-in
 # local_login = true                    # username/password sign-in for local accounts
@@ -51,6 +54,15 @@
 # active_directory = true
 # start_tls = false
 # ca_bundle = ""
+
+# ---------------------------------------------------------------- notifications (email settings)
+[smtp]
+# host = "smtp.example.com"                        # example; needed for email notifications
+# port = 587
+# username = ""
+# password: use the secret SBOMINATOR_SMTP_PASSWORD
+# from = "SBOMinator <sbominator@example.com>"     # example
+# security = "starttls"                            # or "ssl" or "none"
 
 # ---------------------------------------------------------------- vulnerabilities
 [osv]

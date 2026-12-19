@@ -76,6 +76,49 @@
 </div>
 
 <div class="card">
+  <h2>Notifications</h2>
+  <p class="muted">Send events to a shared channel: the security team's Slack or Teams channel, an email list, or a webhook (for example into a ticket system). Owners can also turn on email for themselves under Account{% if personal_rules %} ({{ personal_rules }} do){% endif %}. Events that happen together are sent as one message.{% if not settings.public_url %} Set SBOMINATOR_PUBLIC_URL to get links in the messages.{% endif %}</p>
+  {% if new_secret %}
+  <div class="keybox">Signing secret for "{{ new_secret.name }}": {{ new_secret.secret }}</div>
+  <p class="muted">Webhook requests carry <span class="mono">X-SBOMinator-Signature: sha256=HMAC(secret, body)</span>. Copy the secret now; it is not shown again.</p>
+  {% endif %}
+  {% if rules %}
+  <table>
+    <thead><tr><th>Name</th><th>Channel</th><th>Events</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rules %}
+      <tr><td>{{ r.name }}<br><span class="muted mono">{% if r.channel == 'email' %}{{ r.target }}{% else %}{{ r.target.split('/')[2] if '//' in r.target else '' }}{% endif %}</span></td>
+        <td>{{ channels[r.channel] }}</td>
+        <td class="muted">{{ r.kinds|map('replace', '_', ' ')|join(', ') }}{% if r.project_prefix %}<br>projects under <span class="mono">{{ r.project_prefix }}/</span>{% endif %}{% if r.min_severity %}<br>{{ r.min_severity }} or worse{% endif %}<br>{{ digests[r.digest_minutes] }}</td>
+        <td>{% if not r.enabled %}paused{% elif r.last_error %}<span class="badge b-blocked">failing</span><br><span class="muted">{{ r.last_error[:160] }}</span>{% else %}active{% if r.last_sent_at %}<br><span class="muted">sent {{ r.last_sent_at|ago }}</span>{% endif %}{% endif %}</td>
+        <td><div class="row-actions">
+          <form method="post" action="/admin/notifications/{{ r.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Test</button></form>
+          <form method="post" action="/admin/notifications/{{ r.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Pause' if r.enabled else 'Resume' }}</button></form>
+          <form method="post" action="/admin/notifications/{{ r.id }}/delete" data-confirm="Remove {{ r.name }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form>
+        </div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <h3>Add notifications</h3>
+  <form method="post" action="/admin/notifications" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="inline">
+      <input type="text" name="name" placeholder="Name, e.g. Security team in Teams" required maxlength="200" style="flex:1">
+      <select name="channel" aria-label="Channel">{% for k, v in channels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    </div>
+    <input type="text" name="target" placeholder="Webhook URL (https://...), or email addresses separated by commas" required>
+    <div class="inline">{% for k, v in kinds.items() %}<label class="check"><input type="checkbox" name="kinds" value="{{ k }}"{% if k != 'admin' %} checked{% endif %}> {{ v }}</label>{% endfor %}</div>
+    <div class="inline">
+      <input type="text" name="project_prefix" placeholder="Only projects under, e.g. acme/payments (optional)" style="flex:1">
+      <select name="min_severity" aria-label="Vulnerabilities from"><option value="">All vulnerabilities</option><option value="LOW">LOW or worse</option><option value="MODERATE">MODERATE or worse</option><option value="HIGH">HIGH or worse</option><option value="CRITICAL">CRITICAL only</option></select>
+      <select name="digest_minutes" aria-label="How often">{% for k, v in digests.items() %}<option value="{{ k }}">{{ v|capitalize }}</option>{% endfor %}</select>
+    </div>
+    <button class="primary">Add</button>
+  </form>
+</div>
+
+<div class="card">
   <h2>Processing</h2>
   <dl class="meta">
     <dt>Received SBOMs</dt><dd>{% if settings.ingest == 'queue' %}verdict at once, registered by a worker{% if settings.embedded_worker %} (running inside the web process){% endif %}{% else %}registered before answering (SBOMINATOR_INGEST=inline){% endif %}</dd>

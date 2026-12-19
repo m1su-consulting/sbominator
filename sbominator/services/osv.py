@@ -173,8 +173,16 @@ def _scan_local(session: Session, todo: list[PackageVersion], stats: dict) -> di
 
 def _record(session: Session, found: dict[PackageVersion, list[str]], stats: dict) -> dict:
     now = datetime.now(timezone.utc)
+    before: dict[int, set[str]] = {}
+    if found:
+        for vid, vuln in session.execute(select(VersionVulnerability.version_id, VersionVulnerability.vulnerability_id)
+                                         .where(VersionVulnerability.version_id.in_([v.id for v in found]))):
+            before.setdefault(vid, set()).add(vuln)
+    added: dict[PackageVersion, set[str]] = {}
     for ver, vids in found.items():
         ids = sorted(set(vids))
+        if new := set(ids) - before.get(ver.id, set()):
+            added[ver] = new
         session.execute(delete(VersionVulnerability).where(VersionVulnerability.version_id == ver.id))
         if ids:
             session.execute(insert(VersionVulnerability).values(
@@ -183,8 +191,32 @@ def _record(session: Session, found: dict[PackageVersion, list[str]], stats: dic
         ver.vulns_checked_at = now
         session.expire(ver, ["vulnerabilities"])
         stats["checked"] += 1
+    if added:
+        _notify_new(session, added)
     session.commit()
     return stats
+
+
+def _notify_new(session: Session, added: dict[PackageVersion, set[str]]) -> None:
+    """One notification per project that uses a version which just got a vulnerability."""
+    from sbominator.models import Project, ProjectDependency
+    from sbominator.services import notify
+
+    vulns = {v.id: v for v in session.scalars(select(Vulnerability).where(
+        Vulnerability.id.in_({i for ids in added.values() for i in ids})))}
+    by_version = {v.id: v for v in added}
+    rows = session.execute(select(ProjectDependency.version_id, Project.path).join(
+        Project, Project.id == ProjectDependency.project_id).where(
+        ProjectDependency.version_id.in_(list(by_version)),
+        ProjectDependency.last_submission_id == Project.last_submission_id)).all()
+    for version_id, path in rows:
+        ver = by_version[version_id]
+        items = sorted(({"id": i, "severity": vulns[i].severity if i in vulns else "UNKNOWN",
+                         "summary": vulns[i].summary[:200] if i in vulns else ""} for i in added[ver]),
+                       key=lambda x: -severity_rank(x["severity"]))
+        notify.record(session, "vulnerability", {"project": path, "purl": f"{ver.package.key}@{ver.version}",
+                                                 "vulnerabilities": items},
+                      project_path=path, severity=items[0]["severity"])
 
 
 def scan_versions_by_id(version_ids: list[int]) -> None:

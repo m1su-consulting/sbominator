@@ -29,6 +29,12 @@ x-app: &app
     # First start creates the root account with this password; leave it empty and run
     # `docker compose exec api python -m sbominator.cli set-password root` instead.
     SBOMINATOR_INITIAL_ROOT_PASSWORD: ${SBOMINATOR_INITIAL_ROOT_PASSWORD:-}
+    # Notifications, see docs/notifications.md
+    SBOMINATOR_PUBLIC_URL: ${SBOMINATOR_PUBLIC_URL:-}
+    SBOMINATOR_SMTP_HOST: ${SBOMINATOR_SMTP_HOST:-}
+    SBOMINATOR_SMTP_USERNAME: ${SBOMINATOR_SMTP_USERNAME:-}
+    SBOMINATOR_SMTP_PASSWORD: ${SBOMINATOR_SMTP_PASSWORD:-}
+    SBOMINATOR_SMTP_FROM: ${SBOMINATOR_SMTP_FROM:-}
     # Single sign-on and group sync, see docs/sso.md
     SBOMINATOR_OIDC_ISSUER: ${SBOMINATOR_OIDC_ISSUER:-}
     SBOMINATOR_OIDC_CLIENT_ID: ${SBOMINATOR_OIDC_CLIENT_ID:-}

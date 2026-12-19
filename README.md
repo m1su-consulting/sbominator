@@ -24,6 +24,10 @@ from their groups through *group links* that administrators set up on the Admin 
 can be synced from **Keycloak** or **Active Directory** (nested groups included), and people who leave the
 groups are blocked. See [docs/sso.md](docs/sso.md).
 
+Owners get **notifications** about new dependencies, projects that become blocked, new vulnerabilities and
+decisions. They go to Slack, Microsoft Teams, email or a signed webhook, and each owner can also get them by
+email. See [docs/notifications.md](docs/notifications.md).
+
 ## API
 
 Authenticate with an API key (created under **Admin**) in `Authorization: Bearer <key>` or `X-API-Key: <key>`.
@@ -249,6 +253,7 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | empty | Credentials `osv-mirror` uses to upload to the mirror. |
 | `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
 | `SBOMINATOR_OIDC_ISSUER`, `SBOMINATOR_GROUP_SYNC`, `SBOMINATOR_LDAP_*`, ... | empty | Single sign-on and group sync, see [docs/sso.md](docs/sso.md). |
+| `SBOMINATOR_PUBLIC_URL`, `SBOMINATOR_SMTP_*` | empty | Links and email for notifications, see [docs/notifications.md](docs/notifications.md). |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 
 Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS

@@ -183,6 +183,16 @@ class Settings(BaseSettings):
     ldap_start_tls: bool = False
     ldap_ca_bundle: str = ""
 
+    # Notifications to owners (rules are set up on the Admin page and on owners' Account page).
+    public_url: str = ""  # e.g. https://sbominator.example.com, for links in notifications
+    smtp_host: str = ""  # email notifications need this
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""  # e.g. SBOMinator <sbominator@example.com>
+    smtp_security: str = "starttls"  # starttls | ssl | none
+    notification_retention_days: int = 30
+
     @property
     def oidc_enabled(self) -> bool:
         return bool(self.oidc_issuer and self.oidc_client_id)
@@ -202,6 +212,8 @@ class Settings(BaseSettings):
     def validate_for_startup(self) -> None:
         if self.oidc_issuer and not self.oidc_client_id:
             raise RuntimeError("SBOMINATOR_OIDC_CLIENT_ID is required when SBOMINATOR_OIDC_ISSUER is set")
+        if self.smtp_security not in ("starttls", "ssl", "none"):
+            raise RuntimeError("SBOMINATOR_SMTP_SECURITY must be starttls, ssl or none")
         if self.group_sync not in ("", "keycloak", "ldap"):
             raise RuntimeError("SBOMINATOR_GROUP_SYNC must be empty, keycloak or ldap")
         if self.group_sync == "keycloak" and not (self.oidc_enabled and self.oidc_client_secret):
