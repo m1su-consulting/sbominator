@@ -10,12 +10,30 @@
   <span class="brand">SBOM<span>inator</span></span>
   <div class="card">
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    {% if oidc %}
+    <a class="btn primary sso" href="/login/oidc?next={{ next|urlencode }}">{{ oidc_label }}</a>
+    {% endif %}
+    {% if local_login %}
+    {% if oidc %}<div class="or"><span>or with a local account</span></div>{% endif %}
     <form method="post" action="/login" class="stack">
       <input type="hidden" name="next" value="{{ next }}">
-      <label>Username<br><input type="text" name="username" autocomplete="username" autofocus required></label>
+      <label>Username<br><input type="text" name="username" autocomplete="username"{% if not oidc %} autofocus{% endif %} required></label>
       <label>Password<br><input type="password" name="password" autocomplete="current-password" required></label>
-      <button class="primary">Sign in</button>
+      <button class="{{ '' if oidc else 'primary' }}">Sign in</button>
     </form>
+    {% elif root_only %}
+    {% if show_root %}
+    <div class="or"><span>root account</span></div>
+    <form method="post" action="/login" class="stack">
+      <input type="hidden" name="next" value="{{ next }}">
+      <input type="hidden" name="username" value="root">
+      <label>Password for root<br><input type="password" name="password" autocomplete="current-password" autofocus required></label>
+      <button>Sign in as root</button>
+    </form>
+    {% else %}
+    <p class="muted root-link"><a href="/login?root=1&amp;next={{ next|urlencode }}">Sign in as root</a></p>
+    {% endif %}
+    {% endif %}
   </div>
 </div></div>
 </body>

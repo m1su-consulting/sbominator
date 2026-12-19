@@ -1,4 +1,4 @@
-"""Background worker: registers queued SBOMs and keeps vulnerability data fresh.
+"""Background worker: registers queued SBOMs, keeps vulnerability data fresh and syncs groups.
 
 Run as many as you like next to the API: python -m sbominator.worker
 """
@@ -52,6 +52,7 @@ def run(stop: threading.Event | None = None) -> None:
     stop = stop or threading.Event()
     conn = _listen_connection()
     next_scan = 0.0
+    next_group_sync = 0.0
     log.info("Worker started")
     while not stop.is_set():
         try:
@@ -62,6 +63,11 @@ def run(stop: threading.Event | None = None) -> None:
 
                     scan(session)  # versions whose data is older than SBOMINATOR_OSV_MAX_AGE_HOURS
                     next_scan = time.monotonic() + settings.worker_scan_interval_minutes * 60
+                if settings.group_sync and time.monotonic() >= next_group_sync:
+                    from sbominator.services.groupsync import sync_all
+
+                    next_group_sync = time.monotonic() + settings.group_sync_interval_minutes * 60
+                    sync_all(session)  # roles from Keycloak/AD; blocks people who left every linked group
         except Exception:  # noqa: BLE001 - e.g. the database restarting; try again shortly
             log.exception("Worker loop failed")
             handled = 0

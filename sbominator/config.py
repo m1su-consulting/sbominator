@@ -61,11 +61,77 @@ class Settings(BaseSettings):
     # Empty = only report vulnerabilities, never block on them.
     block_on_severity: str = ""
 
+    # Single sign-on with OpenID Connect (Entra ID, Okta, Keycloak, Google, ...). Turned on by setting the issuer.
+    oidc_issuer: str = ""  # e.g. https://login.microsoftonline.com/<tenant>/v2.0
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_scopes: str = "openid profile email"
+    # Claims to read. Entra ID sends group object ids in "groups" (or app roles in "roles").
+    oidc_username_claim: str = "preferred_username"
+    oidc_groups_claim: str = "groups"
+    # Who gets which role is set by administrators on the admin page as group links (group -> role). This list is
+    # the way in for a fresh install: members of these groups become administrators even without a link.
+    sso_admin_groups: str = ""
+    oidc_button_label: str = "Sign in with SSO"
+    # Normally worked out from the request (https://<host>/login/oidc/callback); set it if a proxy hides the host.
+    oidc_redirect_uri: str = ""
+    # Username/password sign-in. Turn off once SSO works (keep one local owner for emergencies if you like:
+    # it still works from the CLI-created account when this is true).
+    local_login: bool = True
+    # The root account (like GitLab's root) is created on first start when there are no users yet. It is an
+    # owner and administrator, needs no group, and can sign in with its password even when
+    # SBOMINATOR_LOCAL_LOGIN=false, so you can always get in. Set false to lock it out too.
+    root_login: bool = True
+    # Password for the root account created on first start. Empty: root has none until `cli set-password root`.
+    initial_root_password: str = ""
+
+    # Group sync: read group membership straight from the directory, at sign-in and every
+    # group_sync_interval_minutes, so roles follow the directory and people who left are blocked without
+    # waiting for them to sign in. "" = only use the groups in the sign-in token.
+    group_sync: str = ""  # "" | keycloak | ldap
+    group_sync_interval_minutes: int = 60
+    # Keycloak: uses the OIDC client's service account (client credentials). Give it the realm-management
+    # roles view-users and query-groups. Worked out from the issuer when empty.
+    keycloak_admin_url: str = ""  # e.g. https://sso.example.com/admin/realms/acme
+    # Active Directory or another LDAP server.
+    ldap_url: str = ""  # ldaps://dc1.example.com:636
+    ldap_bind_dn: str = ""
+    ldap_bind_password: str = ""
+    ldap_user_base: str = ""  # OU=Users,DC=example,DC=com
+    ldap_group_base: str = ""  # nested groups are only followed inside this base
+    ldap_username_attribute: str = "sAMAccountName"  # must equal the SSO username (or userPrincipalName)
+    ldap_user_filter: str = "(objectClass=person)"
+    ldap_active_directory: bool = True  # nested groups and disabled accounts (userAccountControl)
+    ldap_start_tls: bool = False
+    ldap_ca_bundle: str = ""
+
+    @property
+    def oidc_enabled(self) -> bool:
+        return bool(self.oidc_issuer and self.oidc_client_id)
+
+    @staticmethod
+    def _list(raw: str) -> set[str]:
+        return {x.strip() for x in raw.split(",") if x.strip()}
+
+    @property
+    def sso_admin_set(self) -> set[str]:
+        return self._list(self.sso_admin_groups)
+
     @property
     def secure_cookies(self) -> bool:
         return not self.dev_mode
 
     def validate_for_startup(self) -> None:
+        if self.oidc_issuer and not self.oidc_client_id:
+            raise RuntimeError("SBOMINATOR_OIDC_CLIENT_ID is required when SBOMINATOR_OIDC_ISSUER is set")
+        if self.group_sync not in ("", "keycloak", "ldap"):
+            raise RuntimeError("SBOMINATOR_GROUP_SYNC must be empty, keycloak or ldap")
+        if self.group_sync == "keycloak" and not (self.oidc_enabled and self.oidc_client_secret):
+            raise RuntimeError("SBOMINATOR_GROUP_SYNC=keycloak needs the OIDC client id and secret (service account)")
+        if self.group_sync == "ldap" and not (self.ldap_url and self.ldap_user_base):
+            raise RuntimeError("SBOMINATOR_GROUP_SYNC=ldap needs SBOMINATOR_LDAP_URL and SBOMINATOR_LDAP_USER_BASE")
+        if not self.local_login and not self.oidc_enabled:
+            raise RuntimeError("SBOMINATOR_LOCAL_LOGIN=false needs SSO (SBOMINATOR_OIDC_ISSUER) or nobody can sign in")
         if self.ingest not in ("queue", "inline"):
             raise RuntimeError("SBOMINATOR_INGEST must be queue or inline")
         if self.osv_source not in ("api", "local"):

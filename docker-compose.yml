@@ -23,6 +23,23 @@ x-app: &app
     SBOMINATOR_OSV_SOURCE: ${SBOMINATOR_OSV_SOURCE:-api}
     SBOMINATOR_OSV_DOWNLOAD_URL: ${SBOMINATOR_OSV_DOWNLOAD_URL:-https://osv-vulnerabilities.storage.googleapis.com}
     SBOMINATOR_BLOCK_ON_SEVERITY: ${SBOMINATOR_BLOCK_ON_SEVERITY:-}
+    # First start creates the root account with this password; leave it empty and run
+    # `docker compose exec api python -m sbominator.cli set-password root` instead.
+    SBOMINATOR_INITIAL_ROOT_PASSWORD: ${SBOMINATOR_INITIAL_ROOT_PASSWORD:-}
+    # Single sign-on and group sync, see docs/sso.md
+    SBOMINATOR_OIDC_ISSUER: ${SBOMINATOR_OIDC_ISSUER:-}
+    SBOMINATOR_OIDC_CLIENT_ID: ${SBOMINATOR_OIDC_CLIENT_ID:-}
+    SBOMINATOR_OIDC_CLIENT_SECRET: ${SBOMINATOR_OIDC_CLIENT_SECRET:-}
+    SBOMINATOR_SSO_ADMIN_GROUPS: ${SBOMINATOR_SSO_ADMIN_GROUPS:-}
+    SBOMINATOR_LOCAL_LOGIN: ${SBOMINATOR_LOCAL_LOGIN:-true}
+    SBOMINATOR_GROUP_SYNC: ${SBOMINATOR_GROUP_SYNC:-}
+    SBOMINATOR_KEYCLOAK_ADMIN_URL: ${SBOMINATOR_KEYCLOAK_ADMIN_URL:-}
+    SBOMINATOR_LDAP_URL: ${SBOMINATOR_LDAP_URL:-}
+    SBOMINATOR_LDAP_BIND_DN: ${SBOMINATOR_LDAP_BIND_DN:-}
+    SBOMINATOR_LDAP_BIND_PASSWORD: ${SBOMINATOR_LDAP_BIND_PASSWORD:-}
+    SBOMINATOR_LDAP_USER_BASE: ${SBOMINATOR_LDAP_USER_BASE:-}
+    SBOMINATOR_LDAP_GROUP_BASE: ${SBOMINATOR_LDAP_GROUP_BASE:-}
+    SBOMINATOR_LDAP_USERNAME_ATTRIBUTE: ${SBOMINATOR_LDAP_USERNAME_ATTRIBUTE:-sAMAccountName}
 
 services:
   proxy:
@@ -75,7 +92,7 @@ services:
   migrate:
     image: ${SBOMINATOR_IMAGE:-ghcr.io/m1su-consulting/sbominator:latest}
     build: .
-    command: alembic upgrade head
+    command: sh -c "alembic upgrade head && python -m sbominator.cli init"
     restart: "no"
     healthcheck:
       disable: true

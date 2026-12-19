@@ -13,10 +13,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from sbominator import __version__
 from sbominator.config import get_settings
-from sbominator.deps import DB, current_user, current_user_optional, owner_user
+from sbominator.deps import DB, admin_user, current_user, current_user_optional, owner_user
 from sbominator.models import (
     ApiKey,
     AuditEvent,
+    GroupLink,
     NamespaceRule,
     OsvImport,
     RangeRule,
@@ -36,7 +37,13 @@ from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, import_policy
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
-from sbominator.security import MIN_PASSWORD_LENGTH, authenticate_user, create_api_key, hash_password
+from sbominator.security import (
+    MIN_PASSWORD_LENGTH,
+    authenticate_user,
+    create_api_key,
+    hash_password,
+    verify_password,
+)
 from sbominator.throttle import LoginThrottle
 
 router = APIRouter(include_in_schema=False)
@@ -47,6 +54,7 @@ login_throttle = LoginThrottle(_settings.login_max_failures, _settings.login_win
 
 CurrentUser = Annotated[User, Depends(current_user)]
 Owner = Annotated[User, Depends(owner_user)]
+Admin = Annotated[User, Depends(admin_user)]
 
 
 def _ago(dt: datetime | None) -> str:
@@ -103,11 +111,70 @@ def _qs(params: dict, **override) -> str:
 
 
 # ------------------------------------------------------------------ auth
+def _safe_next(next: str | None) -> str:
+    """Only paths on this site: not //host, and not /\\host, which browsers also read as another host."""
+    next = next or "/"
+    if not next.startswith("/") or next.startswith("//") or "\\" in next or not next.isprintable():
+        return "/"
+    return next
+
+
+def _login_page(request: Request, next: str, error: str | None, status: int = 200) -> HTMLResponse:
+    s = get_settings()
+    resp = render(request, "login.html", None, next=next, error=error, oidc=s.oidc_enabled,
+                  oidc_label=s.oidc_button_label, local_login=s.local_login,
+                  root_only=not s.local_login and s.root_login,
+                  show_root=request.query_params.get("root") == "1" or (error is not None and not s.local_login))
+    resp.status_code = status
+    return resp
+
+
 @router.get("/login")
 def login_form(request: Request, user: Annotated[User | None, Depends(current_user_optional)], next: str = "/"):
     if user:
         return RedirectResponse("/", status_code=303)
-    return render(request, "login.html", None, next=next, error=None)
+    return _login_page(request, next, None)
+
+
+@router.get("/login/oidc")
+def oidc_start(request: Request, next: str = "/"):
+    from sbominator.services import oidc
+
+    s = get_settings()
+    if not s.oidc_enabled:
+        raise HTTPException(404)
+    redirect_uri = s.oidc_redirect_uri or str(request.url_for("oidc_callback"))
+    try:
+        url, pending = oidc.start(redirect_uri)
+    except oidc.OidcError as e:
+        return _login_page(request, next, str(e), 502)
+    request.session["oidc"] = {**pending, "next": _safe_next(next)}
+    return RedirectResponse(url, status_code=303)
+
+
+@router.get("/login/oidc/callback", name="oidc_callback")
+def oidc_callback(request: Request, session: DB, code: str = "", state: str = "", error: str = "",
+                  error_description: str = ""):
+    from sbominator.services import oidc
+
+    if not get_settings().oidc_enabled:
+        raise HTTPException(404)
+    pending = request.session.pop("oidc", None)
+    next = (pending or {}).get("next", "/")
+    if error:
+        return _login_page(request, next, f"Sign-in was cancelled or refused: {error_description or error}"[:300], 400)
+    try:
+        claims = oidc.finish(pending, state, code)
+        user = oidc.login(session, oidc.identity(claims))
+    except oidc.OidcError as e:
+        session.rollback()
+        return _login_page(request, next, str(e), 403)
+    request.session.clear()
+    request.session["uid"] = user.id
+    next = _safe_next(next)
+    if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
+        next = "/"
+    return RedirectResponse(next, status_code=303)
 
 
 @router.post("/login")
@@ -115,23 +182,52 @@ def login(
     request: Request, session: DB,
     username: Annotated[str, Form()], password: Annotated[str, Form()], next: Annotated[str, Form()] = "/",
 ):
+    from sbominator.services.bootstrap import ROOT
+
+    s = get_settings()
     username = username.strip()
+    if not s.local_login and not (s.root_login and username == ROOT):
+        return _login_page(request, next, "Sign in with SSO.", 403)
     keys = (f"user:{username.lower()}", f"ip:{request.client.host if request.client else '?'}")
     if login_throttle.blocked(*keys):
-        resp = render(request, "login.html", None, next=next,
-                      error="Too many failed attempts. Wait a while and try again.")
-        resp.status_code = 429
-        return resp
+        return _login_page(request, next, "Too many failed attempts. Wait a while and try again.", 429)
     user = authenticate_user(session, username, password)
     if user is None:
         login_throttle.fail(*keys)
-        return render(request, "login.html", None, next=next, error="Wrong username or password")
+        return _login_page(request, next, "Wrong username or password")
     login_throttle.reset(keys[0])
+    user.last_login_at = datetime.now(timezone.utc)
+    session.commit()
     request.session.clear()
     request.session["uid"] = user.id
-    if not next.startswith("/") or next.startswith("//"):
+    next = _safe_next(next)
+    if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
         next = "/"
     return RedirectResponse(next, status_code=303)
+
+
+@router.get("/account")
+def account(request: Request, user: CurrentUser):
+    return render(request, "account.html", user)
+
+
+@router.post("/account/password", dependencies=[CSRF])
+def account_password(
+    request: Request, session: DB, user: CurrentUser,
+    current: Annotated[str, Form()], new: Annotated[str, Form()], repeat: Annotated[str, Form()],
+):
+    if user.is_sso:
+        return back(request, "/account", "You sign in with SSO: change your password there")
+    if not verify_password(current, user.password_hash):
+        return back(request, "/account", "The current password is wrong")
+    if new != repeat:
+        return back(request, "/account", "The new passwords do not match")
+    if len(new) < MIN_PASSWORD_LENGTH:
+        return back(request, "/account", f"Use at least {MIN_PASSWORD_LENGTH} characters")
+    user.password_hash = hash_password(new)
+    _audit(session, user, "password_changed", "user", user.id, username=user.username)
+    session.commit()
+    return back(request, "/account", "Password changed")
 
 
 @router.post("/logout", dependencies=[CSRF])
@@ -446,22 +542,25 @@ def audit(request: Request, session: DB, user: CurrentUser, page: int = 1):
 
 # ------------------------------------------------------------------ admin
 @router.get("/admin")
-def admin(request: Request, session: DB, user: Owner):
+def admin(request: Request, session: DB, user: Admin):
     users = session.scalars(select(User).order_by(User.username)).all()
     keys = session.scalars(select(ApiKey).order_by(ApiKey.created_at.desc())).all()
     new_key = request.session.pop("new_key", None)
     osv_imports = session.scalars(select(OsvImport).order_by(OsvImport.ecosystem)).all()
+    from sbominator.services.groupsync import last_sync
     from sbominator.services.ingest import stats as ingest_stats
 
+    links = session.scalars(select(GroupLink).order_by(func.lower(GroupLink.group_name))).all()
     return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings(),
-                  osv_imports=osv_imports, queue=ingest_stats(session))
+                  osv_imports=osv_imports, queue=ingest_stats(session), links=links,
+                  last_sync=last_sync(session))
 
 
 @router.post("/admin/users", dependencies=[CSRF])
 def admin_create_user(
-    request: Request, session: DB, user: Owner,
+    request: Request, session: DB, user: Admin,
     username: Annotated[str, Form()], password: Annotated[str, Form()], role: Annotated[str, Form()],
-    display_name: Annotated[str, Form()] = "",
+    display_name: Annotated[str, Form()] = "", is_admin: Annotated[str, Form()] = "",
 ):
     username = username.strip()
     if role not in ("owner", "reporter") or not username or len(password) < MIN_PASSWORD_LENGTH:
@@ -470,29 +569,94 @@ def admin_create_user(
     if session.scalars(select(User).where(User.username == username)).first():
         return back(request, "/admin", f"User {username} already exists")
     u = User(username=username, display_name=display_name or username, password_hash=hash_password(password),
-             role=Role(role))
+             role=Role(role), is_admin=is_admin == "1")
     session.add(u)
     session.flush()
-    _audit(session, user, "user_created", "user", u.id, username=username, role=role)
+    _audit(session, user, "user_created", "user", u.id, username=username, role=role, admin=u.is_admin)
     session.commit()
     return back(request, "/admin", f"Created {role} {username}")
 
 
 @router.post("/admin/users/{user_id}/toggle", dependencies=[CSRF])
-def admin_toggle_user(request: Request, session: DB, user: Owner, user_id: int):
+def admin_toggle_user(request: Request, session: DB, user: Admin, user_id: int):
     u = session.get(User, user_id)
     if u is None:
         raise HTTPException(404)
     if u.id == user.id:
         return back(request, "/admin", "You cannot deactivate yourself")
+    from sbominator.services.bootstrap import is_root
+
+    if is_root(u):
+        return back(request, "/admin", "The root account cannot be deactivated (set SBOMINATOR_ROOT_LOGIN=false "
+                                       "to lock it out)")
     u.is_active = not u.is_active
     _audit(session, user, "user_" + ("activated" if u.is_active else "deactivated"), "user", u.id, username=u.username)
     session.commit()
     return back(request, "/admin", f"{u.username} {'activated' if u.is_active else 'deactivated'}")
 
 
+@router.post("/admin/users/{user_id}/admin", dependencies=[CSRF])
+def admin_toggle_admin(request: Request, session: DB, user: Admin, user_id: int):
+    u = session.get(User, user_id)
+    if u is None:
+        raise HTTPException(404)
+    if u.is_sso:
+        return back(request, "/admin", f"{u.username} signs in with SSO: their rights follow their groups")
+    if u.id == user.id:
+        return back(request, "/admin", "You cannot remove your own administrator rights")
+    from sbominator.services.bootstrap import is_root
+
+    if is_root(u):
+        return back(request, "/admin", "The root account is always an administrator")
+    u.is_admin = not u.is_admin
+    _audit(session, user, "admin_" + ("granted" if u.is_admin else "revoked"), "user", u.id, username=u.username)
+    session.commit()
+    return back(request, "/admin", f"{u.username} is {'now' if u.is_admin else 'no longer'} an administrator")
+
+
+@router.post("/admin/group-links", dependencies=[CSRF])
+def admin_add_group_link(request: Request, session: DB, user: Admin, group_name: Annotated[str, Form()],
+                         role: Annotated[str, Form()]):
+    from sbominator.services.groupsync import LINK_ROLES, normalise
+
+    group_name = group_name.strip()
+    if not group_name or len(group_name) > 500 or role not in LINK_ROLES:
+        return back(request, "/admin", "Give a group and a role")
+    if any(normalise(link.group_name) == normalise(group_name) for link in session.scalars(select(GroupLink))):
+        return back(request, "/admin", f"{group_name} is already linked. Remove it first to change its role.")
+    link = GroupLink(group_name=group_name, role=role, created_by_id=user.id)
+    session.add(link)
+    session.flush()
+    _audit(session, user, "group_link_added", "group_link", link.id, group=group_name, role=role)
+    session.commit()
+    return back(request, "/admin", f"Members of {group_name} now get {role}")
+
+
+@router.post("/admin/group-links/{link_id}/delete", dependencies=[CSRF])
+def admin_delete_group_link(request: Request, session: DB, user: Admin, link_id: int):
+    link = session.get(GroupLink, link_id)
+    if link is None:
+        raise HTTPException(404)
+    _audit(session, user, "group_link_removed", "group_link", link.id, group=link.group_name, role=link.role)
+    session.delete(link)
+    session.commit()
+    return back(request, "/admin", f"Removed the link for {link.group_name}. Members lose it at the next sync "
+                                   "or sign-in.")
+
+
+@router.post("/admin/group-sync", dependencies=[CSRF])
+def admin_group_sync(request: Request, session: DB, user: Admin):
+    from sbominator.services.groupsync import sync_all
+
+    r = sync_all(session)
+    if r["error"]:
+        return back(request, "/admin", f"Group sync failed, nothing changed: {r['error']}")
+    return back(request, "/admin", f"Group sync: {r['checked']} user(s) checked, {r['updated']} updated, "
+                                   f"{r['blocked']} blocked")
+
+
 @router.post("/admin/keys", dependencies=[CSRF])
-def admin_create_key(request: Request, session: DB, user: Owner, name: Annotated[str, Form()],
+def admin_create_key(request: Request, session: DB, user: Admin, name: Annotated[str, Form()],
                      scope: Annotated[str, Form()] = "submit"):
     if not name.strip():
         return back(request, "/admin", "Give the key a name")
@@ -504,7 +668,7 @@ def admin_create_key(request: Request, session: DB, user: Owner, name: Annotated
 
 
 @router.post("/admin/keys/{key_id}/revoke", dependencies=[CSRF])
-def admin_revoke_key(request: Request, session: DB, user: Owner, key_id: int):
+def admin_revoke_key(request: Request, session: DB, user: Admin, key_id: int):
     k = session.get(ApiKey, key_id)
     if k is None:
         raise HTTPException(404)

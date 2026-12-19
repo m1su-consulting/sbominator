@@ -13,10 +13,16 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
 ## Roles
 
-| Role       | Can |
-|------------|-----|
-| `owner`    | Everything a reporter can, plus approve/block packages and versions, manage users and API keys. |
-| `reporter` | View and filter dependencies, projects and history. |
+| Role / right  | Can |
+|---------------|-----|
+| `owner`       | Everything a reporter can, plus approve/block packages, versions and namespaces. |
+| `reporter`    | View and filter dependencies, projects and history. |
+| administrator | Manage users, group links, API keys and settings. Separate from the role: an administrator who is a reporter makes no decisions. The `root` account created on first start is always one. |
+
+People can sign in with **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Their role comes
+from their groups through *group links* that administrators set up on the Admin page, as in GitLab. Groups
+can be synced from **Keycloak** or **Active Directory** (nested groups included), and people who leave the
+groups are blocked. See [docs/sso.md](docs/sso.md).
 
 ## API
 
@@ -176,8 +182,13 @@ echo "SBOMINATOR_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_ur
 echo "POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')" >> .env
 echo "SBOMINATOR_SITE=sbominator.example.com" >> .env   # your host name; default localhost
 docker compose up -d
-docker compose exec api python -m sbominator.cli create-user admin --role owner
+docker compose exec api python -m sbominator.cli set-password root
 ```
+
+The first start creates a **root** account (owner and administrator), like GitLab's. Give it a password as
+above, or set `SBOMINATOR_INITIAL_ROOT_PASSWORD` before the first start. Change it later under your name in the
+top bar. Root needs no SSO group and can still sign in when password sign-in is turned off for everyone else,
+so you can always get in. Lost it? `docker compose exec api python -m sbominator.cli set-password root`.
 
 Caddy gets a certificate for `SBOMINATOR_SITE` automatically (public host names) or uses its own CA
 (`localhost`, internal names; put `tls internal` in `deploy/Caddyfile`, or mount your own certificate). Set
@@ -191,7 +202,8 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
 cp .env.example .env            # adjust database URL; for local use set SBOMINATOR_DEV_MODE=true
 alembic upgrade head
-python -m sbominator.cli create-user admin --role owner
+python -m sbominator.cli init     # creates root
+python -m sbominator.cli set-password root
 python -m sbominator.cli create-api-key "local testing"          # add --scope admin to allow imports
 uvicorn sbominator.main:app --reload
 ```
@@ -222,6 +234,7 @@ uvicorn sbominator.main:app --reload
 | `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | empty | PEM file with the CA that signed the mirror's certificate. |
 | `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | empty | Credentials `osv-mirror` uses to upload to the mirror. |
 | `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
+| `SBOMINATOR_OIDC_ISSUER`, `SBOMINATOR_GROUP_SYNC`, `SBOMINATOR_LDAP_*`, ... | empty | Single sign-on and group sync, see [docs/sso.md](docs/sso.md). |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 
 Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS
