@@ -20,6 +20,7 @@ import jwt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from sbominator import tls
 from sbominator.config import get_settings
 from sbominator.models import AuditEvent, User
 
@@ -35,7 +36,7 @@ class OidcError(Exception):
 
 
 def _http() -> httpx.Client:
-    return httpx.Client(timeout=10, transport=_transport, headers={"User-Agent": "sbominator"})
+    return httpx.Client(timeout=10, transport=_transport, headers={"User-Agent": "sbominator"}, verify=tls.context())
 
 
 def _cached_json(url: str) -> dict:
@@ -48,6 +49,7 @@ def _cached_json(url: str) -> dict:
             r.raise_for_status()
             data = r.json()
     except (httpx.HTTPError, ValueError) as e:
+        log.warning("Single sign-on: %s could not be read: %s", url, e)
         raise OidcError("The sign-in service could not be reached. Try again in a moment.") from e
     _cache[url] = (time.monotonic() + _CACHE_SECONDS, data)
     return data
@@ -129,8 +131,11 @@ def finish(pending: dict | None, state: str, code: str) -> dict:
             r = http.post(doc["token_endpoint"], data=data, headers={"Accept": "application/json"})
             body = r.json() if r.content else {}
     except (httpx.HTTPError, ValueError) as e:
+        log.warning("Single sign-on: the token endpoint could not be reached: %s", e)
         raise OidcError("The sign-in service could not be reached. Try again in a moment.") from e
     if r.status_code != 200 or "id_token" not in body:
+        log.warning("Single sign-on: the token endpoint answered %s: %s", r.status_code,
+                    body.get("error_description") or body.get("error") or "no id_token")
         raise OidcError(f"The sign-in service refused the login ({body.get('error', r.status_code)}).")
     return _verify(body["id_token"], pending["nonce"])
 

@@ -17,6 +17,7 @@
 # block_on_severity = ""                # LOW, MODERATE, HIGH or CRITICAL
 # public_url = "https://sbominator.example.com"   # example; used for links in notifications
 # notification_retention_days = 30
+# ca_bundle = ""                        # PEM with internal CAs, trusted for SSO, Keycloak, LDAP, Nexus, webhooks, email
 
 # ---------------------------------------------------------------- sign-in
 # local_login = true                    # username/password sign-in for local accounts

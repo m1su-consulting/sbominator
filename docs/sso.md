@@ -110,6 +110,12 @@ SBOMINATOR_LDAP_USERNAME_ATTRIBUTE=sAMAccountName   # or userPrincipalName
 SBOMINATOR_LDAP_CA_BUNDLE=/etc/ssl/corp-ca.pem
 ```
 
+`SBOMINATOR_LDAP_CA_BUNDLE` is only needed if the domain controllers' CA isn't already in
+`SBOMINATOR_CA_BUNDLE` (see the installation guide, part 4), which covers Keycloak and every other connection
+too. The URL's host name must be on the domain controller's certificate (e.g. `dc1.corp.example`, not
+`dc1`). Plain `ldap://` only works with `SBOMINATOR_LDAP_START_TLS=true`, since AD refuses simple binds
+without TLS.
+
 | Variable | Default | |
 |----------|---------|---|
 | `SBOMINATOR_LDAP_URL` | empty | `ldaps://` (recommended) or `ldap://` with `SBOMINATOR_LDAP_START_TLS=true`. |

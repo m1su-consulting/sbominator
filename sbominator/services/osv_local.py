@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from univers.version_range import RANGE_CLASS_BY_SCHEMES
 
+from sbominator import tls
 from sbominator.config import get_settings
 from sbominator.models import OsvAffected, OsvImport, Package, PackageVersion, Vulnerability
 from sbominator.services.ranges import scheme_for
@@ -276,7 +277,7 @@ def _http(transport: httpx.BaseTransport | None, username: str = "", password: s
     elif username:
         auth = httpx.BasicAuth(username, password)
     return httpx.Client(timeout=httpx.Timeout(300, connect=10), transport=transport, follow_redirects=True,
-                        headers=headers, auth=auth, verify=get_settings().osv_download_ca_bundle or True)
+                        headers=headers, auth=auth, verify=tls.context(get_settings().osv_download_ca_bundle))
 
 
 def _download_client(transport: httpx.BaseTransport | None) -> httpx.Client:

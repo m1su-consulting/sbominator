@@ -195,6 +195,27 @@ class Keycloak:
 _ldap_connect: Callable | None = None
 
 
+def _tls_class():
+    import ldap3
+
+    class Tls(ldap3.Tls):
+        """ldap3's TLS with SBOMinator's verifying context (sbominator.tls): public CAs, SBOMINATOR_CA_BUNDLE and
+        SBOMINATOR_LDAP_CA_BUNDLE, host name checked during the handshake."""
+
+        def wrap_socket(self, connection, do_handshake=False):
+            from sbominator import tls
+
+            connection.socket = tls.context(self.ca_certs_file or "").wrap_socket(
+                connection.socket, server_side=False, do_handshake_on_connect=do_handshake,
+                server_hostname=connection.server.host)
+
+    return Tls
+
+
+def _Tls(**kwargs):
+    return _tls_class()(**kwargs)
+
+
 class Ldap:
     """Active Directory (nested groups, disabled accounts) or any LDAP server with memberOf."""
 
@@ -206,7 +227,7 @@ class Ldap:
         import ldap3
 
         s = get_settings()
-        tls = ldap3.Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=s.ldap_ca_bundle or None)
+        tls = _Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=s.ldap_ca_bundle or None)
         server = ldap3.Server(s.ldap_url, use_ssl=s.ldap_url.lower().startswith("ldaps://"), tls=tls,
                               get_info=ldap3.NONE, connect_timeout=10)
         bind = ldap3.AUTO_BIND_TLS_BEFORE_BIND if s.ldap_start_tls else ldap3.AUTO_BIND_NO_TLS
