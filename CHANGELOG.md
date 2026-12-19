@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
+Notifications for owners, and a step-by-step installation guide.
+
 **Upgrading (Docker Compose):** the database moved to its own file, `docker-compose.db.yml`. Add
 `COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml` to `.env` to keep using the database container (your
 data stays in the same volume). See `deploy/compose.env.example`.
