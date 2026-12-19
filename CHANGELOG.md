@@ -10,6 +10,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   as you type, and can be filtered by type.
 - New **Rules** page: block or allow a namespace or a package (also one not seen yet) in one place, and see and
   remove every namespace rule, package decision and version rule.
+- Rules page: a package rule can be limited to versions, e.g. `<2.17.1`, `>=2.0.0|<2.17.1` or one version.
 
 ### Fixed
 - The Dependencies list, its status filter, the Overview count and the package page showed a package's own
