@@ -446,8 +446,9 @@ license agreement accepted by an administrator before it accepts uploads. With n
 (`osv-sync --download-only DIR` on one side, `osv-import` on the other). See the README's
 [vulnerability section](../README.md#vulnerabilities).
 
-To **block** vulnerable versions automatically, not only report them, set `SBOMINATOR_BLOCK_ON_SEVERITY` to
-`CRITICAL`, `HIGH`, `MODERATE` or `LOW`.
+By default vulnerabilities are only reported. To **block** vulnerable versions automatically, set
+`SBOMINATOR_BLOCK_ON_SEVERITY` to `CRITICAL`, `HIGH`, `MODERATE` or `LOW`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
+CVSS base score such as `9.0`.
 
 ---
 

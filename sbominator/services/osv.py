@@ -44,11 +44,15 @@ def block_threshold() -> int | None:
 
 
 def blocking_vulnerability(ver: PackageVersion | None) -> Vulnerability | None:
-    threshold = block_threshold()
-    if threshold is None or ver is None:
+    """The worst vulnerability that blocks the version: severity at or above SBOMINATOR_BLOCK_ON_SEVERITY, or a
+    CVSS base score at or above SBOMINATOR_BLOCK_ON_CVSS. None when both are off (the default: only report)."""
+    threshold, cvss = block_threshold(), get_settings().block_on_cvss
+    if (threshold is None and cvss is None) or ver is None:
         return None
-    worst = ver.worst_vulnerability
-    return worst if worst is not None and severity_rank(worst.severity) >= threshold else None
+    hits = [v for v in ver.vulnerabilities
+            if (threshold is not None and severity_rank(v.severity) >= threshold)
+            or (cvss is not None and v.cvss_score is not None and v.cvss_score >= cvss)]
+    return max(hits, key=lambda v: (severity_rank(v.severity), v.cvss_score or 0), default=None)
 
 
 def cvss_of(doc: dict) -> tuple[float | None, str | None]:

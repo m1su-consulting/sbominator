@@ -14,7 +14,8 @@
 # internal_purl_prefixes = ""           # e.g. "pkg:npm/%40acme/,pkg:maven/se.acme"
 # max_sbom_bytes = 52428800
 # ingest = "queue"                      # or "inline"
-# block_on_severity = ""                # LOW, MODERATE, HIGH or CRITICAL
+# block_on_severity = ""                # LOW, MODERATE, HIGH or CRITICAL; empty = only report
+# block_on_cvss = 9.0                   # block on a CVSS base score this high or higher; leave out = off
 # public_url = "https://sbominator.example.com"   # example; used for links in notifications
 # notification_retention_days = 30
 # ca_bundle = ""                        # PEM with internal CAs, trusted for SSO, Keycloak, LDAP, Nexus, webhooks, email

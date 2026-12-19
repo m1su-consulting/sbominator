@@ -71,3 +71,28 @@ def test_cvss_from_offline_import(session, local):  # noqa: F811
     session.expire_all()
     assert session.get(Vulnerability, ANGULAR["id"]).cvss_score is None
     assert session.scalars(select(PackageVersion)).all() == []
+
+
+def test_block_on_cvss_is_off_by_default_and_can_be_turned_on(client, session, api_key, osv_on, monkeypatch):  # noqa: F811
+    from sbominator.config import Settings, get_settings
+
+    h = {"X-API-Key": api_key}
+    client.post("/api/v1/sbom?project=web", content=BOM, headers=h)
+    body = client.post("/api/v1/check", content=BOM, headers=h).json()
+    assert body["verdict"] == "allowed"  # reported only
+
+    monkeypatch.setattr(get_settings(), "block_on_cvss", 7.0)
+    body = client.post("/api/v1/check", content=BOM, headers=h).json()
+    assert body["verdict"] == "blocked"
+    assert body["dependencies"][0]["reason"] == f"vulnerable: {LODASH['id']} (HIGH, CVSS 7.2)"
+
+    monkeypatch.setattr(get_settings(), "block_on_cvss", 9.0)
+    assert client.post("/api/v1/check", content=BOM, headers=h).json()["verdict"] == "allowed"
+
+    make_user(session, "olle", Role.owner)
+    login(client, "olle")
+    assert "CVSS 9.0 or higher" in client.get("/admin").text
+
+    import pytest
+    with pytest.raises(RuntimeError, match="BLOCK_ON_CVSS"):
+        Settings(secret_key="x" * 40, block_on_cvss=11).validate_for_startup()

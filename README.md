@@ -76,8 +76,9 @@ and CVSS base score (`cvss_score`, `cvss_vector`: the newest CVSS version in the
 2.0), show up in API responses (`vulnerabilities` per dependency), on the overview ("Known vulnerabilities in use"), on
 project pages (filter "Only vulnerable") and per version on the package page.
 
-- Set `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL` to **block** versions with a
-  vulnerability at or above that level. An owner can still accept the risk for one exact version with a version rule.
+- By default vulnerabilities are **only reported**, never blocked on. To turn blocking on, set
+  `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
+  CVSS base score such as `9.0`, to **block** versions with a vulnerability at or above it (either one blocks). An owner can still accept the risk for one exact version with a version rule.
 - `POST /api/v1/sbom?project=…&wait_for_vulnerabilities=true` looks them up before answering, so a CI gate sees
   them on the very first run.
 - `python -m sbominator.cli scan-vulns` refreshes everything (e.g. nightly from cron); `--all` re-checks every version.
@@ -144,7 +145,7 @@ Hex, Pub, CRAN and more.
   [univers](https://github.com/aboutcode-org/univers)), and ranges are stored in purl
   [vers](https://github.com/package-url/purl-spec/blob/main/VERSION-RANGE-SPEC.rst) notation.
 - A **version** can override its package (`Block this version` / `Allow this version`) on the package page.
-- Precedence: exact version rule, then a known vulnerability at or above `SBOMINATOR_BLOCK_ON_SEVERITY`, then range rules (a blocking range wins over an allowing one), then the
+- Precedence: exact version rule, then a known vulnerability at or above `SBOMINATOR_BLOCK_ON_SEVERITY` or `SBOMINATOR_BLOCK_ON_CVSS`, then range rules (a blocking range wins over an allowing one), then the
   package's own decision, then the most specific namespace rule, then the default (allowed).
 - Every decision is logged with who, when and the note, under **History**.
 - Decisions can be exported and imported as JSON (`sbominator-policy` format) under **Admin** or through the API,
@@ -242,6 +243,7 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_PUBLIC_URL`, `SBOMINATOR_SMTP_*` | empty | Links and email for notifications, see [docs/notifications.md](docs/notifications.md). |
 | `SBOMINATOR_CA_BUNDLE` | empty | PEM file with internal CAs to trust, on top of the public ones, for every outgoing connection: SSO, Keycloak, LDAP, the OSV mirror, webhooks and email. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
+| `SBOMINATOR_BLOCK_ON_CVSS` | empty | A CVSS base score (0.1-10.0), e.g. `9.0`: block versions with a vulnerability scoring this or higher. Empty only reports. |
 
 Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS
 unless `SBOMINATOR_DEV_MODE=true`. Login throttling is kept in memory per process; if you run several
