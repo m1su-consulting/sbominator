@@ -4,6 +4,18 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Changed
+- Dependencies: the type (maven, npm, ...) is a column of its own and packages are shown without `pkg:type/`,
+  e.g. `org.jetbrains.kotlin/kotlin-stdlib`. Packages in the same namespace fold into one row. The list filters
+  as you type, and can be filtered by type.
+- New **Rules** page: block or allow a namespace or a package (also one not seen yet) in one place, and see and
+  remove every namespace rule, package decision and version rule.
+
+### Fixed
+- The Dependencies list, its status filter, the Overview count and the package page showed a package's own
+  status and ignored namespace rules, so blocking e.g. maven `ch` did not show on the packages under it (the
+  CI verdict was already right).
+
 ### Added
 - Demo: Java projects with Maven and Gradle dependencies (among them Log4Shell, Spring4Shell and Text4Shell
   versions, and in-house `com.acme` libraries); the demo mirrors Maven vulnerability data as well.

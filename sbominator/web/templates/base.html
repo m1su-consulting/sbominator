@@ -15,6 +15,7 @@
     <a href="/" class="{{ 'active' if nav_path == '/' }}">Overview</a>
     <a href="/packages" class="{{ 'active' if nav_path.startswith('/packages') }}">Dependencies</a>
     <a href="/tree" class="{{ 'active' if nav_path.startswith('/tree') }}">Namespaces</a>
+    <a href="/rules" class="{{ 'active' if nav_path.startswith('/rules') }}">Rules</a>
     <a href="/projects" class="{{ 'active' if nav_path.startswith('/projects') }}">Projects</a>
     <a href="/audit" class="{{ 'active' if nav_path.startswith('/audit') }}">History</a>
     {% if user.is_admin %}<a href="/admin" class="{{ 'active' if nav_path.startswith('/admin') }}">Admin</a>{% endif %}

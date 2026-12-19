@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from sbominator.models import InternalNamespace, NamespaceRule, Origin, Package
+from sbominator.models import InternalNamespace, NamespaceRule, Origin, Package, Status
 
 _DOT_TYPES = {"maven", "nuget", "gradle"}
 
@@ -112,6 +112,15 @@ def new_clause(session: Session):
 
 def is_new(pkg: Package) -> bool:
     return pkg.reviewed_at is None and most_specific(rules_for_package(pkg), pkg) is None
+
+
+def effective(pkg: Package, rules: list[NamespaceRule] | None = None) -> tuple[Status, NamespaceRule | None]:
+    """The status that applies to the package: its own decision, else the most specific namespace rule above it,
+    else its default. Also returns the namespace rule when that is what decides."""
+    if pkg.reviewed_at is not None:
+        return pkg.status, None
+    rule = most_specific(rules if rules is not None else rules_for_package(pkg), pkg)
+    return (rule.status, rule) if rule else (pkg.status, None)
 
 
 # ------------------------------------------------------------------ in-house namespaces

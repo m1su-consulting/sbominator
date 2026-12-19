@@ -1,12 +1,19 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, new_badge, origin %}
 {% block title %}Dependencies{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Dependencies</h1><p class="sub">{{ total }} package{{ '' if total == 1 else 's' }} match.</p></div>
+  <div><h1>Dependencies</h1>
+    <p class="sub">Every package seen in an SBOM. The status is the one that applies: the package's own decision, or else the
+      rule on a namespace above it.{% if user.role == Role.owner %} To block or allow a whole namespace, or a package that
+      hasn't shown up yet, use <a href="/rules">Rules</a>.{% endif %}</p>
+  </div>
 </div>
-<form class="filters" method="get">
-  <input type="search" name="q" value="{{ params.q }}" placeholder="Search purl or note…">
+<form class="filters" method="get" action="/packages" data-live-filter="#results">
+  <input type="search" name="q" value="{{ params.q }}" placeholder="Search, e.g. log4j or org.springframework" autofocus>
+  <select name="type">
+    <option value="">Any type</option>
+    {% for t in types %}<option value="{{ t }}" {{ 'selected' if params.type == t }}>{{ t }}</option>{% endfor %}
+  </select>
   <input type="text" name="project" value="{{ params.project }}" placeholder="Project path, e.g. acme/">
   <select name="status">
     <option value="">Any status</option>
@@ -19,52 +26,8 @@
     <option value="third_party" {{ 'selected' if params.origin == 'third_party' }}>Third-party</option>
   </select>
   <label class="check"><input type="checkbox" name="new" value="1" {{ 'checked' if params.new == '1' }}> Only new</label>
-  <button>Filter</button>
-  {% if params.values()|select|list %}<a href="/packages" class="muted">Clear</a>{% endif %}
+  <noscript><button>Filter</button></noscript>
+  <a href="/packages" class="muted" data-clear {{ 'hidden' if not params.values()|select|list }}>Clear</a>
 </form>
-
-<div class="card flush">
-<form method="post" action="/packages/review">
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <input type="hidden" name="return_to" value="{{ request.url.path }}{{ qs(params, page=page if page > 1 else None) }}">
-  {% if user.role == Role.owner %}
-  <div class="bulk">
-    <span class="muted"><span data-selected-count>0</span> selected</span>
-    <input type="text" name="note" placeholder="Note / reason (optional)">
-    <button class="ok small" name="action" value="allowed">Approve</button>
-    <button class="bad small" name="action" value="blocked" data-confirm="Block the selected packages?">Block</button>
-  </div>
-  {% endif %}
-  <table>
-    <thead><tr>
-      {% if user.role == Role.owner %}<th style="width:32px"><input type="checkbox" data-select-all aria-label="Select all"></th>{% endif %}
-      <th>Package</th><th>Origin</th><th>Status</th><th class="num">Projects</th><th>First seen</th><th>Note</th>
-    </tr></thead>
-    <tbody>
-    {% for p, n in rows %}
-      <tr class="{{ 'is-new' if p.is_new }}">
-        {% if user.role == Role.owner %}<td><input type="checkbox" name="ids" value="{{ p.id }}" aria-label="Select {{ p.key }}"></td>{% endif %}
-        <td><a href="/packages/{{ p.id }}" class="mono">{{ p.key|purl }}</a> {{ new_badge(p) }}</td>
-        <td>{{ origin(p.origin) }}</td>
-        <td>{{ status(p.status) }}</td>
-        <td class="num">{{ n }}</td>
-        <td class="muted">{{ p.first_seen_at|ago }}</td>
-        <td class="muted">{{ p.note|truncate(60) }}</td>
-      </tr>
-    {% else %}
-      <tr><td colspan="7" class="empty">No packages match.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</form>
-{% if total > page_size %}
-<div class="pager">
-  <span>Page {{ page }} of {{ ((total - 1) // page_size) + 1 }}</span>
-  <span class="inline">
-    {% if page > 1 %}<a class="btn small" href="{{ qs(params, page=page - 1) }}">Previous</a>{% endif %}
-    {% if page * page_size < total %}<a class="btn small" href="{{ qs(params, page=page + 1) }}">Next</a>{% endif %}
-  </span>
-</div>
-{% endif %}
-</div>
+<div id="results">{% include "_packages_results.html" %}</div>
 {% endblock %}

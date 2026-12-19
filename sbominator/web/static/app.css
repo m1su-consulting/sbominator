@@ -121,3 +121,23 @@ a.sev:hover { text-decoration: none; filter: brightness(.95); }
 .login .or::before, .login .or::after { content: ""; flex: 1; border-top: 1px solid var(--line, #e5e7eb); }
 .login .root-link { text-align: center; margin: 14px 0 0; font-size: 13px; }
 .who a.me { color: inherit; }
+
+/* Dependencies: foldable namespaces */
+.badge.b-type { background: var(--accent-weak); color: var(--accent); text-transform: none; font-weight: 500; }
+.tree-table tbody.group:not(.is-open) tr.child { display: none; }
+.tree-table tr.group-head td { background: rgba(127,127,127,.06); }
+.tree-table tr.child td:nth-child(3) { padding-left: 32px; }
+button.fold { background: none; border: 0; padding: 0; margin-right: 8px; color: inherit; font: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; }
+button.fold .chev { display: inline-block; width: 0; height: 0; border-left: 5px solid currentColor;
+  border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .12s; }
+button.fold[aria-expanded="true"] .chev { transform: rotate(90deg); }
+
+/* Rules page */
+.rule-form { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.rule-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.rule-form label.grow { flex: 1 1 260px; }
+.rule-form fieldset.seg { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.rule-form fieldset.seg legend { color: var(--muted); padding: 0; margin-bottom: 4px; }
+.rule-form fieldset.seg label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
+.small { font-size: 13px; }

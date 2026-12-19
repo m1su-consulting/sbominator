@@ -26,9 +26,9 @@ def test_reporter_can_view_and_filter_but_not_decide(client, session, api_key):
     _seed(client, api_key)
     csrf = login(client, "rita")
     page = client.get("/packages?project=acme/").text
-    assert "pkg:npm/lodash" in page and "pkg:pypi/requests" not in page
-    assert "NEW" in page and "Approve" not in page
-    assert "pkg:pypi/requests" in client.get("/packages?project=other").text
+    assert ">lodash<" in page and ">requests<" not in page
+    assert "NEW" in page and "Block selected" not in page
+    assert ">requests<" in client.get("/packages?project=other").text
     assert "acme/payments/api" in client.get("/projects?q=acme").text
     assert client.get("/admin").status_code == 403
     pkg = session.scalars(select(Package)).first()

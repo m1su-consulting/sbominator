@@ -1,0 +1,55 @@
+{% from "_macros.html" import status as status_badge, origin %}
+<p class="sub">{{ total }} package{{ '' if total == 1 else 's' }}{% if shown < total %}, showing the first {{ shown }}: narrow the filter to see the rest{% endif %}.
+  {% if groups|length > 1 %}<a href="#" data-expand-all>Expand all</a> · <a href="#" data-collapse-all>Collapse all</a>{% endif %}</p>
+<div class="card flush">
+<form method="post" action="/packages/review">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="return_to" value="/packages{{ qs(params) }}">
+  {% if user.role == Role.owner %}
+  <div class="bulk">
+    <span class="muted"><span data-selected-count>0</span> selected</span>
+    <input type="text" name="note" placeholder="Reason (optional)">
+    <button class="ok small" name="action" value="allowed">Allow selected</button>
+    <button class="bad small" name="action" value="blocked" data-confirm="Block the selected packages?">Block selected</button>
+  </div>
+  {% endif %}
+  <table class="tree-table">
+    <thead><tr>
+      {% if user.role == Role.owner %}<th style="width:32px"><input type="checkbox" data-select-all aria-label="Select all"></th>{% endif %}
+      <th style="width:90px">Type</th><th>Package</th><th>Origin</th><th>Status</th><th class="num">Projects</th><th>First seen</th><th>Note</th>
+    </tr></thead>
+    {% for g in groups %}
+    {% set foldable = g.namespace and g.rows|length > 1 %}
+    <tbody class="group {{ 'is-open' if expanded or not foldable }}" data-group>
+      {% if foldable %}
+      <tr class="group-head {{ 'is-new' if g.new }}">
+        {% if user.role == Role.owner %}<td><input type="checkbox" data-select-group aria-label="Select everything in {{ g.namespace }}"></td>{% endif %}
+        <td><span class="badge b-type">{{ g.type }}</span></td>
+        <td><button type="button" class="fold" data-fold aria-expanded="{{ 'true' if expanded else 'false' }}">
+              <span class="chev" aria-hidden="true"></span><span class="mono">{{ g.namespace }}</span></button>
+            <span class="muted">{{ g.rows|length }} packages{% if g.new %} · {{ g.new }} new{% endif %}{% if g.blocked %} · {{ g.blocked }} blocked{% endif %}</span></td>
+        <td></td>
+        <td>{% if g.rule %}{{ status_badge(g.rule.status) }} <span class="muted">namespace rule</span>{% endif %}</td>
+        <td colspan="3"></td>
+      </tr>
+      {% endif %}
+      {% for r in g.rows %}
+      <tr class="{{ 'is-new' if r.new }} {{ 'child' if foldable }}">
+        {% if user.role == Role.owner %}<td><input type="checkbox" name="ids" value="{{ r.pkg.id }}" aria-label="Select {{ r.pkg.display_name }}"></td>{% endif %}
+        <td>{% if not foldable %}<span class="badge b-type">{{ r.pkg.purl_type }}</span>{% endif %}</td>
+        <td><a href="/packages/{{ r.pkg.id }}" class="mono">{% if foldable %}{{ r.pkg.name|purl }}{% else %}{{ r.pkg.display_name }}{% endif %}</a>
+          {% if r.new %}<span class="badge b-new">NEW</span>{% endif %}</td>
+        <td>{{ origin(r.pkg.origin) }}</td>
+        <td>{{ status_badge(r.status) }}{% if r.rule %} <span class="muted" title="Decided by the rule on {{ r.rule.prefix }}">via {{ r.rule.prefix }}</span>{% endif %}</td>
+        <td class="num">{{ r.projects }}</td>
+        <td class="muted">{{ r.pkg.first_seen_at|ago }}</td>
+        <td class="muted">{{ (r.pkg.note or (r.rule.note if r.rule else ''))|truncate(60) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% else %}
+    <tbody><tr><td colspan="8" class="empty">No packages match.</td></tr></tbody>
+    {% endfor %}
+  </table>
+</form>
+</div>
