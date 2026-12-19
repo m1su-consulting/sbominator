@@ -21,6 +21,11 @@ GitLab's LDAP and OIDC group sync does:
 | `owner` | Everything a reporter can, plus allow and block packages, versions and namespaces, and import decisions. |
 | administrator | Manage users, group links, API keys and settings. It is separate from the role, so an administrator who is a reporter runs the system but makes no decisions. |
 
+The settings below are shown as environment variables. They work just as well in the config file
+(`[oidc] issuer`, `[ldap] url`, `[group_sync] source`, ...; see [config.example.toml](../config.example.toml)),
+and secrets such as `SBOMINATOR_OIDC_CLIENT_SECRET` and `SBOMINATOR_LDAP_BIND_PASSWORD` can be files in
+`/run/secrets`.
+
 ## The root account
 
 The first start creates a local `root` account (owner and administrator), as in GitLab. Its password is

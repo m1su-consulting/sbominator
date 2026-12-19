@@ -213,6 +213,20 @@ uvicorn sbominator.main:app --reload
 
 ### Configuration
 
+Set things as environment variables, in a config file, or both. For each setting the first of these wins:
+
+1. the environment variable `SBOMINATOR_<NAME>` (an empty variable counts as not set)
+2. `.env` in the working directory
+3. a secret file named `SBOMINATOR_<NAME>` in `/run/secrets` (Docker/Kubernetes secrets; change the folder
+   with `SBOMINATOR_SECRETS_DIR`). Use this for passwords and keys so they stay out of the environment.
+4. the config file `/etc/sbominator/config.toml` (or `SBOMINATOR_CONFIG_FILE`). Start from
+   [config.example.toml](config.example.toml). Tables group settings: `[oidc] issuer` is
+   `SBOMINATOR_OIDC_ISSUER`. Unknown keys stop the start, so typos are caught. With Docker Compose, put it in
+   `config/config.toml`.
+5. the default
+
+Users, group links and decisions are kept in the database and managed in the UI, not in configuration.
+
 | Variable | Default | |
 |----------|---------|---|
 | `SBOMINATOR_DATABASE_URL` | `postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator` | |

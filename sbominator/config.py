@@ -1,10 +1,88 @@
-from functools import lru_cache
+"""Settings.
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+Where a value comes from, first match wins:
+
+1. an environment variable ``SBOMINATOR_<NAME>`` (an empty one counts as not set)
+2. ``.env`` in the working directory
+3. a file named ``SBOMINATOR_<NAME>`` in ``SBOMINATOR_SECRETS_DIR`` (default ``/run/secrets``: Docker and
+   Kubernetes secrets), so passwords need not be in the environment
+4. the config file ``SBOMINATOR_CONFIG_FILE`` (default ``/etc/sbominator/config.toml``), see
+   ``config.example.toml``
+5. the defaults below
+"""
+
+import os
+import tomllib
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from pydantic.fields import FieldInfo
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
+
+DEFAULT_CONFIG_FILE = "/etc/sbominator/config.toml"
+DEFAULT_SECRETS_DIR = "/run/secrets"
+# [group_sync] source = "keycloak" reads better than group_sync = "keycloak"
+_RENAMED = {"group_sync_source": "group_sync"}
+
+
+def config_file_path() -> Path | None:
+    """The config file to read, or None. A file named explicitly must exist; the default one may be missing."""
+    named = os.environ.get("SBOMINATOR_CONFIG_FILE", "").strip()
+    if named:
+        path = Path(named)
+        if not path.is_file():
+            raise RuntimeError(f"SBOMINATOR_CONFIG_FILE={named} does not exist")
+        return path
+    path = Path(DEFAULT_CONFIG_FILE)
+    return path if path.is_file() else None
+
+
+def flatten(doc: dict, path: str = "config file") -> dict[str, Any]:
+    """[oidc] issuer = "..." becomes oidc_issuer; top-level keys stay as they are."""
+    out: dict[str, Any] = {}
+    for key, value in doc.items():
+        if isinstance(value, dict):
+            for sub, inner in value.items():
+                if isinstance(inner, dict):
+                    raise RuntimeError(f"{path}: [{key}.{sub}] is nested too deep")
+                out[_RENAMED.get(f"{key}_{sub}", f"{key}_{sub}")] = inner
+        else:
+            out[key] = value
+    return out
+
+
+class TomlFileSource(PydanticBaseSettingsSource):
+    def __init__(self, settings_cls: type[BaseSettings]):
+        super().__init__(settings_cls)
+        self.values: dict[str, Any] = {}
+        path = config_file_path()
+        if path is None:
+            return
+        try:
+            doc = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError) as e:
+            raise RuntimeError(f"Cannot read {path}: {e}") from e
+        self.values = flatten(doc, str(path))
+        unknown = sorted(set(self.values) - set(settings_cls.model_fields))
+        if unknown:  # a typo would otherwise be ignored without a word
+            raise RuntimeError(f"{path}: unknown setting(s): {', '.join(unknown)}")
+
+    def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
+        return self.values.get(field_name), field_name, False
+
+    def __call__(self) -> dict[str, Any]:
+        return {k: v for k, v in self.values.items() if v is not None}
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SBOMINATOR_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="SBOMINATOR_", env_file=".env", extra="ignore",
+                                      env_ignore_empty=True)
+
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings, dotenv_settings,
+                                   file_secret_settings):
+        return init_settings, env_settings, dotenv_settings, file_secret_settings, TomlFileSource(settings_cls)
 
     database_url: str = "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator"
     # Connections per process: pool size plus overflow. Keep (pool + overflow) x processes below Postgres'
@@ -152,4 +230,5 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    secrets = os.environ.get("SBOMINATOR_SECRETS_DIR", "").strip() or DEFAULT_SECRETS_DIR
+    return Settings(_secrets_dir=secrets) if Path(secrets).is_dir() else Settings()

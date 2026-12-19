@@ -21,6 +21,9 @@ existing administrator plays that part.
   `set-password`, and an Account page to change your password.
 - Administrator right, separate from the role: administrators manage users, group links, keys and
   settings, and owners decide on dependencies.
+- Optional config file `/etc/sbominator/config.toml` (`SBOMINATOR_CONFIG_FILE`) with tables per area, and
+  secrets read from files in `/run/secrets` (`SBOMINATOR_SECRETS_DIR`). Environment variables still win.
+  Empty variables now count as not set. See `config.example.toml`.
 
 ### Changed
 - Image tags: `latest` now points at the newest release; builds of `main` are tagged `edge`.

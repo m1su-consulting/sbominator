@@ -3,12 +3,15 @@
 #   docker compose up -d                      # start everything
 #   docker compose up -d --scale worker=3     # more workers when many SBOMs arrive
 #
-# Settings come from .env next to this file (see .env.example). See docs/architecture.md for the picture.
+# Settings come from .env next to this file (see .env.example), or from config/config.toml (copy
+# config.example.toml there). See docs/architecture.md for the picture.
 
 x-app: &app
   image: ${SBOMINATOR_IMAGE:-ghcr.io/m1su-consulting/sbominator:latest}
   build: .
   restart: unless-stopped
+  volumes: &config
+    - ${SBOMINATOR_CONFIG_DIR:-./config}:/etc/sbominator:ro   # config.toml, if you use one
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -94,6 +97,7 @@ services:
     build: .
     command: sh -c "alembic upgrade head && python -m sbominator.cli init"
     restart: "no"
+    volumes: *config
     healthcheck:
       disable: true
     depends_on:

@@ -1,0 +1,80 @@
+# SBOMinator configuration file.
+#
+# Mount it at /etc/sbominator/config.toml (or point SBOMINATOR_CONFIG_FILE at it). Every setting can also be
+# an environment variable: [oidc] issuer here is SBOMINATOR_OIDC_ISSUER. A variable that is set (and not empty)
+# wins over this file. Keep passwords out of this file: put them in Docker/Kubernetes secrets, as files named
+# like the variable in /run/secrets (e.g. /run/secrets/SBOMINATOR_OIDC_CLIENT_SECRET), or in variables.
+#
+# Unknown keys are refused at start, so a typo does not go unnoticed. Everything below is optional; the values
+# shown are the defaults unless the comment says "example".
+
+# database_url = "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator"  # password: use a secret
+# secret_key = ""                       # required, 32+ random characters: use a secret
+# internal_purl_prefixes = ""           # e.g. "pkg:npm/%40acme/,pkg:maven/se.acme"
+# max_sbom_bytes = 52428800
+# ingest = "queue"                      # or "inline"
+# block_on_severity = ""                # LOW, MODERATE, HIGH or CRITICAL
+
+# ---------------------------------------------------------------- sign-in
+# local_login = true                    # username/password sign-in for local accounts
+# root_login = true                     # root may sign in with its password even when local_login = false
+# initial_root_password = ""            # use a secret
+
+[oidc]
+# issuer = "https://sso.example.com/realms/acme"   # example; setting it turns single sign-on on
+# client_id = "sbominator"                         # example
+# client_secret: use the secret SBOMINATOR_OIDC_CLIENT_SECRET
+# scopes = "openid profile email"
+# username_claim = "preferred_username"
+# groups_claim = "groups"
+# button_label = "Sign in with SSO"
+# redirect_uri = ""                                # worked out from the request
+
+[sso]
+# admin_groups = "sbominator-admins"               # example; members are always administrators
+
+[group_sync]
+# source = ""                                      # "keycloak" or "ldap"
+# interval_minutes = 60
+
+[keycloak]
+# admin_url = ""                                   # worked out from the OIDC issuer
+
+[ldap]
+# url = "ldaps://dc1.corp.example:636"             # example
+# bind_dn = "CN=svc-sbominator,OU=Service,DC=corp,DC=example"   # example
+# bind_password: use the secret SBOMINATOR_LDAP_BIND_PASSWORD
+# user_base = "OU=Users,DC=corp,DC=example"        # example
+# group_base = "OU=Groups,DC=corp,DC=example"      # example
+# username_attribute = "sAMAccountName"
+# user_filter = "(objectClass=person)"
+# active_directory = true
+# start_tls = false
+# ca_bundle = ""
+
+# ---------------------------------------------------------------- vulnerabilities
+[osv]
+# enabled = true
+# source = "api"                                   # or "local" (airgapped, see README)
+# timeout_seconds = 10
+# max_age_hours = 24
+# download_url = "https://osv-vulnerabilities.storage.googleapis.com"   # or your Nexus raw repository
+# download_username = ""
+# download_ca_bundle = ""
+# download_password / download_token / upload_password / upload_token: use secrets
+
+# ---------------------------------------------------------------- tuning
+[db]
+# pool_size = 10
+# max_overflow = 10
+
+[worker]
+# poll_seconds = 5
+# scan_interval_minutes = 60
+
+[session]
+# max_age_seconds = 28800
+
+[login]
+# max_failures = 5
+# window_seconds = 900
