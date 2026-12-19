@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- Demo: Java projects with Maven and Gradle dependencies (among them Log4Shell, Spring4Shell and Text4Shell
+  versions, and in-house `com.acme` libraries); the demo mirrors Maven vulnerability data as well.
+
 ### Fixed
 - The demo's Nexus did not start on Apple silicon Macs (the image was Intel only and ran emulated).
   The demo now uses Nexus 3.99.2, which runs natively on ARM; it needs its EULA accepted, which you do by
