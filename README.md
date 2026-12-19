@@ -160,13 +160,13 @@ Hex, Pub, CRAN and more.
 
 ## Running
 
-With the published image (each release is tagged with its version, e.g. `:0.1.0`; `latest` is the newest release and `edge` follows `main`):
+With the published image (each release is tagged with its version, e.g. `:0.3.0`; `latest` is the newest release and `edge` follows `main`):
 
 ```sh
 docker run -d -p 8000:8000 \
   -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://user:pass@dbhost:5432/sbominator \
   -e SBOMINATOR_SECRET_KEY=<at least 32 random characters> \
-  ghcr.io/m1su-consulting/sbominator:0.1.0
+  ghcr.io/m1su-consulting/sbominator:0.3.0
 ```
 
 Migrations run automatically when the container starts.

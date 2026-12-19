@@ -4,7 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
-**Upgrading:** migration 0009 makes every existing owner an administrator, so nothing changes until you
+## [0.3.0] - 2026-12-19
+
+Single sign-on with roles from groups (Keycloak, Active Directory, Entra ID), a separate administrator
+right, a root account, and an optional config file.
+
+**Upgrading from 0.1.0:** migration 0009 makes every existing owner an administrator, so nothing changes until you
 want it to. Existing installs get no root account (it is only created when there are no users); an
 existing administrator plays that part.
 
