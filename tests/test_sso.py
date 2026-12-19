@@ -511,3 +511,10 @@ def test_sso_user_has_no_password_to_change(client, session, idp):
     csrf = __import__("re").search(r'name="csrf" value="([^"]+)"', page).group(1)
     r = client.post("/account/password", data={"csrf": csrf, "current": "!sso", "new": "x" * 12, "repeat": "x" * 12})
     assert "change your password there" in r.text
+
+
+def test_cli_length_message_matches_the_rule():
+    from sbominator.cli import TOO_SHORT
+    from sbominator.security import MIN_PASSWORD_LENGTH
+
+    assert f" {MIN_PASSWORD_LENGTH} " in TOO_SHORT

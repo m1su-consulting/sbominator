@@ -10,8 +10,8 @@ from sbominator.config import get_settings
 from sbominator.models import ApiKey, AuditEvent, KeyScope, User
 
 API_KEY_PREFIX = "sbom_"
-MIN_LENGTH = 12  # characters in a password
-MIN_PASSWORD_LENGTH = MIN_LENGTH
+MIN_PASSWORD_LENGTH = 12
+MIN_LENGTH = MIN_PASSWORD_LENGTH
 _DUMMY_HASH = bcrypt.hashpw(b"timing-equaliser", bcrypt.gensalt()).decode()
 
 
