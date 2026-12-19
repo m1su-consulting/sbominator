@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
@@ -288,7 +289,10 @@ def logout(request: Request):
 @router.get("/")
 def dashboard(request: Request, session: DB, user: CurrentUser):
     new_count = session.scalar(select(func.count()).select_from(Package).where(new_clause(session)))
-    blocked_pkgs = session.scalar(select(func.count()).select_from(Package).where(Package.status == Status.blocked))
+    # blocked by their own decision, or undecided and under a blocking namespace rule (the most specific one wins)
+    rules = {t: ns.rules_for(session, t) for t in session.scalars(select(Package.purl_type).distinct())}
+    blocked_pkgs = sum(ns.effective(p, rules.get(p.purl_type, []))[0] == Status.blocked
+                       for p in session.scalars(select(Package)))
     total_pkgs = session.scalar(select(func.count()).select_from(Package))
     project_count = session.scalar(select(func.count()).select_from(Project))
     stats = _live_project_stats(session)
@@ -352,12 +356,45 @@ def _live_project_stats(session: Session, project_ids: list[int] | None = None) 
     return stats
 
 
+PACKAGE_LIMIT = 2000  # rows shown on the Dependencies page; narrow the filter to see the rest
+
+
+@dataclass
+class PackageGroup:
+    """The packages of one namespace (a maven groupId, an npm scope, ...), shown as one foldable row."""
+    type: str
+    namespace: str
+    rows: list = field(default_factory=list)
+    rule: NamespaceRule | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.type}:{self.namespace}"
+
+    @property
+    def new(self) -> int:
+        return sum(1 for r in self.rows if r.new)
+
+    @property
+    def blocked(self) -> int:
+        return sum(1 for r in self.rows if r.status == Status.blocked)
+
+
+@dataclass
+class PackageRow:
+    pkg: Package
+    projects: int
+    status: Status
+    rule: NamespaceRule | None  # the namespace rule that decides the status, if any
+    new: bool
+
+
 @router.get("/packages")
 def packages(
     request: Request, session: DB, user: CurrentUser,
-    q: str = "", status: str = "", origin: str = "", new: str = "", project: str = "", page: int = 1,
+    q: str = "", type: str = "", status: str = "", origin: str = "", new: str = "", project: str = "",
 ):
-    params = dict(q=q, status=status, origin=origin, new=new, project=project)
+    params = dict(q=q, type=type, status=status, origin=origin, new=new, project=project)
     usage = _current_usage()
     usage_count = (
         select(PackageVersion.package_id, func.count(func.distinct(usage.c.project_id)).label("n"))
@@ -365,10 +402,11 @@ def packages(
     )
     stmt = select(Package, func.coalesce(usage_count.c.n, 0)).outerjoin(usage_count, usage_count.c.package_id == Package.id)
     if q:
-        like = f"%{q.lower()}%"
-        stmt = stmt.where(or_(func.lower(Package.key).like(like), func.lower(Package.note).like(like)))
-    if status in ("allowed", "blocked"):
-        stmt = stmt.where(Package.status == Status(status))
+        like = f"%{q.strip().lower()}%"
+        stmt = stmt.where(or_(func.lower(Package.key).like(like), func.lower(Package.note).like(like),
+                              func.lower(func.replace(Package.key, "%40", "@")).like(like)))
+    if type:
+        stmt = stmt.where(Package.purl_type == type)
     if origin in ("internal", "third_party"):
         stmt = stmt.where(Package.origin == Origin(origin))
     if new == "1":
@@ -383,14 +421,27 @@ def packages(
             .where(Project.path.like(like))
         )
         stmt = stmt.where(Package.id.in_(in_project))
-    total = session.scalar(select(func.count()).select_from(stmt.subquery()))
-    page = max(page, 1)
-    rows = session.execute(
-        stmt.order_by(new_clause(session).desc(), Package.first_seen_at.desc(), Package.key)
-        .offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
-    ).all()
-    return render(request, "packages.html", user, rows=rows, total=total, page=page, page_size=PAGE_SIZE,
-                  params=params, qs=_qs)
+    rules = {t: ns.rules_for(session, t) for t in session.scalars(select(Package.purl_type).distinct())}
+    rows: list[PackageRow] = []
+    for pkg, n in session.execute(stmt.order_by(Package.purl_type, Package.namespace, Package.name)):
+        st, rule = ns.effective(pkg, rules.get(pkg.purl_type, []))
+        if status in ("allowed", "blocked") and st != Status(status):  # the status that applies, rules included
+            continue
+        rows.append(PackageRow(pkg, n, st, rule, pkg.reviewed_at is None and rule is None))
+    total = len(rows)
+    rows = rows[:PACKAGE_LIMIT]
+    groups: list[PackageGroup] = []
+    for r in rows:
+        nsp = unquote(r.pkg.namespace or "")
+        if not groups or (groups[-1].type, groups[-1].namespace) != (r.pkg.purl_type, nsp):
+            prefix_rule = next((x for x in rules.get(r.pkg.purl_type, []) if nsp and x.prefix == nsp), None)
+            groups.append(PackageGroup(r.pkg.purl_type, nsp, rule=prefix_rule))
+        groups[-1].rows.append(r)
+    filtering = any(params.values())
+    types = list(session.scalars(select(Package.purl_type).distinct().order_by(Package.purl_type)))
+    template = "_packages_results.html" if request.headers.get("x-partial") else "packages.html"
+    return render(request, template, user, groups=groups, total=total, shown=len(rows), limit=PACKAGE_LIMIT,
+                  params=params, qs=_qs, types=types, expanded=filtering)
 
 
 def _set_package_status(session: Session, user: User, pkg: Package, status: Status, note: str | None) -> None:
@@ -973,3 +1024,106 @@ def tree_internal(
     what = "in-house" if on else "no longer in-house"
     return back(request, f"/tree{_qs({'type': type, 'path': prefix})}",
                 f"{prefix} is {what}; {changed} package(s) updated")
+
+
+# ------------------------------------------------------------------ rules: one place to block and allow
+RULE_TYPES = ["maven", "npm", "pypi", "golang", "nuget", "cargo", "gem", "composer", "deb", "rpm", "generic"]
+
+
+def _package_purl(purl_type: str, value: str) -> str:
+    v = value.strip()
+    if v.lower().startswith("pkg:"):
+        return v
+    v = v.strip("/")
+    if v.startswith("@"):  # npm scope
+        v = "%40" + v[1:]
+    return f"pkg:{purl_type}/{v}"
+
+
+@router.get("/rules")
+def rules_page(request: Request, session: DB, user: CurrentUser):
+    namespace_rules = session.scalars(select(NamespaceRule).order_by(NamespaceRule.purl_type, NamespaceRule.prefix)).all()
+    decided = session.scalars(select(Package).where(Package.reviewed_at.is_not(None))
+                              .order_by(Package.status.desc(), Package.purl_type, Package.namespace, Package.name)).all()
+    versions = session.scalars(select(PackageVersion).options(selectinload(PackageVersion.package))
+                               .where(PackageVersion.status_override.is_not(None))).all()
+    ranges = session.scalars(select(RangeRule).options(selectinload(RangeRule.package))).all()
+    covered = {r.id: sum(1 for _ in ns.packages_under(session, r.purl_type, r.prefix)) for r in namespace_rules}
+    types = sorted(set(RULE_TYPES) | set(session.scalars(select(Package.purl_type).distinct())))
+    return render(request, "rules.html", user, namespace_rules=namespace_rules, decided=decided, versions=versions,
+                  ranges=ranges, covered=covered, types=types)
+
+
+@router.post("/rules", dependencies=[CSRF])
+def rules_add(
+    request: Request, session: DB, user: Owner,
+    type: Annotated[str, Form()], scope: Annotated[str, Form()], value: Annotated[str, Form()],
+    action: Annotated[str, Form()], note: Annotated[str, Form()] = "",
+):
+    if action not in ("allowed", "blocked") or scope not in ("namespace", "package"):
+        raise HTTPException(400, "Unknown action")
+    purl_type = type.strip().lower()
+    verb = "Blocked" if action == "blocked" else "Allowed"
+    if scope == "namespace":
+        try:
+            prefix = ns.normalise_prefix(purl_type, value)
+        except ValueError as e:
+            return back(request, "/rules", str(e))
+        rule = session.scalars(select(NamespaceRule).where(NamespaceRule.purl_type == purl_type,
+                                                           NamespaceRule.prefix == prefix)).first()
+        if rule is None:
+            rule = NamespaceRule(purl_type=purl_type, prefix=prefix, status=Status(action), note=note,
+                                 created_by_id=user.id)
+            session.add(rule)
+        else:
+            rule.status, rule.note = Status(action), note
+        session.flush()
+        _audit(session, user, f"namespace_{action}", "namespace", rule.id, type=purl_type, prefix=prefix, note=note)
+        session.commit()
+        n = len(ns.packages_under(session, purl_type, prefix))
+        return back(request, "/rules", f"{verb} everything under {purl_type} {prefix} ({n} package{'' if n == 1 else 's'} "
+                                       "today, and any that show up later) unless a package has a decision of its own")
+    from sbominator.services.evaluate import origin_for
+    from sbominator.services.sbom import SbomError, dependency_from_purl
+
+    try:
+        dep = dependency_from_purl(_package_purl(purl_type, value))
+    except SbomError as e:
+        return back(request, "/rules", str(e))
+    if dep.version:
+        return back(request, "/rules", "Give the package without a version. For single versions or version ranges, "
+                                       "open the package and add a version rule there.")
+    pkg = session.scalars(select(Package).where(Package.key == dep.package_key)).first()
+    if pkg is None:
+        pkg = Package(key=dep.package_key, purl_type=dep.purl_type, namespace=dep.namespace, name=dep.name,
+                      origin=origin_for(dep, session), status=Status(action), note=note,
+                      first_seen_at=datetime.now(timezone.utc))
+        session.add(pkg)
+        session.flush()
+    _set_package_status(session, user, pkg, Status(action), note)
+    session.commit()
+    return back(request, "/rules", f"{verb} {pkg.purl_type} {pkg.display_name}")
+
+
+@router.post("/rules/namespace/{rule_id}/delete", dependencies=[CSRF])
+def rules_delete_namespace(request: Request, session: DB, user: Owner, rule_id: int):
+    rule = session.get(NamespaceRule, rule_id)
+    if rule is None:
+        raise HTTPException(404)
+    _audit(session, user, "namespace_removed", "namespace", rule.id, type=rule.purl_type, prefix=rule.prefix,
+           status=rule.status.value)
+    session.delete(rule)
+    session.commit()
+    return back(request, "/rules", f"Removed the rule on {rule.purl_type} {rule.prefix}")
+
+
+@router.post("/rules/package/{package_id}/reset", dependencies=[CSRF])
+def rules_reset_package(request: Request, session: DB, user: Owner, package_id: int):
+    pkg = session.get(Package, package_id)
+    if pkg is None:
+        raise HTTPException(404)
+    before = {"status": pkg.status.value}
+    pkg.status, pkg.reviewed_at, pkg.reviewed_by_id = Status.allowed, None, None
+    _audit(session, user, "package_decision_removed", "package", pkg.id, key=pkg.key, before=before)
+    session.commit()
+    return back(request, "/rules", f"Removed the decision on {pkg.display_name}: a namespace rule or the default applies again")

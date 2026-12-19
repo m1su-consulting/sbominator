@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+{% block title %}Rules{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Rules</h1>
+    <p class="sub">Everything that is blocked or allowed, in one place. A package's own decision wins over a namespace rule;
+      the most specific namespace rule wins over the ones above it. Packages without any rule are allowed and marked as new.</p>
+  </div>
+</div>
+
+{% if user.role == Role.owner %}
+<div class="card">
+  <h2>Block or allow</h2>
+  <form method="post" action="/rules" class="rule-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Type
+      <select name="type">{% for t in types %}<option value="{{ t }}" {{ 'selected' if t == 'maven' }}>{{ t }}</option>{% endfor %}</select>
+    </label>
+    <fieldset class="seg">
+      <legend>What</legend>
+      <label><input type="radio" name="scope" value="namespace" checked> A namespace and everything under it</label>
+      <label><input type="radio" name="scope" value="package"> One package</label>
+    </fieldset>
+    <label class="grow">Namespace or package
+      <input type="text" name="value" required placeholder="e.g. ch.qos.logback  or  ch.qos.logback/logback-classic  or  @acme  or  left-pad">
+    </label>
+    <label class="grow">Reason
+      <input type="text" name="note" placeholder="Shown to everyone and in CI results (optional)">
+    </label>
+    <div class="inline">
+      <button class="bad" name="action" value="blocked">Block</button>
+      <button class="ok" name="action" value="allowed">Allow</button>
+    </div>
+  </form>
+  <p class="muted small">Examples: Maven namespace <code>ch.qos</code> covers <code>ch.qos.logback/logback-classic</code>;
+    npm namespace <code>@acme</code> covers <code>@acme/ui-kit</code>. A package that hasn't been seen yet can be blocked in
+    advance. For single versions or version ranges, open the package from <a href="/packages">Dependencies</a>.</p>
+</div>
+{% endif %}
+
+<div class="card flush">
+  <h2>Namespace rules</h2>
+  <table>
+    <thead><tr><th style="width:90px">Type</th><th>Namespace</th><th>Status</th><th class="num">Packages today</th><th>Reason</th><th>Since</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in namespace_rules %}
+      <tr>
+        <td><span class="badge b-type">{{ r.purl_type }}</span></td>
+        <td><a class="mono" href="/packages?type={{ r.purl_type }}&q={{ r.prefix|urlencode }}">{{ r.prefix }}</a></td>
+        <td>{{ status(r.status) }}</td>
+        <td class="num">{{ covered[r.id] }}</td>
+        <td class="muted">{{ r.note }}</td>
+        <td class="muted">{{ r.created_at|ago }}</td>
+        {% if user.role == Role.owner %}<td class="num">
+          <form method="post" action="/rules/namespace/{{ r.id }}/delete" data-confirm="Remove the rule on {{ r.prefix }}?">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td>{% endif %}
+      </tr>
+    {% else %}<tr><td colspan="7" class="empty">No namespace rules yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card flush">
+  <h2>Package decisions</h2>
+  <table>
+    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Status</th><th>Reason</th><th>Decided</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for p in decided %}
+      <tr>
+        <td><span class="badge b-type">{{ p.purl_type }}</span></td>
+        <td><a class="mono" href="/packages/{{ p.id }}">{{ p.display_name }}</a></td>
+        <td>{{ status(p.status) }}</td>
+        <td class="muted">{{ p.note|truncate(80) }}</td>
+        <td class="muted">{{ p.reviewed_at|ago }}{% if p.reviewed_by %} by {{ p.reviewed_by.username }}{% endif %}</td>
+        {% if user.role == Role.owner %}<td class="num">
+          <form method="post" action="/rules/package/{{ p.id }}/reset" data-confirm="Remove the decision on {{ p.display_name }}?">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small" title="A namespace rule or the default applies again">Remove</button></form></td>{% endif %}
+      </tr>
+    {% else %}<tr><td colspan="6" class="empty">No package decisions yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if versions or ranges %}
+<div class="card flush">
+  <h2>Version rules</h2>
+  <table>
+    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Versions</th><th>Status</th><th>Reason</th></tr></thead>
+    <tbody>
+    {% for v in versions %}
+      <tr><td><span class="badge b-type">{{ v.package.purl_type }}</span></td>
+        <td><a class="mono" href="/packages/{{ v.package.id }}">{{ v.package.display_name }}</a></td>
+        <td class="mono">{{ v.version }}</td><td>{{ status(v.status_override) }}</td><td class="muted">{{ v.note }}</td></tr>
+    {% endfor %}
+    {% for r in ranges %}
+      <tr><td><span class="badge b-type">{{ r.package.purl_type }}</span></td>
+        <td><a class="mono" href="/packages/{{ r.package.id }}">{{ r.package.display_name }}</a></td>
+        <td class="mono">{{ r.spec }}</td><td>{{ status(r.status) }}</td><td class="muted">{{ r.note }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -6,7 +6,7 @@
 <div class="page-head">
   <div>
     <h1 class="mono" style="font-size:20px">{{ pkg.key|purl }} {{ new_badge(pkg) }}</h1>
-    <p class="sub">{{ status(pkg.status) }} · {{ origin(pkg.origin) }} · first seen {{ pkg.first_seen_at|dt }}</p>
+    <p class="sub">{{ status(pkg.effective_status) }} · {{ origin(pkg.origin) }} · first seen {{ pkg.first_seen_at|dt }}</p>
   </div>
 </div>
 

@@ -1,12 +1,78 @@
+function updateSelectedCount() {
+  const n = document.querySelectorAll("input[name=ids]:checked").length;
+  document.querySelectorAll("[data-selected-count]").forEach((el) => (el.textContent = n));
+}
+
 document.addEventListener("change", (e) => {
   const all = e.target.closest("[data-select-all]");
   if (all) {
     document.querySelectorAll("input[name=ids]").forEach((c) => (c.checked = all.checked));
   }
-  const n = document.querySelectorAll("input[name=ids]:checked").length;
-  document.querySelectorAll("[data-selected-count]").forEach((el) => (el.textContent = n));
+  const group = e.target.closest("[data-select-group]");
+  if (group) {
+    group.closest("[data-group]").querySelectorAll("input[name=ids]").forEach((c) => (c.checked = group.checked));
+  }
+  updateSelectedCount();
 });
+
 document.addEventListener("submit", (e) => {
   const msg = e.target.getAttribute("data-confirm");
-  if (msg && !window.confirm(msg)) e.preventDefault();
+  const button = e.submitter && e.submitter.getAttribute("data-confirm");
+  if ((button || msg) && !window.confirm(button || msg)) e.preventDefault();
+});
+
+// Fold and unfold namespaces in the Dependencies list.
+function setOpen(group, open) {
+  group.classList.toggle("is-open", open);
+  const b = group.querySelector("[data-fold]");
+  if (b) b.setAttribute("aria-expanded", open ? "true" : "false");
+}
+document.addEventListener("click", (e) => {
+  const fold = e.target.closest("[data-fold]");
+  if (fold) {
+    const g = fold.closest("[data-group]");
+    setOpen(g, !g.classList.contains("is-open"));
+    return;
+  }
+  const all = e.target.closest("[data-expand-all], [data-collapse-all]");
+  if (all) {
+    e.preventDefault();
+    const open = all.hasAttribute("data-expand-all");
+    document.querySelectorAll("[data-group]").forEach((g) => g.querySelector("[data-fold]") && setOpen(g, open));
+  }
+});
+
+// Filter as you type: fetch the results and swap them in, without a button or a page reload.
+document.querySelectorAll("form[data-live-filter]").forEach((form) => {
+  const target = document.querySelector(form.getAttribute("data-live-filter"));
+  const clear = form.querySelector("[data-clear]");
+  let timer = null;
+  let seq = 0;
+  const run = async () => {
+    const params = new URLSearchParams();
+    for (const [k, v] of new FormData(form)) if (v) params.append(k, v);
+    const qs = params.toString();
+    const url = form.getAttribute("action") + (qs ? "?" + qs : "");
+    const mine = ++seq;
+    try {
+      const resp = await fetch(url, { headers: { "X-Partial": "1" }, credentials: "same-origin" });
+      if (!resp.ok || mine !== seq) return;
+      target.innerHTML = await resp.text();
+      history.replaceState(null, "", url);
+      if (clear) clear.hidden = !qs;
+      updateSelectedCount();
+    } catch (err) {
+      form.submit(); // fall back to a normal page load
+    }
+  };
+  const later = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(run, ms);
+  };
+  form.addEventListener("input", (e) => later(e.target.type === "search" || e.target.type === "text" ? 250 : 0));
+  form.addEventListener("change", () => later(0));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    later(0);
+  });
 });

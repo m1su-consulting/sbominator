@@ -165,6 +165,29 @@ class Package(Base):
 
         return is_new(self)
 
+    @property
+    def effective_status(self) -> "Status":
+        """Own decision, else the most specific namespace rule above it, else the default."""
+        from sbominator.services.namespaces import effective
+
+        return effective(self)[0]
+
+    @property
+    def status_rule(self):
+        """The namespace rule that decides the status, if no decision was made on the package itself."""
+        from sbominator.services.namespaces import effective
+
+        return effective(self)[1]
+
+    @property
+    def display_name(self) -> str:
+        """namespace/name without pkg:type/, e.g. org.jetbrains.kotlin/kotlin-stdlib or @acme/ui-kit."""
+        from urllib.parse import unquote
+
+        ns_ = unquote(self.namespace or "")
+        name = unquote(self.name or "")
+        return f"{ns_}/{name}" if ns_ else name
+
 
 class Vulnerability(Base):
     """A known vulnerability from OSV.dev (GHSA, CVE, PYSEC, ...)."""
