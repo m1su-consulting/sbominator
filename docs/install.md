@@ -486,6 +486,9 @@ are in the [README](../README.md#api) and at `https://<host>/docs`.
 
 ## 9. Upgrading
 
+What stays compatible between versions, and what may change, is in [stability.md](stability.md).
+You can skip versions: CI upgrades every release since 0.1.0 straight to the newest.
+
 1. **Read the release notes** on the [releases page](https://github.com/m1su-consulting/sbominator/releases)
    for anything to do by hand. They start with an "Upgrading" note when there is something.
 2. **Back up the database** ([part 10](#10-backup-and-restore)).
