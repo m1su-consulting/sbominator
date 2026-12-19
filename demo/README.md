@@ -1,0 +1,97 @@
+# SBOMinator demo environment
+
+A complete setup on one machine, for demos and for trying things out:
+
+| Service | Address | What it is |
+|---------|---------|------------|
+| SBOMinator | <http://localhost:8000> | Web interface and API, with demo projects |
+| Keycloak | <http://keycloak.localhost:8080> | Single sign-on, with demo users and groups |
+| Nexus | <http://localhost:8081> | A raw repository holding a copy of the OSV vulnerability database |
+
+It shows the whole flow: people sign in with SSO and get their role from their Keycloak group, SBOMs are
+judged and registered, and vulnerability data comes from Nexus instead of the internet.
+
+**Not for production.** The passwords are fixed and everything is plain HTTP. For a real installation, see
+[docs/install.md](../docs/install.md).
+
+## Requirements
+
+* Linux (or a Mac) with Docker Engine 20.10+ and Docker Compose v2.
+* About 4 GB of free memory and 3 GB of disk.
+* Ports 8000, 8080 and 8081 free.
+* Internet access on the first start, to download the containers and the OSV data (about 260 MB).
+
+## Start
+
+```sh
+git clone https://github.com/m1su-consulting/sbominator.git
+cd sbominator/demo
+docker compose up -d
+docker compose logs -f setup        # wait for "Done", 3 to 10 minutes the first time; Ctrl+C to stop following
+```
+
+Then open <http://localhost:8000> and click **Sign in with SSO**.
+
+> The browser must reach `keycloak.localhost`. Chrome, Firefox and Edge send any `*.localhost` name to your
+> own machine. If yours doesn't (the page can't be found after clicking Sign in with SSO), add this line to
+> `/etc/hosts`: `127.0.0.1 keycloak.localhost`
+
+## Accounts
+
+All SSO users have the password **`demo`**.
+
+| User | Keycloak group | In SBOMinator |
+|------|----------------|---------------|
+| `alice` | `/security/owners` | **owner**: allows and blocks dependencies |
+| `bob` | `/security/admins` and `/developers` | **reporter and administrator**: manages users, group links, keys and settings, makes no decisions |
+| `carol` | `/developers` | **reporter**: views and filters |
+| `dave` | none | **refused**: not in a linked group |
+
+Other accounts:
+
+| Where | User | Password |
+|-------|------|----------|
+| SBOMinator, local root account (the username and password form) | `root` | `demo-root-password` |
+| SBOMinator, local demo accounts | `owner` / `reporter` | `owner-demo-1234` / `reporter-demo-1234` |
+| Keycloak administration, <http://keycloak.localhost:8080/admin> | `admin` | `admin` |
+| Nexus, <http://localhost:8081> | `admin` | `admin123` |
+
+## Things to show
+
+1. **Roles from groups.** Sign in as `alice`, then as `bob` and `carol` (use a private window, or sign out).
+   Sign in as `bob` and open **Admin** to see the group links.
+2. **Group sync.** In Keycloak (realm *demo*), remove `alice` from `/security/owners` or disable her. In
+   SBOMinator, as `bob`: **Admin → Sync now**. Alice is now blocked, and if she was signed in, her session
+   ends at once.
+3. **New and blocked dependencies.** As `alice`, open **Dependencies**: everything is marked **new**. Block one,
+   e.g. `pkg:npm/event-stream`.
+4. **The CI check.** The setup log prints an API key (`docker compose logs setup | grep "API key"`). Send an
+   SBOM and see the verdict:
+
+   ```sh
+   curl -s -X POST "http://localhost:8000/api/v1/sbom?project=acme/payments/api" \
+     -H "X-API-Key: <the key>" --data-binary @../tests/fixtures/cyclonedx.json
+   ```
+
+5. **Vulnerabilities without internet.** The versions in the demo projects are checked against the copy in
+   Nexus (repository `osv`). Open a package to see its vulnerabilities. Set
+   `SBOMINATOR_BLOCK_ON_SEVERITY: CRITICAL` in `docker-compose.yml` and run `docker compose up -d` to block
+   the worst ones automatically.
+
+## More ecosystems
+
+The setup copies npm and PyPI. For more, e.g. Maven and Go:
+
+```sh
+DEMO_OSV_ECOSYSTEMS="npm PyPI Maven Go" docker compose run --rm setup
+```
+
+## Stop and remove
+
+```sh
+docker compose down        # stop, keep the data
+docker compose down -v     # remove everything, including Keycloak changes and the Nexus data
+```
+
+Keycloak forgets changes made in its admin console when its container is recreated (it runs in development
+mode); the demo users and groups come back as they were.

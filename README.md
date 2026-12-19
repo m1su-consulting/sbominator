@@ -167,7 +167,8 @@ Hex, Pub, CRAN and more.
 **See [docs/install.md](docs/install.md) for step-by-step installation**: a quick start with Docker Compose,
 an internal or external PostgreSQL, HTTPS, single sign-on, notifications, vulnerability data without
 internet, CI pipelines, upgrades and backups. To try it on your own computer or test a branch, see
-[docs/local-testing.md](docs/local-testing.md).
+[docs/local-testing.md](docs/local-testing.md). For a full demo with single sign-on (Keycloak) and a Nexus
+vulnerability mirror on one machine, see [demo/](demo/README.md).
 
 The short version, with the database in a container:
 

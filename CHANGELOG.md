@@ -7,6 +7,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 Found by running the whole stack with Keycloak (HTTP and HTTPS), Samba Active Directory and Nexus.
 
 ### Added
+- `demo/`: a complete demo on one machine with `docker compose up -d`: Keycloak with users and groups,
+  Nexus mirroring the OSV data, and SBOMinator with demo projects.
 - `SBOMINATOR_CA_BUNDLE`: internal CAs trusted for every outgoing connection (SSO, Keycloak, LDAP, the OSV
   mirror, webhooks and email), on top of the public ones.
 

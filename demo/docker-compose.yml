@@ -1,0 +1,102 @@
+# A complete SBOMinator demo on one machine: single sign-on with Keycloak (users and groups ready), a Nexus
+# repository that mirrors the OSV vulnerability database, and SBOMinator with demo data.
+#
+#   cd demo && docker compose up -d        # first start takes a few minutes (downloads OSV data)
+#   docker compose logs -f setup           # follow the setup
+#   docker compose down -v                 # remove everything
+#
+# Not for production: fixed passwords, plain HTTP. See demo/README.md.
+
+name: sbominator-demo
+
+x-sbominator: &sbominator
+  image: ${SBOMINATOR_IMAGE:-ghcr.io/m1su-consulting/sbominator:latest}
+  build: ..
+  environment: &env
+    SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@db:5432/sbominator
+    SBOMINATOR_SECRET_KEY: demo-only-secret-key-not-for-production-use-0123456789
+    SBOMINATOR_DEV_MODE: "true"                        # plain HTTP sign-in, demo only
+    SBOMINATOR_PUBLIC_URL: http://localhost:8000
+    SBOMINATOR_INITIAL_ROOT_PASSWORD: demo-root-password
+    SBOMINATOR_INTERNAL_PURL_PREFIXES: pkg:npm/%40acme/
+    # Single sign-on and group sync with Keycloak
+    SBOMINATOR_OIDC_ISSUER: http://keycloak.localhost:8080/realms/demo
+    SBOMINATOR_OIDC_CLIENT_ID: sbominator
+    SBOMINATOR_OIDC_CLIENT_SECRET: demo-client-secret
+    SBOMINATOR_GROUP_SYNC: keycloak
+    # Vulnerability data from the Nexus mirror, no internet needed
+    SBOMINATOR_OSV_SOURCE: local
+    SBOMINATOR_OSV_DOWNLOAD_URL: http://nexus:8081/repository/osv
+    SBOMINATOR_OSV_DOWNLOAD_USERNAME: osv-reader
+    SBOMINATOR_OSV_DOWNLOAD_PASSWORD: demo-reader-password
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sbominator
+      POSTGRES_PASSWORD: sbominator
+      POSTGRES_DB: sbominator
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sbominator"]
+      interval: 3s
+      retries: 30
+
+  keycloak:
+    image: keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # The same address for the browser and for SBOMinator: *.localhost is the local machine in browsers,
+      # and the alias below points it at this container inside Docker.
+      KC_HOSTNAME: http://keycloak.localhost:8080
+      KC_HEALTH_ENABLED: "true"
+    volumes: [./keycloak-realm.json:/opt/keycloak/data/import/demo.json:ro]
+    ports: ["8080:8080"]
+    networks:
+      default:
+        aliases: [keycloak.localhost]
+
+  nexus:
+    image: sonatype/nexus3:3.70.1
+    environment:
+      # admin / admin123 (demo only); smaller memory footprint
+      INSTALL4J_ADD_VM_PARAMS: "-Xms768m -Xmx768m -XX:MaxDirectMemorySize=768m -Dnexus.security.randompassword=false"
+    volumes: [nexus-data:/nexus-data]
+    ports: ["8081:8081"]
+
+  # Runs once: prepares Nexus, mirrors the OSV data into it, links Keycloak groups to roles, adds demo data
+  # and imports the vulnerability data from Nexus.
+  setup:
+    <<: *sbominator
+    command: ["python", "/demo/setup.py"]
+    restart: "no"
+    user: "10001"
+    environment:
+      <<: *env
+      SBOMINATOR_INGEST: inline
+      DEMO_OSV_ECOSYSTEMS: ${DEMO_OSV_ECOSYSTEMS:-npm PyPI}
+    volumes:
+      - ./setup.py:/demo/setup.py:ro
+      - ../scripts/demo_data.py:/demo/demo_data.py:ro
+    depends_on:
+      sbominator:
+        condition: service_healthy   # database migrated, root created
+      nexus:
+        condition: service_started
+
+  # The web interface and the API, with the background worker built in.
+  sbominator:
+    <<: *sbominator
+    command: sh -c "alembic upgrade head && python -m sbominator.cli init && exec uvicorn sbominator.main:app --host 0.0.0.0 --port 8000"
+    ports: ["8000:8000"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  nexus-data:

@@ -1,0 +1,138 @@
+{
+  "realm": "demo",
+  "enabled": true,
+  "displayName": "SBOMinator demo",
+  "groups": [
+    {
+      "name": "security",
+      "subGroups": [
+        {
+          "name": "owners"
+        },
+        {
+          "name": "admins"
+        }
+      ]
+    },
+    {
+      "name": "developers"
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@demo.example",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/security/owners"
+      ]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@demo.example",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/security/admins",
+        "/developers"
+      ]
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@demo.example",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/developers"
+      ]
+    },
+    {
+      "username": "dave",
+      "enabled": true,
+      "email": "dave@demo.example",
+      "emailVerified": true,
+      "firstName": "Dave",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "groups": []
+    },
+    {
+      "username": "service-account-sbominator",
+      "enabled": true,
+      "serviceAccountClientId": "sbominator",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "query-groups"
+        ]
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "sbominator",
+      "name": "SBOMinator",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "demo-client-secret",
+      "standardFlowEnabled": true,
+      "serviceAccountsEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:8000/login/oidc/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "+"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ]
+}
