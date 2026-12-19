@@ -157,7 +157,8 @@ CREATE ROLE sbominator LOGIN PASSWORD 'a-long-random-password';
 CREATE DATABASE sbominator OWNER sbominator;
 ```
 
-SBOMinator creates and updates its own tables, so the user must own the database. No extensions are needed.
+SBOMinator creates and updates its own tables, so the user must own the database (from PostgreSQL 15 an
+ordinary user may not create tables in someone else's `public` schema). No extensions are needed.
 
 **Step 2: Point SBOMinator at it.** In `.env`:
 
@@ -175,8 +176,8 @@ SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:a-long-random-password@d
   secret file instead ([part 4](#4-where-settings-go)).
 
 **Step 3: Allow enough connections.** With the default settings SBOMinator uses up to about 110 connections
-(`api` 4 processes × 20, `web` 2 × 10, `worker` 4, `migrate` 1). Make sure the server's `max_connections`
-allows that, or lower `API_WORKERS`. A managed database with a connection pooler such as PgBouncer works too:
+(`api` 4 processes × 20, `web` 2 × 10, `worker` 4, `migrate` 1). PostgreSQL allows 100 by default, so raise
+`max_connections` to at least 150, or set `API_WORKERS=2` in `.env`. A managed database with a connection pooler such as PgBouncer works too:
 use session pooling.
 
 **Step 4: Start** with `docker compose up -d` as in the quick start. `docker compose ps` should now show no
