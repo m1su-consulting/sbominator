@@ -65,6 +65,7 @@ td.num, th.num { text-align: right; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .b-allowed { background: var(--ok-weak); color: var(--ok); }
 .b-blocked { background: var(--bad-weak); color: var(--bad); }
+.b-unverified { background: var(--bg); color: var(--muted); border: 1px dashed var(--muted); }
 .b-new { background: var(--new); color: #fff; letter-spacing: .04em; font-size: 11px; }
 .b-muted { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
 

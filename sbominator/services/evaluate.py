@@ -18,13 +18,14 @@ from sbominator.models import (
     ProjectDependency,
     RangeRule,
     SbomSubmission,
+    UNVERIFIED,
     Status,
     Vulnerability,
     VersionVulnerability,
 )
 from sbominator.services.namespaces import is_internal_namespace, most_specific, rules_for
 from sbominator.services.osv import severity_rank
-from sbominator.services.ranges import decide
+from sbominator.services.ranges import decide, is_unverified
 from sbominator.services.sbom import Dependency, ParsedSbom
 
 
@@ -33,7 +34,7 @@ class DependencyResult:
     purl: str
     package: str
     version: str
-    status: str  # allowed | blocked
+    status: str  # allowed | blocked | unverified (passes, but nobody has decided on it yet)
     new: bool  # nobody has decided on this package or a namespace above it yet
     first_seen: bool  # never seen before this SBOM
     origin: str
@@ -80,7 +81,7 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
                 origin_for(dep, session).value, f"unknown package, namespace {ns.prefix} {ns.status.value}", ns.note,
             )
         return DependencyResult(
-            dep.purl, dep.package_key, dep.version, Status.allowed.value, True, True,
+            dep.purl, dep.package_key, dep.version, UNVERIFIED, True, True,
             origin_for(dep, session).value, "unknown package, allowed until blocked",
         )
     status, reason, rule = decide(pkg, ver, dep.version)
@@ -92,12 +93,13 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
         note = rule.note
     else:
         note = pkg.note
-    if pkg.reviewed_at is None and rule is None:
-        reason = "not yet reviewed, allowed until blocked" if status == Status.allowed else reason
+    shown = status.value
+    if is_unverified(pkg, ver, status, rule):
+        shown, reason = UNVERIFIED, "not yet reviewed, allowed until blocked"
     new = pkg.is_new
     vulns = sorted(ver.vulnerabilities, key=lambda v: -severity_rank(v.severity)) if ver is not None else []
     return DependencyResult(
-        dep.purl, dep.package_key, dep.version, status.value, new, first_seen,
+        dep.purl, dep.package_key, dep.version, shown, new, first_seen,
         pkg.origin.value, reason, note,
         [{"id": v.id, "severity": v.severity, "cvss_score": v.cvss_score, "cvss_vector": v.cvss_vector,
           "summary": v.summary, "aliases": v.aliases, "url": v.url}

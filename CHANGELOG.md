@@ -12,6 +12,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   from OSV.dev are now also refreshed when older than `SBOMINATOR_OSV_MAX_AGE_HOURS`.
 
 ### Changed
+- **New status `unverified`**: a dependency nobody has decided on (no decision on the package or version, and
+  no rule covers it) now has status `unverified` instead of `allowed`, in the UI and in the API (`status` in
+  `/check`, `/sbom` and `/lookup` answers, and in `/packages`, which also filters on it). It still passes: the
+  verdict stays `allowed`. `allowed` now means someone allowed it. Clients that test `status == "allowed"`
+  should test `status != "blocked"` or look at `verdict`.
 - Dependencies: the type (maven, npm, ...) is a column of its own and packages are shown without `pkg:type/`,
   e.g. `org.jetbrains.kotlin/kotlin-stdlib`. Packages in the same namespace fold into one row. The list filters
   as you type, and can be filtered by type.

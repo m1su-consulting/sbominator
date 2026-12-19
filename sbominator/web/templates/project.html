@@ -13,6 +13,7 @@
     <option value="">Any status</option>
     <option value="allowed" {{ 'selected' if status == 'allowed' }}>Allowed</option>
     <option value="blocked" {{ 'selected' if status == 'blocked' }}>Blocked</option>
+    <option value="unverified" {{ 'selected' if status == 'unverified' }}>Unverified</option>
   </select>
   <label class="check"><input type="checkbox" name="new" value="1" {{ 'checked' if new == '1' }}> Only new</label>
   <label class="check"><input type="checkbox" name="vulnerable" value="1" {{ 'checked' if vulnerable == '1' }}> Only vulnerable</label>
@@ -30,7 +31,7 @@
         <td><a href="/packages/{{ v.package_id }}" class="mono">{{ v.package.key|purl }}</a> {{ new_badge(v.package) }}</td>
         <td class="mono">{{ v.version or '—' }}</td>
         <td>{{ origin(v.package.origin) }}</td>
-        <td>{{ status(v.effective_status) }}{% if v.rule_label %} <span class="muted">({{ v.rule_label }})</span>{% endif %}</td>
+        <td>{{ status(v.shown_status) }}{% if v.rule_label %} <span class="muted">({{ v.rule_label }})</span>{% endif %}</td>
         <td>{{ vulns(v, 3) }}</td>
       </tr>
     {% else %}<tr><td colspan="5" class="empty">Nothing matches.</td></tr>{% endfor %}

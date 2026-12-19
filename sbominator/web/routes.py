@@ -16,6 +16,7 @@ from sbominator import __version__
 from sbominator.config import get_settings
 from sbominator.deps import DB, admin_user, current_user, current_user_optional, owner_user
 from sbominator.models import (
+    UNVERIFIED,
     ApiKey,
     AuditEvent,
     GroupLink,
@@ -384,7 +385,7 @@ class PackageGroup:
 class PackageRow:
     pkg: Package
     projects: int
-    status: Status
+    status: str  # allowed, blocked or unverified
     rule: NamespaceRule | None  # the namespace rule that decides the status, if any
     new: bool
 
@@ -425,9 +426,11 @@ def packages(
     rows: list[PackageRow] = []
     for pkg, n in session.execute(stmt.order_by(Package.purl_type, Package.namespace, Package.name)):
         st, rule = ns.effective(pkg, rules.get(pkg.purl_type, []))
-        if status in ("allowed", "blocked") and st != Status(status):  # the status that applies, rules included
+        new = pkg.reviewed_at is None and rule is None
+        shown = UNVERIFIED if new else st.value
+        if status in ("allowed", "blocked", UNVERIFIED) and shown != status:  # the status that applies, rules included
             continue
-        rows.append(PackageRow(pkg, n, st, rule, pkg.reviewed_at is None and rule is None))
+        rows.append(PackageRow(pkg, n, shown, rule, new))
     total = len(rows)
     rows = rows[:PACKAGE_LIMIT]
     groups: list[PackageGroup] = []
@@ -614,8 +617,8 @@ def project_detail(
     if q:
         stmt = stmt.where(func.lower(Package.key).like(f"%{q.lower()}%"))
     deps = session.scalars(stmt).all()
-    if status in ("allowed", "blocked"):
-        deps = [d for d in deps if d.effective_status.value == status]
+    if status in ("allowed", "blocked", UNVERIFIED):
+        deps = [d for d in deps if d.shown_status == status]
     if vulnerable == "1":
         deps = [d for d in deps if d.vulnerabilities]
     submissions = session.scalars(
@@ -903,11 +906,12 @@ async def admin_import_policy(
 
 
 # ------------------------------------------------------------------ namespace tree
-def _package_status(pkg: Package, rules: list[NamespaceRule]) -> Status:
+def _package_status(pkg: Package, rules: list[NamespaceRule]) -> str:
+    """allowed, blocked, or unverified while nobody has decided on the package or a namespace above it."""
     if pkg.reviewed_at is not None:
-        return pkg.status
+        return pkg.status.value
     rule = ns.most_specific(rules, pkg)
-    return rule.status if rule else pkg.status
+    return rule.status.value if rule else UNVERIFIED
 
 
 @router.get("/tree")

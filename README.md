@@ -5,8 +5,8 @@ Developed by **M1SU Consulting**.
 Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
 - CI pipelines send CycloneDX (JSON or XML) or SPDX (JSON) SBOMs to an API.
-- Every dependency gets a verdict. **Unknown dependencies are allowed until someone blocks them**, and are
-  registered and highlighted as *new* until an owner has reviewed them.
+- Every dependency gets a verdict. **Unknown dependencies pass until someone blocks them**, but their status is
+  `unverified` (not `allowed`) and they are highlighted as *new* until an owner has decided on them.
 - Security staff review, approve and block dependencies in a web UI, per package or per version.
 - Both in-house and third-party dependencies are tracked. Owners mark in-house code per namespace in the
   **Namespaces** tree (e.g. maven `se.acme`); `SBOMINATOR_INTERNAL_PURL_PREFIXES` still works as well.
