@@ -12,8 +12,8 @@ Pick what fits:
 | Run the automated tests | [C](#c-run-the-automated-tests) | Docker (or Python 3.11+) |
 | Change the code and see the result straight away | [D](#d-run-the-code-without-docker) | Python 3.11+ and Docker |
 
-"Docker" means Docker Desktop (Mac, Windows) or Docker Engine (Linux), version 20.10 or newer with
-`docker compose`. Start Docker Desktop before you begin.
+The instructions are for Linux. "Docker" means Docker Engine 20.10 or newer with the Compose v2 plugin
+(`docker compose version` must work), see [Installing Docker](install.md#installing-docker).
 
 ```sh
 git clone https://github.com/m1su-consulting/sbominator.git
@@ -46,8 +46,12 @@ docker compose up -d
 docker compose ps        # wait until api and web are "healthy"
 ```
 
-Open <https://localhost>. The browser warns about the certificate, because Caddy made its own for
-`localhost`. Accept the warning (in Chrome: type `thisisunsafe` on the warning page). Sign in as `root`.
+Open <https://localhost> in a browser on the same machine. The browser warns about the certificate, because
+Caddy made its own for `localhost`: accept the warning. Sign in as `root`.
+
+> Testing on a server without a desktop? Open an SSH tunnel from your own computer,
+> `ssh -L 8443:localhost:443 <user>@<server>`, and browse to <https://localhost:8443>. Or check from the
+> server itself: `curl -k https://localhost/healthz` should answer `{"ok":true,...}`.
 
 > If ports 80 or 443 are already taken on your machine, set for example `HTTP_PORT=8080` and
 > `HTTPS_PORT=8443` in `.env` and open <https://localhost:8443>.
@@ -182,11 +186,18 @@ runs in Docker.
 python3 --version
 ```
 
-If it says 3.10 or lower (macOS often has 3.9), install a newer one, on a Mac with
-[Homebrew](https://brew.sh): `brew install python@3.13`, and use `python3.13` below.
+If it says 3.10 or lower, install a newer one with the distribution's packages and use that version below,
+for example `python3.12`:
+
+| Distribution | Command |
+|--------------|---------|
+| Ubuntu 24.04, Debian 13 | `sudo apt install python3 python3-venv` (3.12 or newer already) |
+| Ubuntu 22.04 | `sudo add-apt-repository ppa:deadsnakes/ppa && sudo apt install python3.12 python3.12-venv` |
+| RHEL / Rocky / Alma 9 | `sudo dnf install python3.12` |
+| Fedora | `sudo dnf install python3` |
 
 ```sh
-python3.13 -m venv .venv
+python3.12 -m venv .venv          # or python3 if that is 3.11 or newer
 . .venv/bin/activate              # do this in every new terminal
 pip install -e '.[dev]'
 ```

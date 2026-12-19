@@ -4,6 +4,15 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-19
+
+Documentation only, no changes to the application.
+
+### Changed
+- The installation and local-testing guides are written for Linux: installing Docker Engine and the Compose
+  plugin, opening the firewall, Python from the distribution's packages, and testing on a server over SSH.
+- `docker-compose.test.yml` runs the tests on a copy of the folder, so no root-owned files are left behind.
+
 ## [0.4.0] - 2026-12-19
 
 Notifications for owners, and a step-by-step installation guide.

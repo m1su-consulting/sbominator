@@ -23,9 +23,9 @@ services:
 
   tests:
     image: python:3.13-slim
-    working_dir: /src
+    working_dir: /work
     volumes:
-      - .:/src
+      - .:/src:ro                  # read-only: the tests run on a copy, so no root-owned files end up in your folder
       - pip-cache:/root/.cache/pip
     environment:
       SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@db:5432/sbominator_test
@@ -33,7 +33,13 @@ services:
       db:
         condition: service_healthy
     # Extra arguments after "tests" replace this, e.g. `run --rm tests pytest -q tests/test_api.py`.
-    entrypoint: ["sh", "-c", "pip install -q --root-user-action=ignore -e '.[dev]' && exec \"$@\"", "--"]
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        tar -C /src --exclude=./.git --exclude=./.venv --exclude=./venv -cf - . | tar -xf - &&
+        pip install -q --root-user-action=ignore -e '.[dev]' && exec "$$@"
+      - --
     command: ["sh", "-c", "pytest -q && alembic check"]
 
 volumes:

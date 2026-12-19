@@ -36,12 +36,43 @@ See [architecture.md](architecture.md) for a picture.
 
 ## Requirements
 
-* A Linux server (or a Mac for testing) with **Docker 20.10 or newer** and **Docker Compose v2**
-  (`docker compose version` must work).
+* A Linux server with **Docker Engine 20.10 or newer** and the **Docker Compose v2** plugin
+  (`docker compose version` must work). See [Installing Docker](#installing-docker) below.
 * 2 CPUs and 4 GB of memory is enough to start with. The internal database uses about 1 GB of it.
 * A host name for the server, for example `sbominator.example.com`, and ports 80 and 443 open to the people
   and pipelines that will use it.
 * Optional: your own PostgreSQL 14 or newer, if you don't want the database in a container.
+
+### Installing Docker
+
+Install Docker Engine and the Compose plugin from Docker's own package repository, as described for your
+distribution at <https://docs.docker.com/engine/install/> (Ubuntu, Debian, RHEL, Fedora and others). The
+quickest way is Docker's install script:
+
+```sh
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh                 # installs docker-ce and docker-compose-plugin
+sudo systemctl enable --now docker
+```
+
+Then let your own user run Docker without `sudo`, and log out and in again:
+
+```sh
+sudo usermod -aG docker $USER
+```
+
+Check:
+
+```sh
+docker version
+docker compose version                # must print v2.x
+```
+
+> The distribution's own `docker.io` / `docker-compose` packages are often too old or give the old
+> `docker-compose` (with a dash). Use Docker's packages.
+
+If the server has a firewall, open ports 80 and 443, e.g. `sudo ufw allow 80,443/tcp` (Ubuntu) or
+`sudo firewall-cmd --permanent --add-service=http --add-service=https && sudo firewall-cmd --reload` (RHEL).
 
 ---
 
@@ -53,7 +84,7 @@ external database later.
 ### Step 1: Get the files
 
 ```sh
-git clone --depth 1 --branch v0.4.0 https://github.com/m1su-consulting/sbominator.git
+git clone --depth 1 --branch v0.4.1 https://github.com/m1su-consulting/sbominator.git
 cd sbominator
 ```
 
@@ -66,9 +97,8 @@ folder. The containers themselves are downloaded from `ghcr.io/m1su-consulting/s
 cp deploy/compose.env.example .env
 ```
 
-This creates the file `.env` next to `docker-compose.yml`. Its name starts with a dot, so it is hidden: see it
-with `ls -a`, or in the Mac Finder with Cmd+Shift+. (period). Open it with for example `open -e .env` (Mac) or
-`nano .env`.
+This creates the file `.env` next to `docker-compose.yml`. Its name starts with a dot, so plain `ls` doesn't
+show it: use `ls -a`. Open it in an editor, for example `nano .env` or `vi .env`.
 
 Open `.env` in an editor and fill in four things:
 
@@ -383,7 +413,7 @@ docker compose exec worker python -m sbominator.cli osv-sync
 
    ```sh
    docker run --rm -e SBOMINATOR_OSV_UPLOAD_USERNAME=... -e SBOMINATOR_OSV_UPLOAD_PASSWORD=... \
-     ghcr.io/m1su-consulting/sbominator:0.4.0 \
+     ghcr.io/m1su-consulting/sbominator:0.4.1 \
      python -m sbominator.cli osv-mirror Maven npm PyPI Go --to https://nexus.example.com/repository/osv/
    ```
 
@@ -450,7 +480,7 @@ are in the [README](../README.md#api) and at `https://<host>/docs`.
 3. Get the new version and restart:
 
    ```sh
-   git fetch --tags && git checkout v0.4.0         # the compose files of the new version
+   git fetch --tags && git checkout v0.4.1         # the compose files of the new version
    # if you pinned SBOMINATOR_IMAGE in .env, change the version there too
    docker compose pull
    docker compose up -d
@@ -530,7 +560,7 @@ docker run -d -p 8000:8000 \
   -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:PASSWORD@dbhost:5432/sbominator \
   -e SBOMINATOR_SECRET_KEY=$(openssl rand -base64 48) \
   -e SBOMINATOR_INITIAL_ROOT_PASSWORD=change-me-right-away \
-  ghcr.io/m1su-consulting/sbominator:0.4.0
+  ghcr.io/m1su-consulting/sbominator:0.4.1
 ```
 
 Put an HTTPS proxy in front of it: sign-in needs HTTPS (or `SBOMINATOR_DEV_MODE=true` for a local test only).
