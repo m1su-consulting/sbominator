@@ -172,7 +172,7 @@ internet, CI pipelines, upgrades and backups. To try it on your own computer or 
 The short version, with the database in a container:
 
 ```sh
-git clone --depth 1 --branch v0.3.0 https://github.com/m1su-consulting/sbominator.git && cd sbominator
+git clone --depth 1 --branch v0.4.0 https://github.com/m1su-consulting/sbominator.git && cd sbominator
 cp deploy/compose.env.example .env     # fill in SBOMINATOR_SECRET_KEY, SBOMINATOR_SITE, POSTGRES_PASSWORD, ...
 docker compose up -d
 ```

@@ -53,7 +53,7 @@ external database later.
 ### Step 1: Get the files
 
 ```sh
-git clone --depth 1 --branch v0.3.0 https://github.com/m1su-consulting/sbominator.git
+git clone --depth 1 --branch v0.4.0 https://github.com/m1su-consulting/sbominator.git
 cd sbominator
 ```
 
@@ -383,7 +383,7 @@ docker compose exec worker python -m sbominator.cli osv-sync
 
    ```sh
    docker run --rm -e SBOMINATOR_OSV_UPLOAD_USERNAME=... -e SBOMINATOR_OSV_UPLOAD_PASSWORD=... \
-     ghcr.io/m1su-consulting/sbominator:0.3.0 \
+     ghcr.io/m1su-consulting/sbominator:0.4.0 \
      python -m sbominator.cli osv-mirror Maven npm PyPI Go --to https://nexus.example.com/repository/osv/
    ```
 
@@ -530,7 +530,7 @@ docker run -d -p 8000:8000 \
   -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:PASSWORD@dbhost:5432/sbominator \
   -e SBOMINATOR_SECRET_KEY=$(openssl rand -base64 48) \
   -e SBOMINATOR_INITIAL_ROOT_PASSWORD=change-me-right-away \
-  ghcr.io/m1su-consulting/sbominator:0.3.0
+  ghcr.io/m1su-consulting/sbominator:0.4.0
 ```
 
 Put an HTTPS proxy in front of it: sign-in needs HTTPS (or `SBOMINATOR_DEV_MODE=true` for a local test only).
