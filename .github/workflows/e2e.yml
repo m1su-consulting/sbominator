@@ -1,0 +1,47 @@
+name: End-to-end
+# The whole system against real services: Keycloak (sign-in, group sync), Samba Active Directory (LDAPS,
+# nested groups, disabled accounts) and Nexus (OSV mirror). Built from this code. See e2e/run.py.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+  schedule:
+    - cron: "17 4 * * 1"   # weekly, so changes in Keycloak, Samba or Nexus images show up
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      COMPOSE: docker compose -f demo/docker-compose.yml -f e2e/docker-compose.e2e.yml
+      DEMO_OSV_ECOSYSTEMS: PyPI npm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install httpx
+      - run: echo "127.0.0.1 keycloak.localhost" | sudo tee -a /etc/hosts
+      - name: Start the stack
+        run: $COMPOSE up -d --build --quiet-pull
+      - name: Wait for setup (Nexus, OSV mirror, demo data)
+        run: |
+          for i in $(seq 1 120); do
+            state=$($COMPOSE ps -a setup --format '{{.State}} {{.ExitCode}}')
+            case "$state" in exited\ 0) exit 0;; exited*) $COMPOSE logs setup; exit 1;; esac
+            sleep 10
+          done
+          $COMPOSE logs setup; exit 1
+      - name: End-to-end checks
+        run: python e2e/run.py
+      - name: Logs
+        if: failure()
+        run: $COMPOSE logs --tail 200
+      - name: Clean up
+        if: always()
+        run: $COMPOSE down -v
