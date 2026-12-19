@@ -39,9 +39,32 @@ def wait_for(url: str, what: str, minutes: int = 10) -> None:
     sys.exit(f"{what} did not start within {minutes} minutes")
 
 
-def nexus() -> None:
-    wait_for(f"{NEXUS}/service/rest/v1/status/writable", "Nexus")
+def accept_eula(api: httpx.Client) -> bool:
+    """Nexus Community Edition refuses uploads until its EULA is accepted; only the person running the demo can.
+
+    Returns False when it is not accepted, so the Nexus steps are skipped."""
+    r = api.get("/system/eula")
+    if r.status_code == 404:  # older Nexus without an EULA
+        return True
+    r.raise_for_status()
+    eula = r.json()
+    if eula.get("accepted"):
+        return True
+    if os.environ.get("DEMO_ACCEPT_NEXUS_EULA", "").lower() not in ("1", "true", "yes"):
+        say("Nexus Community Edition needs its End User License Agreement accepted before it stores files: "
+            "https://links.sonatype.com/products/nxrm/ce-eula. Skipping the vulnerability data. If you agree, "
+            "run:  DEMO_ACCEPT_NEXUS_EULA=true docker compose up -d")
+        return False
+    api.post("/system/eula", json={**eula, "accepted": True}).raise_for_status()
+    say("Nexus: EULA accepted (DEMO_ACCEPT_NEXUS_EULA=true)")
+    return True
+
+
+def nexus() -> bool:
+    wait_for(f"{NEXUS}/service/rest/v1/status/writable", "Nexus", minutes=20)
     api = httpx.Client(base_url=f"{NEXUS}/service/rest/v1", auth=ADMIN, timeout=30)
+    if not accept_eula(api):
+        return False
     if api.get("/repositories/osv").status_code == 404:
         api.post("/repositories/raw/hosted", json={
             "name": "osv", "online": True,
@@ -66,6 +89,7 @@ def nexus() -> None:
             say(f"Nexus: created user {user}")
     api.put("/security/anonymous", json={"enabled": False, "userId": "anonymous",
                                           "realmName": "NexusAuthorizingRealm"}).raise_for_status()
+    return True
 
 
 def mirror() -> None:
@@ -105,8 +129,10 @@ def vulnerabilities() -> None:
 
 
 if __name__ == "__main__":
-    nexus()
-    mirror()
+    with_nexus = nexus()
+    if with_nexus:
+        mirror()
     links_and_demo_data()
-    vulnerabilities()
+    if with_nexus:
+        vulnerabilities()
     say("Done. Open http://localhost:8000 (see demo/README.md for the accounts).")

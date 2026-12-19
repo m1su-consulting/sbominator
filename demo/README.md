@@ -26,9 +26,14 @@ judged and registered, and vulnerability data comes from Nexus instead of the in
 ```sh
 git clone https://github.com/m1su-consulting/sbominator.git
 cd sbominator/demo
-docker compose up -d
+DEMO_ACCEPT_NEXUS_EULA=true docker compose up -d
 docker compose logs -f setup        # wait for "Done", 3 to 10 minutes the first time; Ctrl+C to stop following
 ```
+
+`DEMO_ACCEPT_NEXUS_EULA=true` accepts the [Nexus Community Edition
+EULA](https://links.sonatype.com/products/nxrm/ce-eula) for the demo's Nexus; leave it out if you don't agree,
+and the setup stops with a message instead (everything except the vulnerability data still works). It runs
+natively on Intel and ARM (Apple silicon) machines.
 
 Then open <http://localhost:8000> and click **Sign in with SSO**.
 
