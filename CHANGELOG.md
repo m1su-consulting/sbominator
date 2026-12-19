@@ -4,8 +4,15 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
-Preparing for 1.0. The fixes below were found by running the whole stack with Keycloak (HTTP and HTTPS),
+## [0.9.0] - 2026-12-19
+
+Release candidate for 1.0: a written stability promise, upgrade and end-to-end tests in CI, a security
+review and a load test. Several fixes were found by running the whole stack with Keycloak (HTTP and HTTPS),
 Samba Active Directory and Nexus.
+
+**Before upgrading from 0.4:** everyone has to sign in again once, and `POST /api/v1/sbom` now always needs
+an API key (a signed-in browser can no longer submit). If you run the image alone behind your own proxy,
+set `FORWARDED_ALLOW_IPS` to the proxy's address (see Security below).
 
 ### Added
 - `docs/stability.md`: what is public and stays compatible from 1.0 (API v1, settings, command line,
