@@ -57,7 +57,7 @@ def test_range_blocks_via_ui_and_api(client, session, api_key):
     assert dep["status"] == "blocked" and dep["reason"] == "range >=2.0.0|<2.17.1 blocked" and dep["note"] == "Log4Shell"
     fixed = client.get("/api/v1/lookup", params={"purl": "pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1"},
                        headers={"X-API-Key": api_key}).json()
-    assert fixed["status"] == "allowed"
+    assert fixed["status"] == "unverified"  # outside the range, nobody has decided
 
     page = client.get("/projects/1").text
     assert "range &gt;=2.0.0 and &lt;2.17.1" in page

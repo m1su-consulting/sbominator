@@ -32,7 +32,8 @@ The endpoints, their parameters, and the fields in their answers:
 Within 1.x:
 
 * Fields are never removed or renamed, and never change type or meaning. `verdict` stays `allowed` or
-  `blocked`, and the HTTP status codes stay the same.
+  `blocked`, a dependency's `status` stays `allowed`, `blocked` or `unverified` (passes, but nobody has
+  decided on it yet), and the HTTP status codes stay the same.
 * **New fields may be added** to answers, and new optional parameters to requests. Write clients that ignore
   fields they don't know.
 * New values may appear in fields that describe something open-ended (`origin`, `reason`, vulnerability

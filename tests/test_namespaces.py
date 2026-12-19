@@ -49,7 +49,7 @@ def test_namespace_block_applies_to_known_and_unknown(client, session, api_key):
     assert by["org.springframework.boot/spring-boot"]["reason"] == "namespace org.springframework blocked"
     assert by["org.springframework.boot/spring-boot"]["note"] == "use the platform BOM"
     assert not by["org.springframework/spring-core"]["new"]  # decided via namespace
-    assert by["io.springfox/springfox-core"]["status"] == "allowed"  # not a segment match
+    assert by["io.springfox/springfox-core"]["status"] == "unverified"  # not a segment match
     assert by["org.apache.commons/commons-lang3"]["new"]
 
     # a package never seen before under the namespace is blocked too

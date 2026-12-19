@@ -34,10 +34,10 @@ def test_project_pages_and_filters(client, session, api_key):
     _setup(client, session, api_key)
     assert "acme/app" in client.get("/projects?only=new").text
     assert "acme/app" not in client.get("/projects?only=blocked").text
-    page = client.get("/projects/1?new=1&q=lodash&status=allowed").text
+    page = client.get("/projects/1?new=1&q=lodash&status=unverified").text
     assert "pkg:npm/lodash" in page and "tslib" not in page
     assert client.get("/projects/999").status_code == 404
-    listing = client.get("/packages?status=allowed&origin=third_party&q=lod&page=1").text
+    listing = client.get("/packages?status=unverified&origin=third_party&q=lod&page=1").text
     assert ">lodash<" in listing
     assert client.get("/audit?page=2").status_code == 200
 

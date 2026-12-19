@@ -67,7 +67,7 @@ def test_background_scan_after_submit_and_report(client, session, api_key, osv_o
 
     body = client.post("/api/v1/check", content=fixture("spdx.json"), headers=h).json()
     log4j = next(d for d in body["dependencies"] if "log4j" in d["purl"])
-    assert log4j["status"] == "allowed"  # reporting only by default
+    assert log4j["status"] == "unverified"  # reporting only by default
     assert log4j["vulnerabilities"][0]["id"] == "GHSA-jfh8-c2jp-5v3q"
     assert log4j["vulnerabilities"][0]["url"] == "https://osv.dev/vulnerability/GHSA-jfh8-c2jp-5v3q"
     zlib = next(d for d in body["dependencies"] if "zlib" in d["purl"])

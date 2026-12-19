@@ -6,7 +6,7 @@
 <div class="page-head">
   <div>
     <h1 class="mono" style="font-size:20px">{{ pkg.key|purl }} {{ new_badge(pkg) }}</h1>
-    <p class="sub">{{ status(pkg.effective_status) }} · {{ origin(pkg.origin) }} · first seen {{ pkg.first_seen_at|dt }}</p>
+    <p class="sub">{{ status(pkg.shown_status) }} · {{ origin(pkg.origin) }} · first seen {{ pkg.first_seen_at|dt }}</p>
   </div>
 </div>
 
@@ -14,7 +14,7 @@
   <div class="card">
     <h2>Decision</h2>
     <dl class="meta">
-      <dt>Status</dt><dd>{% if pkg.reviewed_at is none and ns_rule %}{{ status(ns_rule.status) }} <span class="muted">from namespace <a href="/tree?type={{ pkg.purl_type }}&path={{ ns_rule.prefix|urlencode }}">{{ ns_rule.prefix }}</a></span>{% else %}{{ status(pkg.status) }}{% if pkg.reviewed_at is none %} <span class="muted">(default, not reviewed)</span>{% endif %}{% endif %}</dd>
+      <dt>Status</dt><dd>{% if pkg.reviewed_at is none and ns_rule %}{{ status(ns_rule.status) }} <span class="muted">from namespace <a href="/tree?type={{ pkg.purl_type }}&path={{ ns_rule.prefix|urlencode }}">{{ ns_rule.prefix }}</a></span>{% else %}{% if pkg.reviewed_at is none %}{{ status('unverified') }} <span class="muted">(nobody has decided yet; passes until blocked)</span>{% else %}{{ status(pkg.status) }}{% endif %}{% endif %}</dd>
       {% if pkg.reviewed_at is not none and ns_rule %}<dt>Namespace</dt><dd class="muted">{{ ns_rule.prefix }} is {{ ns_rule.status.value }}, overridden by this package's own decision</dd>{% endif %}
       <dt>Reviewed</dt><dd>{% if pkg.reviewed_at %}{{ pkg.reviewed_at|dt }} by {{ pkg.reviewed_by.display_name if pkg.reviewed_by else '?' }}{% else %}<span class="muted">never</span>{% endif %}</dd>
       <dt>Note</dt><dd>{{ pkg.note or '—' }}</dd>
@@ -83,7 +83,7 @@
     {% for v in versions %}
       <tr>
         <td class="mono">{{ v.version or '(none)' }}</td>
-        <td>{{ status(v.effective_status) }}</td>
+        <td>{{ status(v.shown_status) }}</td>
         <td class="muted">{{ v.rule_label or 'inherits package' }}</td>
         <td>{{ vulns(v) }}{% if not v.vulnerabilities %}<span class="muted">{{ 'none known' if v.vulns_checked_at else 'not checked' }}</span>{% endif %}</td>
         <td class="muted">{{ v.first_seen_at|ago }}</td>
