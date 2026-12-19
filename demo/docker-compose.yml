@@ -63,10 +63,10 @@ services:
         aliases: [keycloak.localhost]
 
   nexus:
-    image: sonatype/nexus3:3.70.1
+    image: sonatype/nexus3:3.99.2   # amd64 and arm64 (Apple silicon)
     environment:
       # admin / admin123 (demo only); smaller memory footprint
-      INSTALL4J_ADD_VM_PARAMS: "-Xms768m -Xmx768m -XX:MaxDirectMemorySize=768m -Dnexus.security.randompassword=false"
+      INSTALL4J_ADD_VM_PARAMS: "-Xms768m -Xmx1g -XX:MaxDirectMemorySize=768m -Djava.util.prefs.userRoot=/nexus-data/javaprefs -Dnexus.security.randompassword=false"
     volumes: [nexus-data:/nexus-data]
     ports: ["8081:8081"]
 
@@ -81,6 +81,8 @@ services:
       <<: *env
       SBOMINATOR_INGEST: inline
       DEMO_OSV_ECOSYSTEMS: ${DEMO_OSV_ECOSYSTEMS:-npm PyPI}
+      # Nexus asks you to accept its EULA (https://links.sonatype.com/products/nxrm/ce-eula); set to true if you agree
+      DEMO_ACCEPT_NEXUS_EULA: ${DEMO_ACCEPT_NEXUS_EULA:-}
     volumes:
       - ./setup.py:/demo/setup.py:ro
       - ../scripts/demo_data.py:/demo/demo_data.py:ro

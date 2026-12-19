@@ -8,6 +8,9 @@ services:
     image: sbominator:e2e
     build: ..
     volumes: [samba-tls:/samba-tls:ro]
+  nexus:
+    # CI runs on amd64; this Nexus has no EULA to accept, so CI never accepts one on anyone's behalf
+    image: sonatype/nexus3:3.70.1
   setup:
     image: sbominator:e2e
     environment:
