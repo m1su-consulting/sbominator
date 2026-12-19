@@ -15,6 +15,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
+from sbominator import tls
 from sbominator.config import get_settings
 from sbominator.models import PackageVersion, Vulnerability, VersionVulnerability
 
@@ -89,7 +90,7 @@ def _ts(v: str | None) -> datetime | None:
 class OsvClient:
     def __init__(self, base_url: str | None = None, transport: httpx.BaseTransport | None = None):
         self.http = httpx.Client(base_url=base_url or get_settings().osv_url, timeout=get_settings().osv_timeout_seconds,
-                                 transport=transport, headers={"User-Agent": "sbominator"})
+                                 transport=transport, headers={"User-Agent": "sbominator"}, verify=tls.context())
 
     def query(self, purls: list[str]) -> dict[str, list[str]]:
         """purl@version -> vulnerability ids."""

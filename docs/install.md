@@ -318,6 +318,16 @@ services:
 
 Remember to add the override file to `COMPOSE_FILE` in `.env`.
 
+**Internal certificates.** If Keycloak, the domain controllers, Nexus or a webhook use certificates from your
+organisation's own CA, put that CA (PEM, several may go in one file) in `config/internal-ca.pem` and set
+
+```toml
+ca_bundle = "/etc/sbominator/internal-ca.pem"
+```
+
+at the top of `config.toml` (or `SBOMINATOR_CA_BUNDLE`). It is trusted for every outgoing connection, in
+addition to the public CAs. Host names and expiry are still checked.
+
 ---
 
 ## 5. Users and single sign-on
@@ -429,8 +439,10 @@ docker compose exec worker python -m sbominator.cli osv-sync
    docker compose exec worker python -m sbominator.cli osv-sync
    ```
 
-Use `download_username` and `download_ca_bundle` (and the secret `SBOMINATOR_OSV_DOWNLOAD_PASSWORD`) if Nexus
-needs a login or has an internal certificate. With no network at all, carry the files over by hand
+Use `download_username` (and the secret `SBOMINATOR_OSV_DOWNLOAD_PASSWORD`) if Nexus needs a login, and
+`ca_bundle` (part 4) if it has an internal certificate. A Nexus user that may only read the repository is
+enough here; the uploading user needs add and edit rights on it. A new Nexus 3.77 or later must have its
+license agreement accepted by an administrator before it accepts uploads. With no network at all, carry the files over by hand
 (`osv-sync --download-only DIR` on one side, `osv-import` on the other). See the README's
 [vulnerability section](../README.md#vulnerabilities).
 
@@ -543,6 +555,9 @@ Look at the logs first: `docker compose logs -f` (or `docker compose logs migrat
 | The browser warns about the certificate | Internal host name. See [part 3](#3-https-and-the-host-name). |
 | `root` can't sign in | No password was set on the first start. Run `docker compose exec api python -m sbominator.cli set-password root`. |
 | `unknown setting(s)` at start | A misspelled key in `config/config.toml`. The message names it. |
+| "The sign-in service could not be reached" | `docker compose logs web` names the reason. `certificate verify failed`: set `ca_bundle` (part 4). Otherwise check that the containers can reach the issuer URL. |
+| Group sync: `certificate verify failed` or `Hostname mismatch` | Set `ca_bundle` (part 4), and use the domain controller's full name as on its certificate in `SBOMINATOR_LDAP_URL`. |
+| Settings in `config.toml` seem to be ignored | A variable in `.env` wins over the file. Remove it from `.env` (an empty value is fine). Keys must sit under the right table; top-level keys must come before the first `[table]`. |
 | Port 80 or 443 already in use | Set `HTTP_PORT` and `HTTPS_PORT` in `.env`, or see "Behind your own load balancer" in part 3. |
 | New dependencies don't show up | Check that `worker` is running: `docker compose logs worker`. |
 

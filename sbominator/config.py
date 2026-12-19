@@ -132,12 +132,15 @@ class Settings(BaseSettings):
     osv_upload_username: str = ""
     osv_upload_password: str = ""
     osv_upload_token: str = ""
-    # CA bundle (PEM) for a mirror signed by an internal CA. Empty = the system/certifi defaults.
+    # Extra CA (PEM) for the mirror only. SBOMINATOR_CA_BUNDLE covers every outgoing connection.
     osv_download_ca_bundle: str = ""
     osv_max_age_hours: int = 24
     # Block versions with a known vulnerability at or above this severity: LOW, MODERATE, HIGH or CRITICAL.
     # Empty = only report vulnerabilities, never block on them.
     block_on_severity: str = ""
+    # PEM file with internal CAs to trust for every outgoing connection (SSO, Keycloak, LDAP, OSV mirror,
+    # webhooks, email), in addition to the public ones.
+    ca_bundle: str = ""
 
     # Single sign-on with OpenID Connect (Entra ID, Okta, Keycloak, Google, ...). Turned on by setting the issuer.
     oidc_issuer: str = ""  # e.g. https://login.microsoftonline.com/<tenant>/v2.0

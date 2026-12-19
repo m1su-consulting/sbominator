@@ -13,7 +13,6 @@ import hmac
 import json
 import logging
 import smtplib
-import ssl
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.utils import getaddresses
@@ -22,6 +21,7 @@ import httpx
 from sqlalchemy import delete, event, func, select
 from sqlalchemy.orm import Session
 
+from sbominator import tls
 from sbominator.config import get_settings
 from sbominator.models import AuditEvent, NotificationEvent, NotificationRule, Role, User
 
@@ -156,7 +156,7 @@ class DeliveryError(Exception):
 
 def _post(url: str, body: bytes, headers: dict) -> None:
     try:
-        with httpx.Client(timeout=15, transport=_transport, headers={"User-Agent": "sbominator"}) as http:
+        with httpx.Client(timeout=15, transport=_transport, headers={"User-Agent": "sbominator"}, verify=tls.context()) as http:
             r = http.post(url, content=body, headers={"Content-Type": "application/json", **headers})
     except httpx.HTTPError as e:
         raise DeliveryError(f"could not reach {httpx.URL(url).host}: {e}") from e
@@ -217,10 +217,10 @@ def _email(rule: NotificationRule, events: list[NotificationEvent], title: str) 
                     f"\n\nSent by the SBOMinator rule \"{rule.name}\".")
     factory = _smtp_factory or (smtplib.SMTP_SSL if s.smtp_security == "ssl" else smtplib.SMTP)
     try:
-        kwargs = {"context": ssl.create_default_context()} if s.smtp_security == "ssl" and _smtp_factory is None else {}
+        kwargs = {"context": tls.context()} if s.smtp_security == "ssl" and _smtp_factory is None else {}
         with factory(s.smtp_host, s.smtp_port, timeout=20, **kwargs) as smtp:
             if s.smtp_security == "starttls":
-                smtp.starttls(context=ssl.create_default_context())
+                smtp.starttls(context=tls.context())
             if s.smtp_username:
                 smtp.login(s.smtp_username, s.smtp_password)
             smtp.send_message(msg)

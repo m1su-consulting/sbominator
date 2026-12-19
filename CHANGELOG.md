@@ -4,6 +4,20 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+Found by running the whole stack with Keycloak (HTTP and HTTPS), Samba Active Directory and Nexus.
+
+### Added
+- `SBOMINATOR_CA_BUNDLE`: internal CAs trusted for every outgoing connection (SSO, Keycloak, LDAP, the OSV
+  mirror, webhooks and email), on top of the public ones.
+
+### Fixed
+- Certificates without an Authority Key Identifier (made by Samba and some internal CAs) were refused since
+  Python 3.13 (`Missing Authority Key Identifier`). The chain, expiry and host name are still verified.
+- `docker-compose.yml` set defaults for `SBOMINATOR_OSV_SOURCE`, `_OSV_DOWNLOAD_URL`, `_OSV_ENABLED`,
+  `_LOCAL_LOGIN`, `_LDAP_USERNAME_ATTRIBUTE` and `_DEV_MODE`, so the same settings in `config.toml` were
+  ignored. They are now empty unless set in `.env`.
+- When single sign-on fails, the reason (for example a certificate error) is written to the log.
+
 ## [0.4.1] - 2026-12-19
 
 Documentation only, no changes to the application.
