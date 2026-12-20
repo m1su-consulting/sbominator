@@ -21,13 +21,24 @@ spec:
         - python
         - -c
         - |
-          import json, urllib.request
+          import json, time, urllib.request
+
+          def call(url, data=None):
+              # a pod that has just become ready can take a moment to appear behind its Service
+              for attempt in range(15):
+                  try:
+                      req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+                      return json.load(urllib.request.urlopen(req, timeout=10))
+                  except OSError as e:
+                      if attempt == 14:
+                          raise
+                      print("retrying", url, e)
+                      time.sleep(2)
+
+          base = "http://{{ include "sbominator.fullname" . }}-%s:{{ .Values.service.port }}"
           for part in ("api", "web"):
-              url = "http://{{ include "sbominator.fullname" . }}-%s:{{ .Values.service.port }}/healthz" % part
-              body = json.load(urllib.request.urlopen(url, timeout=10))
+              body = call(base % part + "/healthz")
               assert body["ok"], body
               print(part, body)
           bom = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}).encode()
-          req = urllib.request.Request("http://{{ include "sbominator.fullname" . }}-api:{{ .Values.service.port }}/api/v1/check",
-                                       data=bom, headers={"Content-Type": "application/json"})
-          print("check", json.load(urllib.request.urlopen(req, timeout=10))["verdict"])
+          print("check", call(base % "api" + "/api/v1/check", bom)["verdict"])

@@ -18,6 +18,11 @@ spec:
             matchLabels:
               {{- toYaml $.Values.networkPolicy.ingressNamespaceSelector | nindent 14 }}
       ports: [{port: 8000}]
+    - from:  # SBOMinator's own pods, e.g. "helm test"
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+      ports: [{port: 8000}]
     {{- if and (eq $component "api") $.Values.networkPolicy.metricsNamespaceSelector }}
     - from:  # Prometheus
         - namespaceSelector:
