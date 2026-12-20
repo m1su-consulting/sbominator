@@ -100,10 +100,10 @@ step starts. The status refers to the documentation; the system itself already e
 | Step | Role | Delivery | Status |
 | --- | --- | --- | --- |
 | 1 | Ordering party | Order (this document) | Approved |
-| 2 | Requirements analyst | Requirements specification with acceptance criteria | Not started |
-| 3 | IT architect | Solution architecture and security analysis | Partly exists |
-| 4 | Software architect | System architecture, decision records (ADR) and API specification | Partly exists |
-| 5 | Development and test | Test plan traced to the requirements, security review and load test | Partly exists |
+| 2 | Requirements analyst | Requirements specification with acceptance criteria | Approved |
+| 3 | IT architect | Solution architecture and security analysis | Approved |
+| 4 | Software architect | System architecture, decision records (ADR) and API specification | Approved |
+| 5 | Development and test | Test plan traced to the requirements, security review and load test | Approved |
 | 6 | Documentation specialist | User guide, administrator guide, installation and release notes | Approved |
 | 7 | Senior developer | Code review against the requirements and the architecture, with fixes for performance and maintainability | Approved |
 | 8 | Operations and maintenance | Handover to operations (the maintenance plan belongs to development, ordering party 2026-12-20) | In progress |
