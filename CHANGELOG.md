@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-20
+
+### Upgrade notes
+- No migrations. `/api/v1/check` no longer needs an API key; set `SBOMINATOR_CHECK_REQUIRES_KEY=true` to keep
+  the old behaviour.
+
 ### Added
 - `osv-download` (OSV to a folder) and `osv-upload` (a folder to a Nexus raw or Artifactory generic repository)
   next to `osv-mirror`, which does both. None of them needs a database.
