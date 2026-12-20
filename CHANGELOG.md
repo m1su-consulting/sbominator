@@ -4,6 +4,24 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Upgrade notes
+- Migration 0013 adds an index to `project_dependencies`; it runs in seconds even on large installs.
+
+### Added
+- Issue forms for bug reports and feature requests, and CONTRIBUTING.md on how to contribute.
+
+### Fixed
+- Registering an SBOM no longer scans the whole `project_dependencies` table to find the submission's rows
+  (missing index on `last_submission_id`).
+- With several workers, the vulnerability refresh, group sync and clean-up run in one worker at a time instead of
+  in all of them (Postgres advisory lock).
+- A short answer from OSV now fails the lookup (retried later) instead of marking packages as free of
+  vulnerabilities.
+- Large SBOM uploads are read without copying the body for every chunk.
+
+### Changed
+- CI runs `ruff` (rules in `pyproject.toml`).
+
 ## [0.9.4] - 2026-12-20
 
 ### Upgrade notes

@@ -541,5 +541,8 @@ Du får använda, ändra och sprida den, även kommersiellt, så länge licensen
 
 ## Bidra
 
-Pull requests är välkomna. Alla ändringar i `main` går via pull requests och granskas och slås ihop av
-M1SU Consulting.
+Felrapporter, önskemål och pull requests är välkomna. Rapportera fel och önska funktioner via
+[formulären för ärenden](https://github.com/m1su-consulting/sbominator/issues/new/choose), och rapportera
+säkerhetsproblem så som [SECURITY.md](SECURITY.md) beskriver. [CONTRIBUTING.md](CONTRIBUTING.md) förklarar hur man
+sätter upp en utvecklingsmiljö och vad en pull request behöver. Alla ändringar i `main` går via pull requests och
+granskas och slås ihop av M1SU Consulting.

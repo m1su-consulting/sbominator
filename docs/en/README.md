@@ -526,5 +526,8 @@ You may use, modify and distribute it, also commercially, as long as the license
 
 ## Contributing
 
-Pull requests are welcome. All changes to `main` go through pull requests and are reviewed and merged by
-M1SU Consulting.
+Bug reports, feature requests and pull requests are welcome. Report bugs and ask for features with the
+[issue forms](https://github.com/m1su-consulting/sbominator/issues/new/choose), and report security problems as
+[SECURITY.md](../../SECURITY.md) says. [CONTRIBUTING.md](../../CONTRIBUTING.md) explains how to set up a development
+environment and what a pull request needs. All changes to `main` go through pull requests and are reviewed and
+merged by M1SU Consulting.
