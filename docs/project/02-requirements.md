@@ -17,16 +17,28 @@ priority, an acceptance criterion and its status in version 0.9.4, so the remain
 
 ## 1. Answers to the order's open questions
 
-These are proposed answers. Once the ordering party confirms them, they become requirements below.
+The ordering party answered on 2026-12-20. Where the ordering party asked for help, the requirements analyst
+proposed an answer, with the reasoning below the table.
 
-| Question | Proposed answer | Used in |
+| Question | Answer | Used in |
 | --- | --- | --- |
 | How fast must the answer be? | p99 under 500 ms per SBOM of 300 dependencies, at 100 SBOMs per second. | NFR-1, NFR-2 |
-| Volumes in the coming years? | 2,000 projects, 50,000 packages, 500,000 versions and 20,000 SBOMs a day, with no change in response time. | NFR-3 |
-| Availability, and what happens to builds when the system is down? | 99.5% during working hours. Each pipeline chooses: the examples stop the build by default (fail closed), and the docs show how to let it pass (fail open). | NFR-5, NFR-6 |
-| Backup and restore? | At most 24 hours of decisions may be lost (RPO). The system must be back within 4 hours (RTO). | NFR-12 |
-| SBOM formats? | CycloneDX (JSON and XML) and SPDX (JSON). | FR-1 |
-| Maintenance after 1.0.0? | M1SU Consulting maintains the open-source project. Each organisation runs its own installation. | Step 7 |
+| Volumes in the coming years? | Not known. The system is sized for a design target (below), and its limits are measured and published, so each organisation can size its own installation. | NFR-3 |
+| What happens to builds when the system is down? | **The builds pass.** A build that cannot reach the system is let through, and the pipeline log says so. | NFR-5, NFR-6 |
+| Backup and restore? | Proposed: at most 24 hours of decisions may be lost (RPO), and the system is back within 4 hours (RTO). Nightly backups are kept for 30 days. | NFR-12 |
+| SBOM formats? | Both CycloneDX and SPDX. | FR-1 |
+| Who owns and maintains it? | The ordering party (M1SU Consulting) owns the open-source project. Anyone may take the code and build on it under Apache-2.0. Feature requests are sent as GitHub issues. | NFR-19 |
+| Language of the project documents? | English. | All |
+
+**Design target for volumes.** 2,000 projects, 50,000 packages, 500,000 versions and 20,000 SBOMs a day. That
+is a large organisation with many builds a day. A smaller one is well inside it. The load test is run against a
+database of this size, and the results go in the installation guide as a sizing table.
+
+**Why RPO 24 hours and RTO 4 hours.** Since builds pass when the system is down, an outage stops no one: new
+dependencies just aren't checked for a while. Decisions change slowly, a handful a day, so losing a day means
+redoing a few decisions, which the audit log of the restored copy and the notices sent help with. The register
+and history come back by themselves as builds send their SBOMs again. A nightly database backup therefore
+covers the need, and four hours is enough time to restore it on a new server or in the cluster.
 
 ## 2. Users and use cases
 
@@ -48,7 +60,8 @@ These are proposed answers. Once the ordering party confirms them, they become r
 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
-| FR-1 | The system accepts SBOMs in CycloneDX (JSON, XML) and SPDX (JSON). | One SBOM of each format gives the same dependencies. A broken or unknown file gets a clear 4xx answer. | Must | Met |
+| FR-1 | The system accepts SBOMs in both CycloneDX (JSON, XML) and SPDX (JSON). | One SBOM of each format gives the same dependencies. A broken or unknown file gets a clear 4xx answer. | Must | Met |
+| FR-1a | The system also accepts SPDX in its tag-value text form. | An SPDX tag-value file gives the same dependencies as the same SBOM in SPDX JSON. | Should | Not met |
 | FR-2 | A build sends its SBOM with a project path and gets one verdict: allowed or blocked. | The answer has the verdict, and per dependency its status and reason. | Must | Met |
 | FR-3 | A dependency nobody has decided on is allowed, but shown as unverified and new. | An unknown dependency gives verdict allowed, status unverified, and is marked new in the UI. | Must | Met |
 | FR-4 | A check call gives the same answer without storing anything, and needs no API key. | After a check, the database has no new rows. A check without a key works, within a per-IP limit. | Must | Met |
@@ -117,22 +130,23 @@ These are proposed answers. Once the ordering party confirms them, they become r
 | --- | --- | --- | --- | --- | --- |
 | NFR-1 | Performance | The verdict is fast enough not to be noticed in a pipeline. | p99 under 500 ms for an SBOM of 300 dependencies. | Must | Met (220 ms) |
 | NFR-2 | Performance | It handles many builds at once. | 100 SBOMs per second on one server with 4 vCPU, without errors. | Must | Met (137/s) |
-| NFR-3 | Capacity | It handles the volumes in section 1. | A load test on a database of that size meets NFR-1. | Should | Not verified |
+| NFR-3 | Capacity | It handles the design target in section 1, and its limits are published. | A load test on a database of that size meets NFR-1, and the installation guide has a sizing table. | Should | Not verified |
 | NFR-4 | Performance | Registering new dependencies does not slow down the verdict. | The verdict does not wait for registration or for vulnerability lookups. | Must | Met |
-| NFR-5 | Availability | 99.5% during working hours. Several instances can run side by side. | Two API instances behind a load balancer give the same answers, and one can stop without errors. | Should | Partly |
-| NFR-6 | Availability | Each pipeline chooses whether a build passes or stops when the system cannot be reached. | The CI examples show both choices. | Should | Partly |
+| NFR-5 | Availability | Several instances can run side by side, so one can be upgraded or fail without an outage. | Two API instances behind a load balancer give the same answers, and one can stop without errors. | Should | Partly |
+| NFR-6 | Availability | A build that cannot reach the system passes, and its log says the check was skipped. Only a verdict of blocked stops a build. | The CI examples let the build pass on a timeout, a connection error or a 5xx answer, and stop it only on a blocked verdict. | Must | Not met (the examples stop the build) |
 | NFR-7 | Environment | It runs both in Kubernetes and on a single Linux server. | Installation following the docs works in both. | Must | Partly (no Kubernetes package) |
 | NFR-8 | Environment | It runs on x86 and ARM. | The images run on amd64 and arm64. | Must | Met |
 | NFR-9 | Environment | It works with no internet access. | A full installation with no internet gives verdicts, and vulnerabilities through the internal mirror. | Must | Met |
 | NFR-10 | Security | Every write needs a sign-in or an API key. Sessions, CSRF and redirects are protected. | A security review finds no high-severity problems. Code scanning is green. | Must | Met |
 | NFR-11 | Security | Secrets are never logged and can come from files (`/run/secrets`). | Logs contain no keys or passwords. Settings from secret files work. | Must | Met |
-| NFR-12 | Operations | Backup and restore within RPO 24 h and RTO 4 h. | The docs describe backup and restore, and a restore test meets the times. | Must | Partly (docs, no test) |
+| NFR-12 | Operations | Backup and restore within RPO 24 h and RTO 4 h, for both environments. | The docs describe nightly backups kept 30 days, and restore, for a single server and Kubernetes. A restore test meets the times. | Must | Partly (single-server docs, no test) |
 | NFR-13 | Operations | Upgrades keep all data, and the database is migrated automatically. | The CI upgrade test from every release since 0.1.0 passes. | Must | Met |
 | NFR-14 | Operations | Health can be checked, and errors are logged. | A health endpoint answers. Errors are logged with enough context to act on. | Must | Partly (no metrics) |
 | NFR-15 | Maintainability | Public interfaces (API, settings, command line, webhooks) change only by the stability promise. | [stability.md](../stability.md) is followed. Breaking changes come only in a new major version. | Must | Met |
 | NFR-16 | Usability | The interface is simple and readable, and works with keyboard and screen readers. | The main tasks (UC-3, UC-4, UC-7) can be done by keyboard. Contrast meets WCAG 2.1 AA. | Should | Not verified |
 | NFR-17 | Documentation | Installation, upgrade and operation are described for Kubernetes and a single server. | The docs cover both environments step by step. | Must | Partly (single server only) |
 | NFR-18 | Licensing | Open source under Apache-2.0, with M1SU Consulting as author. | LICENSE and NOTICE are in the repository. Dependencies have compatible licences. | Must | Met |
+| NFR-19 | Maintenance | Anyone can report bugs and ask for features, and knows how. | The repository has issue templates for bugs and feature requests, and the README says how to contribute. | Should | Partly (no issue templates) |
 
 ## 5. What is left for version 1.0.0
 
@@ -140,9 +154,11 @@ These *Must* requirements are not met yet:
 
 - **Licences:** FR-60 and FR-61.
 - **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
-- **Operations:** NFR-12 needs a restore test, and NFR-14 needs metrics.
+- **Builds pass when the system is down:** NFR-6 needs the CI examples changed.
+- **Operations:** NFR-12 needs backup docs for Kubernetes and a restore test, and NFR-14 needs metrics.
 
-These *Should* requirements still need work or verification: FR-62, FR-63, NFR-3, NFR-5, NFR-6 and NFR-16.
+These *Should* requirements still need work or verification: FR-1a, FR-62, FR-63, NFR-3, NFR-5, NFR-16 and
+NFR-19.
 
 ## 6. Approval
 
