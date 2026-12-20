@@ -1,0 +1,25 @@
+# Code-scanning findings we have looked at and accept on purpose.
+#
+# The CodeQL workflow (.github/workflows/codeql.yml) drops results that match an entry here before it uploads
+# them, so they never show up as alerts. Each entry names the rule and the file (not the line, which moves).
+# Every entry needs a reason; the workflow fails without one. Changes to this file go through a pull request
+# like any other code, so the reason is reviewed. Remove an entry when the code it covers changes.
+
+[[accept]]
+rule = "py/weak-sensitive-data-hashing"
+file = "sbominator/security.py"
+reason = """API keys are stored as SHA-256 hashes. CodeQL calls anything named "api key" a password, but these
+keys are 256 bits from secrets.token_urlsafe, so a fast hash is the right choice (GitHub does the same for its
+tokens). A slow password hash would slow every API call and gain nothing."""
+
+[[accept]]
+rule = "py/clear-text-logging-sensitive-data"
+file = "sbominator/cli.py"
+reason = """`cli create-api-key` prints the new key on purpose: it is shown this once, and the person running
+the command needs it."""
+
+[[accept]]
+rule = "py/clear-text-logging-sensitive-data"
+file = "scripts/demo_data.py"
+reason = """The demo-data script prints the API key it creates for the demo, on purpose, so the demo can be
+used. It only runs against a throwaway dev database."""
