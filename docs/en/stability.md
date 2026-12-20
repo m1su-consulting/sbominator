@@ -26,11 +26,12 @@ The endpoints, their parameters, and the fields in their answers:
 | Endpoint | |
 |----------|---|
 | `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and register it for the project. |
-| `POST /api/v1/check` | Verdict for an SBOM, nothing stored. |
+| `POST /api/v1/check` | Verdict for an SBOM, nothing stored. Optional `project=<path>` for the project's licence rules. |
 | `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. |
 | `GET /api/v1/packages` | Packages and their decisions. |
 | `GET /api/v1/submissions`, `GET /api/v1/submissions/<id>` | SBOM history of a project, and one SBOM as it was. |
-| `GET /api/v1/policy`, `POST /api/v1/policy` | Export and import of decisions. |
+| `GET /api/v1/licenses`, `GET /api/v1/licenses/<licence>/projects` | Licences in use and rules, and which projects use a licence. |
+| `GET /api/v1/policy`, `POST /api/v1/policy` | Export and import of decisions, licence rules included. |
 
 Within 1.x:
 
@@ -74,7 +75,7 @@ before 1.0, `owner` (security) and `reporter` (read), are accepted until 2.0.
 The JSON body of webhook notifications (`source`, `title`, `url`, `events` with `id`, `kind`, `project`,
 `severity`, `created_at`, `text` and the event's own fields), the headers `X-SBOMinator-Event` and
 `X-SBOMinator-Signature` (HMAC-SHA256 of the body), and the event kinds `new_dependencies`, `sbom_blocked`,
-`vulnerability`, `decision` and `admin`. New kinds and new fields may be added. Slack, Teams and email messages
+`vulnerability`, `decision`, `license_not_approved`, `license_decision` and `admin`. New kinds and new fields may be added. Slack, Teams and email messages
 are for people and may change wording and layout.
 
 ### Container image and Compose files

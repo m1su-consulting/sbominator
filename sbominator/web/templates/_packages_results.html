@@ -16,7 +16,7 @@
   <table class="tree-table">
     <thead><tr>
       {% if user.has(Role.security) %}<th style="width:32px"><input type="checkbox" data-select-all aria-label="Select all"></th>{% endif %}
-      <th style="width:90px">Type</th><th>Package</th><th>Origin</th><th>Status</th><th class="num">Projects</th><th>First seen</th><th>Note</th>
+      <th style="width:90px">Type</th><th>Package</th><th>Origin</th><th>Licence</th><th>Status</th><th class="num">Projects</th><th>First seen</th><th>Note</th>
     </tr></thead>
     {% for g in groups %}
     {% set foldable = g.namespace and g.rows|length > 1 %}
@@ -28,7 +28,7 @@
         <td><button type="button" class="fold" data-fold aria-expanded="{{ 'true' if expanded else 'false' }}">
               <span class="chev" aria-hidden="true"></span><span class="mono">{{ g.namespace }}</span></button>
             <span class="muted">{{ g.rows|length }} packages{% if g.new %} · {{ g.new }} new{% endif %}{% if g.blocked %} · {{ g.blocked }} blocked{% endif %}</span></td>
-        <td></td>
+        <td></td><td></td>
         <td>{% if g.rule %}{{ status_badge(g.rule.status) }} <span class="muted">namespace rule</span>{% endif %}</td>
         <td colspan="3"></td>
       </tr>
@@ -40,6 +40,7 @@
         <td><a href="/packages/{{ r.pkg.id }}" class="mono">{% if foldable %}{{ r.pkg.name|purl }}{% else %}{{ r.pkg.display_name }}{% endif %}</a>
           {% if r.new %}<span class="badge b-new">NEW</span>{% endif %}</td>
         <td>{{ origin(r.pkg.origin) }}</td>
+        <td class="small">{% for l in r.licences %}<a class="mono" href="/licenses/{{ l|urlencode }}">{{ l }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
         <td>{{ status_badge(r.status) }}{% if r.rule %} <span class="muted" title="Decided by the rule on {{ r.rule.prefix }}">via {{ r.rule.prefix }}</span>{% endif %}</td>
         <td class="num">{{ r.projects }}</td>
         <td class="muted">{{ r.pkg.first_seen_at|ago }}</td>
@@ -48,7 +49,7 @@
       {% endfor %}
     </tbody>
     {% else %}
-    <tbody><tr><td colspan="8" class="empty">No packages match.</td></tr></tbody>
+    <tbody><tr><td colspan="9" class="empty">No packages match.</td></tr></tbody>
     {% endfor %}
   </table>
 </form>

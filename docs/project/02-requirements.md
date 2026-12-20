@@ -124,13 +124,13 @@ en ny server eller i klustret.
 
 | ID | Krav | Acceptanskriterium | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
-| FR-60 | Licensen för varje beroende läses från SBOM:en och visas. | En komponent med ett SPDX-licens-ID eller -uttryck visar det i gränssnittet och API:et. | Ska | Ej uppfyllt |
-| FR-61 | En licenspolicy, på en egen licenssida, listar de godkända licenserna. Den kan slås på och är avstängd som standard. När den är på är en licens godkänd först när någon har godkänt den, tvärtom mot beroenden: en overifierad licens blockerar. | Med policyn av är svaret oförändrat. Med den på blockerar en licens som ingen har godkänt bygget, och skälet namnger den. Varje licens i ett uttryck bedöms för sig: `MIT OR GPL-3.0` går igenom bara om båda är godkända. | Ska | Ej uppfyllt |
-| FR-64 | License-rollen godkänner licenser antingen för alla projekt eller bara för vissa, via projektsökväg. En licens kan också dras tillbaka för en projektsökväg där den är godkänd på en högre nivå. | Med `MIT` godkänd för alla och `GPL-3.0-only` godkänd bara för `acme/tools/` går ett GPL-beroende igenom i `acme/tools/cli` och blockeras i `acme/shop`. | Ska | Ej uppfyllt |
-| FR-65 | Innan policyn slås på ser license-rollen vilka licenser som används, i vilka projekt och vilka byggen som skulle blockeras. | Licenssidan listar varje licens som används, med antal paket och projekt, och om den är godkänd. | Ska | Ej uppfyllt |
-| FR-66 | Licenser sparas som beroenden: per version, per projekt och i varje SBOM:s historik, oavsett om policyn är på. Alla med läsbehörighet kan se vilka projekt och paket som använder en viss licens, och filtrera beroendelistan på licens. | En sökning på en licens på licenssidan listar alla projekt och paket som använder den, med den senaste SBOM:en den kom från. Historiken visar när en licens först dök upp i ett projekt. | Ska | Ej uppfyllt |
-| FR-62 | När licenspolicyn är på går inget beslut om beroenden före den: ett tillåtet paket eller en tillåten version blockeras ändå om licensen inte är godkänd. Ett undantag, till exempel ett särskilt avtal som juristerna gjort, görs genom att godkänna licensen, för alla projekt eller för de berörda projekten (FR-64). | Ett tillåtet paket med en licens som inte är godkänd blockeras, och skälet namnger licensen. | Ska | Ej uppfyllt |
-| FR-63 | Beroenden med saknad eller oläslig licens får licensen *unknown*. Den listas och godkänns som vilken licens som helst: inte godkänd förrän license-rollen godkänner den, för alla projekt eller per projektsökväg. | En komponent utan licens visar *unknown*, blockerar med policyn på, och går igenom när *unknown* är godkänd för dess projekt. | Ska | Ej uppfyllt |
+| FR-60 | Licensen för varje beroende läses från SBOM:en och visas. | En komponent med ett SPDX-licens-ID eller -uttryck visar det i gränssnittet och API:et. | Ska | Uppfyllt |
+| FR-61 | En licenspolicy, på en egen licenssida, listar de godkända licenserna. Den kan slås på och är avstängd som standard. När den är på är en licens godkänd först när någon har godkänt den, tvärtom mot beroenden: en overifierad licens blockerar. | Med policyn av är svaret oförändrat. Med den på blockerar en licens som ingen har godkänt bygget, och skälet namnger den. Varje licens i ett uttryck bedöms för sig: `MIT OR GPL-3.0` går igenom bara om båda är godkända. | Ska | Uppfyllt |
+| FR-64 | License-rollen godkänner licenser antingen för alla projekt eller bara för vissa, via projektsökväg. En licens kan också dras tillbaka för en projektsökväg där den är godkänd på en högre nivå. | Med `MIT` godkänd för alla och `GPL-3.0-only` godkänd bara för `acme/tools/` går ett GPL-beroende igenom i `acme/tools/cli` och blockeras i `acme/shop`. | Ska | Uppfyllt |
+| FR-65 | Innan policyn slås på ser license-rollen vilka licenser som används, i vilka projekt och vilka byggen som skulle blockeras. | Licenssidan listar varje licens som används, med antal paket och projekt, och om den är godkänd. | Ska | Uppfyllt |
+| FR-66 | Licenser sparas som beroenden: per version, per projekt och i varje SBOM:s historik, oavsett om policyn är på. Alla med läsbehörighet kan se vilka projekt och paket som använder en viss licens, och filtrera beroendelistan på licens. | En sökning på en licens på licenssidan listar alla projekt och paket som använder den, med den senaste SBOM:en den kom från. Historiken visar när en licens först dök upp i ett projekt. | Ska | Uppfyllt |
+| FR-62 | När licenspolicyn är på går inget beslut om beroenden före den: ett tillåtet paket eller en tillåten version blockeras ändå om licensen inte är godkänd. Ett undantag, till exempel ett särskilt avtal som juristerna gjort, görs genom att godkänna licensen, för alla projekt eller för de berörda projekten (FR-64). | Ett tillåtet paket med en licens som inte är godkänd blockeras, och skälet namnger licensen. | Ska | Uppfyllt |
+| FR-63 | Beroenden med saknad eller oläslig licens får licensen *unknown*. Den listas och godkänns som vilken licens som helst: inte godkänd förrän license-rollen godkänner den, för alla projekt eller per projektsökväg. | En komponent utan licens visar *unknown*, blockerar med policyn på, och går igenom när *unknown* är godkänd för dess projekt. | Ska | Uppfyllt |
 
 ## 4. Icke-funktionella krav
 
@@ -160,7 +160,6 @@ en ny server eller i klustret.
 
 Dessa *Ska*-krav är inte uppfyllda än:
 
-- **Licenser:** FR-60 till FR-66.
 - **Tillgänglighet:** NFR-5, två eller fler API-instanser sida vid sida.
 - **Kubernetes:** NFR-7 och NFR-17 kräver en Kubernetes-installation och dokumentation för den.
 - **Byggen släpps igenom när systemet ligger nere:** NFR-6 kräver ändrade CI-exempel.

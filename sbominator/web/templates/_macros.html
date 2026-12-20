@@ -8,3 +8,7 @@
 {%- for v in ranked[:limit] %}<a class="sev sev-{{ v.severity }}" href="{{ v.url }}" target="_blank" rel="noopener noreferrer" title="{{ v.summary }}{% if v.cvss_vector %} · CVSS {{ v.cvss_version }} {{ '%.1f'|format(v.cvss_score) }} {{ v.cvss_vector }}{% endif %}">{{ v.id }}{% if v.cvss_score is not none %} <b class="cvss">{{ '%.1f'|format(v.cvss_score) }}</b>{% endif %}</a>{% endfor -%}
 {%- if ranked|length > limit %}<span class="muted"> +{{ ranked|length - limit }}</span>{% endif -%}
 {%- endmacro %}
+{% macro licence(expr) -%}
+{%- if expr -%}<span class="mono lic">{% for text, is_id in expr|licence_parts %}{% if is_id %}<a href="/licenses/{{ text|urlencode }}">{{ text }}</a>{% elif text in ("AND", "OR") %} {{ text }} {% else %}{{ text }}{% endif %}{% endfor %}</span>
+{%- else %}<span class="muted" title="No SBOM has stated a licence for it since licences are read">–</span>{% endif -%}
+{%- endmacro %}

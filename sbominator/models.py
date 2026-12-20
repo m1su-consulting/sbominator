@@ -156,6 +156,23 @@ class GroupLink(Base):
     created_by: Mapped["User | None"] = relationship()
 
 
+class LicenseRule(Base):
+    """Approves a licence, or takes the approval back, for every project or a project path (ADR 0011, FR-64)."""
+
+    __tablename__ = "license_rules"
+    __table_args__ = (UniqueConstraint("license", "project_prefix"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    license: Mapped[str] = mapped_column(String(200))  # one licence id, e.g. MIT, or "unknown"
+    project_prefix: Mapped[str] = mapped_column(String(500), default="")  # "" = every project
+    approved: Mapped[bool] = mapped_column(Boolean)  # False: not approved here, even if approved higher up
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+    created_by: Mapped["User | None"] = relationship()
+
+
 class ApiKey(Base):
     __tablename__ = "api_keys"
 
@@ -307,7 +324,8 @@ class VersionVulnerability(Base):
 
 class PackageVersion(Base):
     __tablename__ = "package_versions"
-    __table_args__ = (UniqueConstraint("package_id", "version"),)
+    __table_args__ = (UniqueConstraint("package_id", "version"),
+                      Index("ix_package_versions_license_ids", "license_ids", postgresql_using="gin"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     package_id: Mapped[int] = mapped_column(ForeignKey("packages.id", ondelete="CASCADE"), index=True)
@@ -318,6 +336,10 @@ class PackageVersion(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(TS)
     reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     vulns_checked_at: Mapped[datetime | None] = mapped_column(TS)
+    # From the latest SBOM that named one (ADR 0011): an SPDX expression, "unknown", or "" if never seen.
+    # license_ids holds every licence in it, so "who uses GPL-3.0-only" is one indexed query (FR-66).
+    license: Mapped[str] = mapped_column(String(1000), default="")
+    license_ids: Mapped[list[str]] = mapped_column(ARRAY(String(200)), default=list)
 
     package: Mapped[Package] = relationship(back_populates="versions")
     vulnerabilities: Mapped[list[Vulnerability]] = relationship(
@@ -445,6 +467,7 @@ class SubmissionDependency(Base):
     reason: Mapped[str] = mapped_column(Text, default="")
     new: Mapped[bool] = mapped_column(Boolean, default=False)
     vulnerabilities: Mapped[list] = mapped_column(JSON, default=list)  # [{"id", "severity", "cvss_score"}]
+    license: Mapped[str] = mapped_column(String(1000), default="")  # the SPDX expression at the time
 
 
 class ProjectDependency(Base):

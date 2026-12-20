@@ -24,6 +24,7 @@ from sbominator.models import (
     Vulnerability,
     VersionVulnerability,
 )
+from sbominator.services import licenses
 from sbominator.services.namespaces import is_internal_namespace, most_specific, rules_for
 from sbominator.services.osv import severity_rank
 from sbominator.services.ranges import decide, is_unverified
@@ -42,6 +43,7 @@ class DependencyResult:
     reason: str
     note: str = ""
     vulnerabilities: list[dict] = field(default_factory=list)  # known from OSV.dev, worst first
+    license: str = ""  # SPDX expression, or "unknown" (ADR 0011)
 
 
 @dataclass
@@ -108,6 +110,21 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
     )
 
 
+def _licence(result: DependencyResult, dep: Dependency, ver: PackageVersion | None, project: str | None,
+             rules: dict | None) -> DependencyResult:
+    """Add the licence, and with the licence policy on block what isn't approved for the project (ADR 0011).
+
+    Nothing about the dependency itself overrides this: an allowed package with a licence nobody approved is
+    blocked too (FR-62). The SBOM's licence counts; without one, the one recorded from an earlier SBOM."""
+    result.license = dep.license or (ver.license if ver is not None else "") or licenses.UNKNOWN
+    if rules is None:
+        return result
+    missing = licenses.not_approved(result.license, project, rules)
+    if missing and result.status != Status.blocked.value:
+        result.status, result.reason, result.note = Status.blocked.value, licenses.reason(missing), ""
+    return result
+
+
 def _report(parsed: ParsedSbom, results: list[DependencyResult]) -> Report:
     blocked = sum(r.status == Status.blocked.value for r in results)
     return Report(
@@ -163,15 +180,25 @@ def load_for_verdict(session: Session, deps: list[Dependency]
     return pkgs, vers
 
 
-def check(session: Session, parsed: ParsedSbom) -> Report:
-    """Evaluate without writing anything."""
+def check(session: Session, parsed: ParsedSbom, project: str | None = None) -> Report:
+    """Evaluate without writing anything. Licence rules for a project path apply when it is given (ADR 0011)."""
     pkgs, vers = load_for_verdict(session, parsed.dependencies)
+    rules = licenses.rules(session) if licenses.enabled() else None
     results = []
     for d in parsed.dependencies:
         pkg = pkgs.get(d.package_key)
         ver = vers.get((pkg.id, d.version)) if pkg else None
-        results.append(_judge(d, pkg, ver, first_seen=pkg is None or ver is None, session=session))
+        results.append(_licence(_judge(d, pkg, ver, first_seen=pkg is None or ver is None, session=session),
+                                d, ver, project, rules))
     return _report(parsed, results)
+
+
+def _record_licence(ver: PackageVersion, given: str) -> None:
+    """Keep the licence the SBOM names on the version (FR-66); "unknown" only until an SBOM names a real one."""
+    if given and given != ver.license and (given != licenses.UNKNOWN or not ver.license):
+        ver.license, ver.license_ids = given, licenses.ids(given)
+    elif not ver.license:
+        ver.license, ver.license_ids = licenses.UNKNOWN, [licenses.UNKNOWN]
 
 
 def normalise_project_path(path: str) -> str:
@@ -182,9 +209,21 @@ def normalise_project_path(path: str) -> str:
 
 
 def _notify(session: Session, path: str, report: Report, results: list[DependencyResult], created: set[str],
-            last: "SbomSubmission | None", latest: bool) -> None:
-    """Tell the security role about packages nobody had seen before and about a project that just became blocked."""
+            last: "SbomSubmission | None", latest: bool, rules: dict | None) -> None:
+    """Tell the security role about packages nobody had seen before and about a project that just became blocked,
+    and the license role about licences the project didn't use before that aren't approved for it."""
     from sbominator.services import notify
+
+    if latest and rules is not None:
+        before: set[str] = set()
+        if last is not None:
+            for expr in session.scalars(select(SubmissionDependency.license.distinct())
+                                        .where(SubmissionDependency.submission_id == last.id)):
+                before.update(licenses.not_approved(expr or licenses.UNKNOWN, path, rules))
+        now = {m for r in results for m in licenses.not_approved(r.license, path, rules)}
+        if now - before:
+            notify.record(session, "license_not_approved", {"project": path, "licenses": sorted(now - before)},
+                          project_path=path)
 
     fresh = sorted({r.purl for r in results if r.new and r.package in created})
     if fresh:
@@ -216,7 +255,7 @@ def record_snapshot(session: Session, submission_id: int, results: list[Dependen
     """Keep the result per dependency for the history, replacing an earlier snapshot of the same SBOM."""
     session.execute(delete(SubmissionDependency).where(SubmissionDependency.submission_id == submission_id))
     rows = {r.purl: dict(submission_id=submission_id, purl=r.purl[:2000], status=r.status, reason=r.reason,
-                         new=r.new, vulnerabilities=[{"id": v["id"], "severity": v["severity"],
+                         new=r.new, license=(r.license or "")[:1000], vulnerabilities=[{"id": v["id"], "severity": v["severity"],
                                                       "cvss_score": v.get("cvss_score")} for v in r.vulnerabilities])
             for r in results}
     if rows:
@@ -281,12 +320,14 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
             )
     pkgs, vers = load_for_verdict(session, deps)
 
+    rules = licenses.rules(session) if licenses.enabled() else None
     results = []
     for d in deps:
         pkg = pkgs[d.package_key]
         ver = vers[(pkg.id, d.version)]
         first = d.package_key not in existing_pkgs or (pkg.id, d.version) not in existing_vers
-        results.append(_judge(d, pkg, ver, first_seen=first))
+        results.append(_licence(_judge(d, pkg, ver, first_seen=first), d, ver, path, rules))
+        _record_licence(ver, d.license)
     report = _report(parsed, results)
 
     sub = SbomSubmission(
@@ -310,7 +351,7 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
         else:  # an older SBOM processed late: record it, but keep the newer one as the project's current state
             stmt = stmt.on_conflict_do_nothing(index_elements=["project_id", "version_id"])
         session.execute(stmt)
-    _notify(session, path, report, results, {d.package_key for d in missing}, last, latest)
+    _notify(session, path, report, results, {d.package_key for d in missing}, last, latest, rules)
     if latest:
         project.last_submission_id = sub.id
     session.commit()

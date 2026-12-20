@@ -2,8 +2,8 @@
 
 *Svenska: [notifications.md](../notifications.md)*
 
-SBOMinator tells security staff (the **security** role) when something needs their attention. People with only
-the read role get no notifications. Licence events for the license role come with the licence policy *(1.0)*.
+SBOMinator tells security staff (the **security** role) and licence reviewers (the **license** role) when
+something needs their attention. People with only the read role get no notifications.
 
 ## What can be sent
 
@@ -13,6 +13,8 @@ the read role get no notifications. Licence events for the license role come wit
 | SBOM blocked | A project's SBOM goes from allowed to blocked. Nothing more is sent while it stays blocked. |
 | Vulnerabilities | A version used by a project (in its latest SBOM) gets a new known vulnerability. Filter by severity. |
 | Decisions | Someone allows or blocks a package, version, version range or namespace (also by policy import). |
+| Licence not approved | A project starts using a licence that isn't approved for it. Only while the licence policy is on, and once per new licence in the project. For the license role. |
+| Licence decisions | Someone approves a licence, takes an approval back or removes a licence rule (also by policy import). For the license role. |
 | Administration | Users, administrator rights, group sync blocks, API keys, group links and notification rules. Only for shared channels set up by an administrator. |
 
 Events that happen together, like 30 new dependencies in one SBOM or a scan that finds several
@@ -48,16 +50,18 @@ severity, and how often it sends. Use **Test** to send a sample message.
 }
 ```
 
-`kind` is one of `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision` and `admin`. Each request
+`kind` is one of `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision`, `license_not_approved`,
+`license_decision` and `admin`. Each request
 carries `X-SBOMinator-Event` (the kinds in it) and `X-SBOMinator-Signature: sha256=<hex>`: the HMAC-SHA256 of
 the raw body with the rule's signing secret. The secret is shown once, when the rule is created. Check the
 signature with a constant-time compare before you trust the body.
 
-## Own email for the security role (Account page)
+## Own email for the security and license roles (Account page)
 
-Everyone with the security role can turn on email for themselves under **Account → Email notifications**, with the same filters.
-SSO users get mail at the address their identity provider sends; local users enter one. If someone loses
-the security role, their notifications stop.
+Everyone with the security or license role can turn on email for themselves under **Account → Email
+notifications**, with the same filters. Security picks among the dependency events, license among the licence
+events, and someone with both roles among all of them. SSO users get mail at the address their identity provider
+sends; local users enter one. If someone loses a role, the notifications that belong to it stop.
 
 ## Delivery
 

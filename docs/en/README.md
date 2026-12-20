@@ -50,12 +50,14 @@ Every call except `/check` needs an API key. Create one on the **Admin** page un
 | Endpoint | What it does |
 |----------|--------------|
 | `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and registers it as the project's current dependencies and in its history. The project (e.g. `acme/payments/api`) is created on first use. Optional: `ref` (branch or tag), `commit`, `pipeline_url` (link to the CI job), `wait_for_vulnerabilities=true`. |
-| `POST /api/v1/check` | Verdict for an SBOM. **Nothing is stored.** Works **without an API key**, so developers can check from their own machine (limited to `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` per IP address; `SBOMINATOR_CHECK_REQUIRES_KEY=true` turns this off). |
+| `POST /api/v1/check` | Verdict for an SBOM. **Nothing is stored.** Works **without an API key**, so developers can check from their own machine (limited to `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` per IP address; `SBOMINATOR_CHECK_REQUIRES_KEY=true` turns this off). Optional `project=<path>`: the project's licence rules apply. |
 | `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. Nothing is stored. |
 | `GET /api/v1/packages` | Packages and their status. Filters: `status` (`allowed`, `blocked`, `unverified`), `origin`, `new`, `q`, `limit`, `offset`. |
 | `GET /api/v1/submissions?project=<path>` | The project's SBOM history, newest first: time, verdict, counts, branch, commit, CI link. Filters: `ref`, `limit`, `offset`. |
 | `GET /api/v1/submissions/<id>` | One SBOM as it was: the result per dependency at the time, and what was added, removed or changed status since the SBOM before (of the same branch). |
-| `GET /api/v1/policy` | Exports all decisions as JSON. `?include_unreviewed=true` adds the rest. |
+| `GET /api/v1/licenses` | Licences in use (number of packages and projects, approved for all projects), the licence rules, whether the licence policy is on, and which projects it blocks or would block. |
+| `GET /api/v1/licenses/<licence>/projects` | Projects using a licence in their latest SBOM, with the dependencies. |
+| `GET /api/v1/policy` | Exports all decisions, licence rules included, as JSON. `?include_unreviewed=true` adds the rest. |
 | `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin** key. `?dry_run=true` only reports what would change. |
 
 The SBOM is CycloneDX (JSON or XML) or SPDX (JSON), sent as the raw request body or as a multipart field named
@@ -120,13 +122,14 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
   "dependencies": [
     {"purl": "pkg:npm/event-stream@3.3.6", "package": "pkg:npm/event-stream", "version": "3.3.6",
      "status": "blocked", "new": false, "first_seen": false, "origin": "third_party",
-     "reason": "package blocked", "note": "Compromised in 2018", "vulnerabilities": []},
+     "reason": "package blocked", "note": "Compromised in 2018", "license": "MIT", "vulnerabilities": []},
     {"purl": "pkg:npm/left-pad@1.3.0", "package": "pkg:npm/left-pad", "version": "1.3.0",
      "status": "unverified", "new": true, "first_seen": false, "origin": "third_party",
-     "reason": "not yet reviewed, allowed until blocked", "note": "", "vulnerabilities": []},
+     "reason": "not yet reviewed, allowed until blocked", "note": "", "license": "WTFPL",
+     "vulnerabilities": []},
     {"purl": "pkg:npm/lodash@4.17.20", "package": "pkg:npm/lodash", "version": "4.17.20",
      "status": "allowed", "new": false, "first_seen": false, "origin": "third_party",
-     "reason": "package allowed", "note": "",
+     "reason": "package allowed", "note": "", "license": "MIT",
      "vulnerabilities": [
        {"id": "GHSA-35jh-r3h4-6jhm", "severity": "HIGH",
         "cvss_score": 7.2, "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
@@ -139,15 +142,17 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
 - `verdict` is `blocked` if any dependency is blocked, otherwise `allowed`. **This is what a pipeline acts on.**
   The HTTP status is 200 either way.
 - `status` per dependency:
-  - `blocked`: blocked by a decision, a rule, or (only if turned on) a vulnerability.
+  - `blocked`: blocked by a decision, a rule, or (only if turned on) a vulnerability or a licence not approved for
+    the project (`reason` then starts with `licence not approved:`).
   - `allowed`: someone allowed it, the package, the version or a rule covering it.
   - `unverified`: nobody has decided on it yet. It passes, but nobody has looked at it.
 - `new`: nobody has decided on the package or a namespace above it. `first_seen`: never seen before this SBOM.
+- `license`: the licence as an SPDX expression, or `unknown` if the SBOM states none that can be read.
 - `reason` says which rule decided; `note` is the note left with the decision.
 - `vulnerabilities`: known vulnerabilities from OSV.dev, worst first. They are only reported unless blocking is
   turned on (see [Vulnerabilities](#vulnerabilities)).
 - `job_id`: the SBOM is registered by a worker right after the answer. With `wait_for_vulnerabilities=true` it is
-  registered first, and `submission_id` is set instead. `/check` sets neither, and `project` is `null`.
+  registered first, and `submission_id` is set instead. `/check` sets neither, and `project` is `null` unless `project` was given.
 - `/lookup` answers with a single entry of `dependencies`.
 - Errors: `401` missing or wrong key, `429` too many checks without a key (wait a minute or use a key), `403` key without the needed scope, `413` SBOM too large
   (`SBOMINATOR_MAX_SBOM_BYTES`), `422` unreadable SBOM or bad parameter. The body is `{"detail": "..."}`.
@@ -216,7 +221,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT"
           else
             ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT&ref=$GITHUB_REF_NAME&commit=$GITHUB_SHA"
             ENDPOINT="$ENDPOINT&pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -260,7 +265,7 @@ sbominator:
   script:
     - |
       if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
-        ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+        ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$CI_PROJECT_PATH"
       else
         ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH&ref=$CI_COMMIT_REF_NAME"
         ENDPOINT="$ENDPOINT&commit=$CI_COMMIT_SHA&pipeline_url=$CI_PIPELINE_URL"
@@ -303,7 +308,7 @@ pipeline {
           // Single quotes: the shell expands the variables, so Groovy never sees the key.
           sh '''
             if [ -n "$CHANGE_ID" ]; then
-              ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT"
             else
               ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT&ref=$BRANCH_NAME"
               ENDPOINT="$ENDPOINT&commit=$GIT_COMMIT&pipeline_url=$BUILD_URL"
@@ -486,6 +491,7 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_CHECK_REQUIRES_KEY` | `false` | `true`: `/check` needs an API key like every other endpoint. By default anyone who can reach SBOMinator can check an SBOM (nothing is stored). |
 | `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Checks without a key per minute and IP address, per process. 0 = no limit. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
+| `SBOMINATOR_LICENCE_POLICY` | `false` | `true`: block dependencies whose licence isn't approved for the project. Check on the **Licences** page first which projects it would block. |
 | `SBOMINATOR_BLOCK_ON_CVSS` | empty | A CVSS base score (0.1-10.0), e.g. `9.0`: block versions with a vulnerability scoring this or higher. Empty only reports. |
 
 Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS

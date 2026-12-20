@@ -10,9 +10,29 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   several. The upgrade turns owners into security, reporters into read and administrators into admin, so everyone
   keeps the same rights; group links are renamed the same way. `owner` and `reporter` still work in group links and
   in `create-user --role` until 2.0, with a warning in the log.
+- **Licences (migration 0015).** Adds licence columns to `package_versions` and `submission_dependencies` and a
+  `license_rules` table. Versions registered before the upgrade get their licence from the next SBOM that names
+  them; until then they count as `unknown`. The licence policy is off, so nothing changes for builds.
 
 ### Added
 - Issue forms for bug reports and feature requests, and CONTRIBUTING.md on how to contribute.
+- Licences: read from CycloneDX (JSON and XML) and SPDX, normalised to SPDX ids, and stored per version, per
+  project and in each SBOM's history. Every dependency in `/sbom`, `/check` and `/lookup` answers has a `license`;
+  a missing or unreadable one is `unknown`.
+- Licence policy, off by default (`SBOMINATOR_LICENCE_POLICY=true`): a dependency whose licence isn't approved for
+  the project is blocked, whatever the dependency decisions say. Every licence in an expression must be approved,
+  `OR` included. The license role approves licences for all projects or for a project path, and can take an
+  approval back for a path below; the most specific rule wins.
+- **Licences** page: every licence in use with package and project counts, which projects the policy blocks or
+  would block, the rules, and per licence the projects and packages that use it. The Dependencies list gets a
+  licence column and filter, the package page shows the licence per version, and an SBOM in the history shows
+  licences and which ones were new for the project.
+- `POST /api/v1/check?project=<path>` applies the project's licence rules. New `GET /api/v1/licenses` and
+  `GET /api/v1/licenses/<licence>/projects`. The policy export and import include licence rules.
+- Notifications `license_not_approved` (a project starts using a licence not approved for it, policy on) and
+  `license_decision`, for the license role; it can also turn on email for them on the Account page.
+- The CI examples pass the project path to `/check` for merge and pull requests, so the project's licence rules
+  apply.
 
 ### Fixed
 - Registering an SBOM no longer scans the whole `project_dependencies` table to find the submission's rows
@@ -27,9 +47,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - CI runs `ruff` (rules in `pyproject.toml`).
 - Roles combine: someone in several linked groups gets every role those groups give, instead of only the
   highest. The Admin page sets a local user's roles with checkboxes (replacing **Make admin**), and
-  `create-user --role` can be given more than once. The new `license` role is for the licence policy, which comes
-  in a later release.
-- Personal email notifications are for the security role (before: owners).
+  `create-user --role` can be given more than once. The new `license` role approves licences.
+- Personal email notifications are for the security and license roles (before: owners).
+- `GET /api/v1/submissions/<id>` also lists `license_changed` and `new_licenses`; `status_changed` only lists
+  real status changes.
 
 ## [0.9.4] - 2026-12-20
 

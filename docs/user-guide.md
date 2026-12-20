@@ -31,7 +31,7 @@ Lokala konton loggar in med formuläret för användarnamn och lösenord. Byt l�
 | --- | --- |
 | read | Se allt: beroenden, projekt, regler, historik |
 | security | Dessutom tillåta och blockera beroenden, och få säkerhetsnotiser |
-| license *(1.0)* | Dessutom godkänna licenser, och få licensnotiser |
+| license | Dessutom godkänna licenser, och få licensnotiser |
 | admin | Hantera användare, nycklar och inställningar; se [administratörshandboken](admin-guide.md) |
 
 En person kan ha flera roller, till exempel både security och license.
@@ -41,12 +41,12 @@ En person kan ha flera roller, till exempel både security och license.
 | Sida | Vad den visar |
 | --- | --- |
 | **Overview** | De senaste ogranskade beroendena, projekt som använder blockerade beroenden, kända sårbarheter som används och de senaste SBOM:erna |
-| **Dependencies** | Alla paket, med typ, status, om de är nya och var de kommer ifrån. Filtrera på text, projekt, typ, status, ursprung och *new*; listan uppdateras medan du skriver |
+| **Dependencies** | Alla paket, med typ, status, om de är nya och var de kommer ifrån. Filtrera på text, projekt, licens, typ, status, ursprung och *new*; listan uppdateras medan du skriver |
 | **Namespaces** | Ett träd per ekosystem (maven-grupper, npm-scopes, Go-sökvägar) med antal nya och blockerade paket på varje nivå |
 | **Rules** | Alla regler på ett ställe: namespace-regler, paketbeslut och versionsregler, och ett formulär för att lägga till en |
 | **Projects** | Alla projekt som skickat en SBOM, deras aktuella beroenden och deras SBOM-historik |
 | **History** | Varje beslut och administrativ ändring: vem, när och varför |
-| **Licences** *(1.0)* | Licenser som används, vilka projekt och paket som använder dem, och licenspolicyn |
+| **Licences** | Licenser som används, vilka projekt och paket som använder dem, licensreglerna och vilka projekt policyn blockerar (eller skulle blockera) |
 
 ## 4. Besluta om beroenden (security)
 
@@ -96,12 +96,15 @@ Kända sårbarheter från OSV visas på varje version, med allvarlighetsgrad och
 på blockering från en viss allvarlighetsgrad eller CVSS-poäng. När den är på kan security-rollen ändå tillåta en
 viss sårbar version med en versionsregel på paketsidan.
 
-## 6. Licenser (license, 1.0)
+## 6. Licenser (license-rollen)
 
 Licenser läses från varje SBOM och sparas som beroenden, oavsett om licenspolicyn är på eller inte.
 
-- På **Licences**, sök på en licens för att se alla projekt och paket som använder den, och när den först dök upp i
-  varje projekt. Listan på **Dependencies** kan filtreras på licens.
+- På **Licences** finns varje licens som används, med antal paket och projekt. Klicka på en licens för att se alla
+  projekt som använder den i sin senaste SBOM, med paketen och en länk till SBOM:en, och alla paket som har en
+  version under den. Listan på **Dependencies** kan filtreras på licens, och paketsidan visar licensen per version.
+- En SBOM i projektets historik visar licensen per beroende och vilka licenser som kom in i projektet med den.
+- Licenser skrivs som SPDX-id (`MIT`, `Apache-2.0`). Vanliga namn som "Apache License, Version 2.0" översätts.
 - Ett beroende utan licens, eller med en licens som inte går att läsa, får licensen `unknown`.
 
 **Licenspolicyn** är avstängd som standard. Titta på översikten på **Licences** innan den slås på: varje licens som
@@ -113,6 +116,9 @@ Med policyn på fungerar licenser tvärtom mot beroenden:
 - Godkänn en licens **för alla projekt**, eller **för en projektsökväg** och allt under den (`acme/tools/` täcker
   `acme/tools/cli`). Den mest specifika regeln vinner, så en licens som är godkänd för alla kan dras tillbaka för
   en sökväg.
+- Godkänn på **Licences** under *Approve a licence*: licens, projektsökväg (tom för alla projekt) och en anteckning,
+  till exempel avtalets ärendenummer. *Not approved here* tar tillbaka ett godkännande för en sökväg. En regel tas
+  bort med **Remove**.
 - Varje licens i ett uttryck bedöms för sig. `MIT OR GPL-3.0` går igenom bara om båda är godkända.
 - `unknown` godkänns som vilken licens som helst.
 - Inget beslut om beroenden går före policyn: ett tillåtet paket med en licens som inte är godkänd blockeras ändå.
@@ -130,7 +136,7 @@ före den på samma gren.
 ## 8. Notiser
 
 Säkerhetspersonalen får veta om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut;
-licensgranskarna *(1.0)* om licenshändelser. Notiserna går till de kanaler en administratör har satt upp (Slack,
+licensgranskarna om licensbeslut och om projekt som börjar använda en licens som inte är godkänd för dem. Notiserna går till de kanaler en administratör har satt upp (Slack,
 Teams, e-post eller webhook). Du kan också få dem själv via e-post: under **Account**, *Email notifications*.
 Read-rollen får inga notiser.
 
@@ -139,8 +145,9 @@ Read-rollen får inga notiser.
 Utvecklare kan kontrollera ett projekts beroenden innan de pushar, utan API-nyckel:
 
 ```sh
-curl -s -X POST --data-binary @bom.json "https://sbominator.example.com/api/v1/check" | jq
+curl -s -X POST --data-binary @bom.json "https://sbominator.example.com/api/v1/check?project=acme/payments/api" | jq
 ```
 
-Svaret listar varje beroende med status och skäl, och inget sparas. [README](../README.md#api) visar varje
+Svaret listar varje beroende med status, skäl och licens, och inget sparas. `project` är valfritt och behövs bara
+för att projektets licensregler ska gälla. [README](../README.md#api) visar varje
 API-anrop, och hur SBOMinator anropas från GitHub Actions, GitLab CI och Jenkins.

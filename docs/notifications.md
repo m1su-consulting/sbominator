@@ -2,8 +2,8 @@
 
 *English: [docs/en/notifications.md](en/notifications.md)*
 
-SBOMinator meddelar säkerhetspersonalen (**security**-rollen) när något behöver deras uppmärksamhet. Den som bara
-har read-rollen får inga notiser. Licenshändelser till license-rollen kommer med licenspolicyn *(1.0)*.
+SBOMinator meddelar säkerhetspersonalen (**security**-rollen) och licensgranskarna (**license**-rollen) när något
+behöver deras uppmärksamhet. Den som bara har read-rollen får inga notiser.
 
 ## Vad som kan skickas
 
@@ -13,6 +13,8 @@ har read-rollen får inga notiser. Licenshändelser till license-rollen kommer m
 | SBOM blockerad | Ett projekts SBOM går från allowed till blocked. Inget mer skickas så länge den förblir blockerad. |
 | Sårbarheter | En version som ett projekt använder (i sin senaste SBOM) får en ny känd sårbarhet. Filtrera på allvarlighetsgrad. |
 | Beslut | Någon tillåter eller blockerar ett paket, en version, ett versionsintervall eller ett namespace (även via import av policy). |
+| Licens inte godkänd | Ett projekt börjar använda en licens som inte är godkänd för det. Bara när licenspolicyn är på, och en gång per ny licens i projektet. Till license-rollen. |
+| Licensbeslut | Någon godkänner en licens, tar tillbaka ett godkännande eller tar bort en licensregel (även via import av policy). Till license-rollen. |
 | Administration | Användare, administratörsrättigheter, spärrar från gruppsynk, API-nycklar, gruppkopplingar och notisregler. Bara för gemensamma kanaler som en administratör har satt upp. |
 
 Händelser som sker samtidigt, som 30 nya beroenden i en SBOM eller en skanning som hittar flera sårbarheter, skickas
@@ -47,16 +49,18 @@ för sårbarheter, och hur ofta den skickar. Använd **Test** för att skicka et
 }
 ```
 
-`kind` är en av `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision` och `admin`. Varje anrop har
+`kind` är en av `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision`, `license_not_approved`,
+`license_decision` och `admin`. Varje anrop har
 `X-SBOMinator-Event` (händelsetyperna i det) och `X-SBOMinator-Signature: sha256=<hex>`: HMAC-SHA256 av den råa
 bodyn med regelns signeringshemlighet. Hemligheten visas en gång, när regeln skapas. Kontrollera signaturen med en
 jämförelse i konstant tid innan du litar på bodyn.
 
-## Egen e-post för security-rollen (sidan Account)
+## Egen e-post för security- och license-rollerna (sidan Account)
 
-Den som har security-rollen kan slå på e-post för sig själv under **Account → Email notifications**, med samma filter. SSO-användare
-får e-post till adressen som deras identitetsleverantör skickar; lokala användare anger en. Om någon förlorar
-security-rollen upphör hens notiser.
+Den som har security- eller license-rollen kan slå på e-post för sig själv under **Account → Email notifications**,
+med samma filter. Security väljer bland händelserna om beroenden, license bland licenshändelserna, och den som har
+båda rollerna bland alla. SSO-användare får e-post till adressen som deras identitetsleverantör skickar; lokala
+användare anger en. Om någon förlorar en roll upphör notiserna som hör till den.
 
 ## Leverans
 

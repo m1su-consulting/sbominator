@@ -53,12 +53,14 @@ via API:et, men att skicka en SBOM kräver alltid en nyckel.
 | Endpoint | Vad den gör |
 |----------|-------------|
 | `POST /api/v1/sbom?project=<sökväg>` | Svar för en SBOM, som också registreras som projektets aktuella beroenden och i dess historik. Projektet (t.ex. `acme/payments/api`) skapas första gången. Valfritt: `ref` (gren eller tagg), `commit`, `pipeline_url` (länk till CI-jobbet), `wait_for_vulnerabilities=true`. |
-| `POST /api/v1/check` | Svar för en SBOM. **Inget sparas.** Fungerar **utan API-nyckel**, så att utvecklare kan kontrollera från sin egen dator (begränsat till `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` per IP-adress; `SBOMINATOR_CHECK_REQUIRES_KEY=true` stänger av det). |
+| `POST /api/v1/check` | Svar för en SBOM. **Inget sparas.** Fungerar **utan API-nyckel**, så att utvecklare kan kontrollera från sin egen dator (begränsat till `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` per IP-adress; `SBOMINATOR_CHECK_REQUIRES_KEY=true` stänger av det). Valfritt `project=<sökväg>`: då gäller projektets licensregler. |
 | `GET /api/v1/lookup?purl=<purl>` | Svar för en paketversion. Inget sparas. |
 | `GET /api/v1/packages` | Paket och deras status. Filter: `status` (`allowed`, `blocked`, `unverified`), `origin`, `new`, `q`, `limit`, `offset`. |
 | `GET /api/v1/submissions?project=<sökväg>` | Projektets SBOM-historik, nyast först: tid, svar, antal, gren, commit, CI-länk. Filter: `ref`, `limit`, `offset`. |
 | `GET /api/v1/submissions/<id>` | En SBOM som den var: resultatet per beroende vid tillfället, och vad som lagts till, tagits bort eller bytt status sedan föregående SBOM (från samma gren). |
-| `GET /api/v1/policy` | Exporterar alla beslut som JSON. `?include_unreviewed=true` tar med resten. |
+| `GET /api/v1/licenses` | Licenser som används (antal paket och projekt, godkänd för alla projekt), licensreglerna, om licenspolicyn är på, och vilka projekt den blockerar eller skulle blockera. |
+| `GET /api/v1/licenses/<licens>/projects` | Projekt som använder en licens i sin senaste SBOM, med beroendena. |
+| `GET /api/v1/policy` | Exporterar alla beslut, även licensregler, som JSON. `?include_unreviewed=true` tar med resten. |
 | `POST /api/v1/policy` | Importerar beslut i exportformatet. Kräver en **admin**-nyckel. `?dry_run=true` rapporterar bara vad som skulle ändras. |
 
 SBOM:en är CycloneDX (JSON eller XML) eller SPDX (JSON), skickad som rå request-body eller som ett multipart-fält
@@ -124,13 +126,14 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
   "dependencies": [
     {"purl": "pkg:npm/event-stream@3.3.6", "package": "pkg:npm/event-stream", "version": "3.3.6",
      "status": "blocked", "new": false, "first_seen": false, "origin": "third_party",
-     "reason": "package blocked", "note": "Compromised in 2018", "vulnerabilities": []},
+     "reason": "package blocked", "note": "Compromised in 2018", "license": "MIT", "vulnerabilities": []},
     {"purl": "pkg:npm/left-pad@1.3.0", "package": "pkg:npm/left-pad", "version": "1.3.0",
      "status": "unverified", "new": true, "first_seen": false, "origin": "third_party",
-     "reason": "not yet reviewed, allowed until blocked", "note": "", "vulnerabilities": []},
+     "reason": "not yet reviewed, allowed until blocked", "note": "", "license": "WTFPL",
+     "vulnerabilities": []},
     {"purl": "pkg:npm/lodash@4.17.20", "package": "pkg:npm/lodash", "version": "4.17.20",
      "status": "allowed", "new": false, "first_seen": false, "origin": "third_party",
-     "reason": "package allowed", "note": "",
+     "reason": "package allowed", "note": "", "license": "MIT",
      "vulnerabilities": [
        {"id": "GHSA-35jh-r3h4-6jhm", "severity": "HIGH",
         "cvss_score": 7.2, "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
@@ -143,16 +146,18 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
 - `verdict` är `blocked` om något beroende är blockerat, annars `allowed`. **Det är detta en pipeline agerar på.**
   HTTP-statusen är 200 i båda fallen.
 - `status` per beroende:
-  - `blocked`: blockerat av ett beslut, en regel, eller (bara om det är påslaget) en sårbarhet.
+  - `blocked`: blockerat av ett beslut, en regel, eller (bara om det är påslaget) en sårbarhet eller en licens som
+    inte är godkänd för projektet (`reason` börjar då med `licence not approved:`).
   - `allowed`: någon har tillåtit det, paketet, versionen eller en regel som täcker det.
   - `unverified`: ingen har beslutat om det än. Det släpps igenom, men ingen har tittat på det.
 - `new`: ingen har beslutat om paketet eller ett namespace ovanför det. `first_seen`: aldrig sett före den här
   SBOM:en.
+- `license`: licensen som SPDX-uttryck, eller `unknown` om SBOM:en inte anger någon som går att läsa.
 - `reason` säger vilken regel som avgjorde; `note` är säkerhetspersonalens anteckning om den.
 - `vulnerabilities`: kända sårbarheter från OSV.dev, den värsta först. De rapporteras bara, om inte blockering är
   påslagen (se [Sårbarheter](#sårbarheter)).
 - `job_id`: SBOM:en registreras av en worker direkt efter svaret. Med `wait_for_vulnerabilities=true` registreras
-  den först, och `submission_id` sätts i stället. `/check` sätter ingen av dem, och `project` är `null`.
+  den först, och `submission_id` sätts i stället. `/check` sätter ingen av dem, och `project` är `null` om inte `project` gavs.
 - `/lookup` svarar med en enda post i `dependencies`.
 - Fel: `401` saknad eller felaktig nyckel, `429` för många kontroller utan nyckel (vänta en minut eller använd en
   nyckel), `403` nyckel utan rätt behörighet, `413` för stor SBOM (`SBOMINATOR_MAX_SBOM_BYTES`), `422` oläslig SBOM
@@ -222,7 +227,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT"
           else
             ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT&ref=$GITHUB_REF_NAME&commit=$GITHUB_SHA"
             ENDPOINT="$ENDPOINT&pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -266,7 +271,7 @@ sbominator:
   script:
     - |
       if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
-        ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+        ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$CI_PROJECT_PATH"
       else
         ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH&ref=$CI_COMMIT_REF_NAME"
         ENDPOINT="$ENDPOINT&commit=$CI_COMMIT_SHA&pipeline_url=$CI_PIPELINE_URL"
@@ -309,7 +314,7 @@ pipeline {
           // Single quotes: the shell expands the variables, so Groovy never sees the key.
           sh '''
             if [ -n "$CHANGE_ID" ]; then
-              ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT"
             else
               ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT&ref=$BRANCH_NAME"
               ENDPOINT="$ENDPOINT&commit=$GIT_COMMIT&pipeline_url=$BUILD_URL"
@@ -497,6 +502,7 @@ Användare, gruppkopplingar och beslut finns i databasen och hanteras i gränssn
 | `SBOMINATOR_CHECK_REQUIRES_KEY` | `false` | `true`: `/check` kräver en API-nyckel som alla andra endpoints. Som standard kan alla som når SBOMinator kontrollera en SBOM (inget sparas). |
 | `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Kontroller utan nyckel per minut och IP-adress, per process. 0 = ingen gräns. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | tom | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: blockera versioner med en sårbarhet så allvarlig eller värre. Tom rapporterar bara. |
+| `SBOMINATOR_LICENCE_POLICY` | `false` | `true`: blockera beroenden vars licens inte är godkänd för projektet. Se först på sidan **Licences** vilka projekt det skulle blockera. |
 | `SBOMINATOR_BLOCK_ON_CVSS` | tom | En CVSS-baspoäng (0.1–10.0), t.ex. `9.0`: blockera versioner med en sårbarhet med den poängen eller högre. Tom rapporterar bara. |
 
 Kör bakom HTTPS i produktion: sessionscookies är märkta `Secure`, så inloggning fungerar bara över HTTPS om inte

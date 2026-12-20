@@ -26,11 +26,12 @@ MAX_ATTEMPTS = 5
 
 def to_payload(parsed: ParsedSbom) -> dict:
     return {"format": parsed.format, "spec_version": parsed.spec_version,
-            "dependencies": [[d.package_key, d.purl_type, d.namespace, d.name, d.version]
+            "dependencies": [[d.package_key, d.purl_type, d.namespace, d.name, d.version, d.license]
                              for d in parsed.dependencies]}
 
 
 def from_payload(payload: dict) -> ParsedSbom:
+    # jobs queued by a version before licences have five fields; Dependency's default fills in the licence
     return ParsedSbom(payload["format"], payload["spec_version"],
                       [Dependency(*d) for d in payload["dependencies"]])
 

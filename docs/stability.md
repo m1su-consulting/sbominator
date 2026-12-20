@@ -27,11 +27,12 @@ Endpoints, deras parametrar och fälten i deras svar:
 | Endpoint | |
 |----------|---|
 | `POST /api/v1/sbom?project=<sökväg>` | Svar för en SBOM, och registrering för projektet. |
-| `POST /api/v1/check` | Svar för en SBOM, inget sparas. |
+| `POST /api/v1/check` | Svar för en SBOM, inget sparas. Valfritt `project=<sökväg>` för projektets licensregler. |
 | `GET /api/v1/lookup?purl=<purl>` | Svar för en paketversion. |
 | `GET /api/v1/packages` | Paket och deras beslut. |
 | `GET /api/v1/submissions`, `GET /api/v1/submissions/<id>` | Ett projekts SBOM-historik, och en SBOM som den var. |
-| `GET /api/v1/policy`, `POST /api/v1/policy` | Export och import av beslut. |
+| `GET /api/v1/licenses`, `GET /api/v1/licenses/<licens>/projects` | Licenser som används och regler, och vilka projekt som använder en licens. |
+| `GET /api/v1/policy`, `POST /api/v1/policy` | Export och import av beslut, även licensregler. |
 
 Inom 1.x:
 
@@ -74,8 +75,8 @@ Rollnamnen `admin`, `security`, `license` och `read` i gruppkopplingar och på k
 
 JSON-bodyn i webhook-notiser (`source`, `title`, `url`, `events` med `id`, `kind`, `project`, `severity`,
 `created_at`, `text` och händelsens egna fält), headrarna `X-SBOMinator-Event` och `X-SBOMinator-Signature`
-(HMAC-SHA256 av bodyn), och händelsetyperna `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision` och
-`admin`. Nya typer och nya fält kan läggas till. Meddelanden i Slack, Teams och e-post är till för människor och kan
+(HMAC-SHA256 av bodyn), och händelsetyperna `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision`,
+`license_not_approved`, `license_decision` och `admin`. Nya typer och nya fält kan läggas till. Meddelanden i Slack, Teams och e-post är till för människor och kan
 ändra formulering och utseende.
 
 ### Containeravbildning och Compose-filer

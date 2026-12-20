@@ -21,7 +21,7 @@ GitLabs gruppsynk för LDAP och OIDC:
 | Roll | Får |
 |------|-----|
 | `security` | Tillåta och blockera paket, versioner och namespaces, och importera beslut. Får notiser om beroenden och sårbarheter. |
-| `license` | Godkänna och förbjuda licenser, globalt eller per projekt *(licenspolicyn kommer i 1.0)*. |
+| `license` | Godkänna och förbjuda licenser, globalt eller per projekt. |
 | `admin` | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut. |
 | `read` | Se och filtrera allt: beroenden, projekt och historik. Ändrar inget. |
 

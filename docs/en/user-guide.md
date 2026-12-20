@@ -30,7 +30,7 @@ Local accounts sign in with the user name and password form. Change your passwor
 | --- | --- |
 | read | See everything: dependencies, projects, rules, history |
 | security | Also allow and block dependencies, and receive security notices |
-| license *(1.0)* | Also approve licences, and receive licence notices |
+| license | Also approve licences, and receive licence notices |
 | admin | Manage users, keys and settings; see the [administrator guide](admin-guide.md) |
 
 A person can have several roles, for example both security and license.
@@ -40,12 +40,12 @@ A person can have several roles, for example both security and license.
 | Page | What it shows |
 | --- | --- |
 | **Overview** | The newest unreviewed dependencies, projects that use blocked dependencies, known vulnerabilities in use and the latest SBOMs |
-| **Dependencies** | Every package, with type, status, whether it is new and where it comes from. Filter by text, project, type, status, origin and *new*; the list updates as you type |
+| **Dependencies** | Every package, with type, status, whether it is new and where it comes from. Filter by text, project, licence, type, status, origin and *new*; the list updates as you type |
 | **Namespaces** | A tree per ecosystem (maven groups, npm scopes, Go paths) with counts of new and blocked packages at each level |
 | **Rules** | Every rule in one place: namespace rules, package decisions and version rules, and a form to add one |
 | **Projects** | Every project that has sent an SBOM, its current dependencies and its SBOM history |
 | **History** | Every decision and administrative change: who, when and why |
-| **Licences** *(1.0)* | Licences in use, which projects and packages use them, and the licence policy |
+| **Licences** | Licences in use, which projects and packages use them, the licence rules, and which projects the policy blocks (or would block) |
 
 ## 4. Deciding on dependencies (security role)
 
@@ -95,12 +95,18 @@ Known vulnerabilities from OSV are shown on each version, with severity and CVSS
 can turn on blocking from a severity or CVSS score. When it is on, the security role can still allow a specific
 vulnerable version with a version rule on the package page.
 
-## 6. Licences (license role, 1.0)
+## 6. Licences (license role)
 
 Licences are read from each SBOM and stored like dependencies, whether the licence policy is on or not.
 
-- On **Licences**, search for a licence to see every project and package that uses it, and when it first
-  appeared in each project. The **Dependencies** list can be filtered by licence.
+- **Licences** lists every licence in use, with the number of packages and projects. Click a licence to see every
+  project that uses it in its latest SBOM, with the packages and a link to the SBOM, and every package that has a
+  version under it. The **Dependencies** list can be filtered by licence, and the package page shows the licence
+  of each version.
+- An SBOM in a project's history shows the licence of each dependency and which licences came into the project
+  with it.
+- Licences are written as SPDX ids (`MIT`, `Apache-2.0`). Common names such as "Apache License, Version 2.0" are
+  translated.
 - A dependency with no licence, or one that can't be read, gets the licence `unknown`.
 
 The **licence policy** is off by default. Before turning it on, look at the overview on the **Licences** page:
@@ -111,6 +117,9 @@ With the policy on, licences work the opposite way to dependencies:
 - **A licence is approved only when someone has approved it.** A licence nobody has approved stops the build.
 - Approve a licence **for all projects**, or **for a project path** and everything under it (`acme/tools/` covers
   `acme/tools/cli`). The most specific rule wins, so a licence approved for all can be withdrawn for one path.
+- Approve on **Licences** under *Approve a licence*: the licence, a project path (empty for all projects) and a
+  note, such as the agreement's ticket number. *Not approved here* takes an approval back for a path. **Remove**
+  deletes a rule.
 - Each licence in an expression is judged on its own. `MIT OR GPL-3.0` passes only if both are approved.
 - `unknown` is approved like any other licence.
 - No dependency decision overrides the policy: an allowed package with a licence that is not approved is still
@@ -128,7 +137,7 @@ SBOM before it on the same branch.
 ## 8. Notifications
 
 Security staff are told about new dependencies, projects that become blocked, new vulnerabilities and decisions;
-licence reviewers *(1.0)* about licence events. Notices go to the channels an administrator has set up (Slack,
+licence reviewers about licence decisions and about projects that start using a licence not approved for them. Notices go to the channels an administrator has set up (Slack,
 Teams, email or webhook). You can also get them yourself by email: under **Account**, *Email notifications*.
 The read role gets no notices.
 
@@ -137,9 +146,10 @@ The read role gets no notices.
 Developers can check a project's dependencies before pushing, without an API key:
 
 ```sh
-curl -s -X POST --data-binary @bom.json "https://sbominator.example.com/api/v1/check" | jq
+curl -s -X POST --data-binary @bom.json "https://sbominator.example.com/api/v1/check?project=acme/payments/api" | jq
 ```
 
-The answer lists each dependency with its status and the reason, and stores nothing. The
+The answer lists each dependency with its status, the reason and the licence, and stores nothing. `project` is
+optional and only needed for the project's licence rules to apply. The
 [README](README.md#api) shows every API call, and how to call SBOMinator from GitHub Actions, GitLab CI and
 Jenkins.

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status as status_badge %}
+{% from "_macros.html" import status as status_badge, licence %}
 {% block title %}SBOM {{ sub.received_at|dt }} · {{ project.path }}{% endblock %}
 {% block content %}
 <p class="muted"><a href="/projects">Projects</a> / <a href="/projects/{{ project.id }}" class="mono">{{ project.path }}</a> /</p>
@@ -12,6 +12,7 @@
 
 <div class="card flush">
   <h2>Changes since the SBOM before{% if changes.previous %} <span class="muted" style="font-weight:400">(<a href="/projects/{{ project.id }}/submissions/{{ changes.previous.id }}">{{ changes.previous.received_at|dt }}</a>{% if sub.ref %}, same branch{% endif %})</span>{% endif %}</h2>
+  {% if changes.new_licences %}<p style="padding:0 20px">New licences in this project: {% for l in changes.new_licences %}<a class="mono" href="/licenses/{{ l|urlencode }}">{{ l }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
   {% if not changes.previous %}
     <p class="muted" style="padding:0 20px 16px">This is the first SBOM{% if sub.ref %} of this branch{% endif %}.</p>
   {% elif not changes.any %}
@@ -22,7 +23,7 @@
     <tbody>
     {% for d in changes.added %}<tr><td><span class="badge b-new">ADDED</span></td><td><span class="badge b-type">{{ d.purl|purl_type }}</span> <span class="mono">{{ d.purl|purl_name }}</span></td><td>{{ status_badge(d.status) }}</td><td class="muted">{{ d.reason }}</td></tr>{% endfor %}
     {% for d in changes.removed %}<tr><td><span class="badge b-muted">REMOVED</span></td><td><span class="badge b-type">{{ d.purl|purl_type }}</span> <span class="mono">{{ d.purl|purl_name }}</span></td><td>{{ status_badge(d.status) }}</td><td class="muted">{{ d.reason }}</td></tr>{% endfor %}
-    {% for b, a in changes.changed %}<tr><td><span class="badge b-muted">STATUS</span></td><td><span class="badge b-type">{{ a.purl|purl_type }}</span> <span class="mono">{{ a.purl|purl_name }}</span></td><td>{{ status_badge(b.status) }} → {{ status_badge(a.status) }}</td><td class="muted">{{ a.reason }}</td></tr>{% endfor %}
+    {% for b, a in changes.changed %}<tr><td><span class="badge b-muted">{{ 'STATUS' if b.status != a.status else 'LICENCE' }}</span></td><td><span class="badge b-type">{{ a.purl|purl_type }}</span> <span class="mono">{{ a.purl|purl_name }}</span></td><td>{% if b.status != a.status %}{{ status_badge(b.status) }} → {{ status_badge(a.status) }}{% else %}{{ status_badge(a.status) }}{% endif %}{% if b.license and b.license != a.license %}<br><span class="small">{{ licence(b.license) }} → {{ licence(a.license) }}</span>{% endif %}</td><td class="muted">{{ a.reason }}</td></tr>{% endfor %}
     </tbody>
   </table>
   {% endif %}
@@ -39,13 +40,13 @@
     <button>Filter</button>
   </form>
   <table>
-    <thead><tr><th>Dependency</th><th>Status</th><th>Reason</th><th>Vulnerabilities</th></tr></thead>
+    <thead><tr><th>Dependency</th><th>Licence</th><th>Status</th><th>Reason</th><th>Vulnerabilities</th></tr></thead>
     <tbody>
     {% for d in deps %}
       <tr class="{{ 'is-new' if d.new }}"><td><span class="badge b-type">{{ d.purl|purl_type }}</span> <span class="mono">{{ d.purl|purl_name }}</span>{% if d.new %} <span class="badge b-new">NEW</span>{% endif %}</td>
-        <td>{{ status_badge(d.status) }}</td><td class="muted">{{ d.reason }}</td>
+        <td class="small">{{ licence(d.license) }}</td><td>{{ status_badge(d.status) }}</td><td class="muted">{{ d.reason }}</td>
         <td>{% for v in d.vulnerabilities %}<a class="sev sev-{{ v.severity }}" href="https://osv.dev/vulnerability/{{ v.id|urlencode }}" target="_blank" rel="noopener noreferrer">{{ v.id }}{% if v.cvss_score is not none %} <b class="cvss">{{ '%.1f'|format(v.cvss_score) }}</b>{% endif %}</a>{% endfor %}</td></tr>
-    {% else %}<tr><td colspan="4" class="empty">None with this status.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="5" class="empty">None with this status.</td></tr>{% endfor %}
     </tbody>
   </table>
   {% else %}

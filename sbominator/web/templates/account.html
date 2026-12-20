@@ -25,10 +25,10 @@
   </div>
   {% endif %}
 </div>
-{% if user.has(Role.security) %}
+{% if kinds %}
 <div class="card">
   <h2>Email notifications</h2>
-  <p class="muted">For the security role: get an email when something needs your attention.{% if not settings.smtp_host %} Email is not set up on this server yet, so nothing is sent until an administrator sets SBOMINATOR_SMTP_HOST.{% endif %}</p>
+  <p class="muted">For the security and license roles: get an email when something needs your attention.{% if not settings.smtp_host %} Email is not set up on this server yet, so nothing is sent until an administrator sets SBOMINATOR_SMTP_HOST.{% endif %}</p>
   {% if mine and mine.enabled and mine.last_error %}<div class="error">Last attempt failed: {{ mine.last_error }}</div>{% endif %}
   <form method="post" action="/account/notifications" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf }}">

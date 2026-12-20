@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Licences{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Licences</h1>
+    <p class="sub">The licences of every dependency, as the SBOMs state them. Licences work the other way round from dependencies:
+      a licence is approved only once someone with the license role approves it. A dependency whose licence the SBOM
+      doesn't state, or states in a way that can't be read, has the licence <code>unknown</code>, which can be approved like any other.</p>
+  </div>
+</div>
+
+<div class="card">
+  {% if policy_on %}
+    <p><span class="badge b-blocked">policy on</span> SBOMs with a licence that isn't approved for their project are blocked.</p>
+  {% else %}
+    <p><span class="badge b-muted">policy off</span> Licences are only shown; nothing is blocked because of them.
+      An administrator turns the policy on with <code>SBOMINATOR_LICENCE_POLICY=true</code>. Check below which projects
+      would be blocked first.</p>
+  {% endif %}
+</div>
+
+<div class="card flush">
+  <h2>{{ 'Blocked by licence now' if policy_on else 'Would be blocked if the policy were on' }}</h2>
+  <table>
+    <thead><tr><th>Project</th><th>Licences not approved there</th></tr></thead>
+    <tbody>
+    {% for path, missing in blocked.items() %}
+      <tr><td class="mono"><a href="/projects?q={{ path|urlencode }}">{{ path }}</a></td>
+        <td>{% for m in missing %}<a class="mono" href="/licenses/{{ m|urlencode }}">{{ m }}</a>{{ ', ' if not loop.last }}{% endfor %}</td></tr>
+    {% else %}<tr><td colspan="2" class="empty">No project uses a licence that isn't approved for it.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Find a licence, e.g. GPL">
+  <button>Filter</button>
+  {% if q %}<a href="/licenses" class="muted">Clear</a>{% endif %}
+</form>
+<div class="card flush">
+  <h2>Licences in use</h2>
+  <table>
+    <thead><tr><th>Licence</th><th>For all projects</th><th class="num">Rules</th><th class="num">Packages</th><th class="num">Projects today</th></tr></thead>
+    <tbody>
+    {% for u in in_use %}
+      <tr>
+        <td><a class="mono" href="/licenses/{{ u.license|urlencode }}">{{ u.license }}</a></td>
+        <td>{% if u.approved %}<span class="badge b-allowed">approved</span>{% else %}<span class="badge b-unverified">not approved</span>{% endif %}</td>
+        <td class="num">{{ u.rules or '' }}</td>
+        <td class="num"><a href="/packages?license={{ u.license|urlencode }}">{{ u.packages }}</a></td>
+        <td class="num">{{ u.projects }}</td>
+      </tr>
+    {% else %}<tr><td colspan="5" class="empty">{{ 'No licence matches.' if q else 'No SBOM has been sent yet.' }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% set return_to = '/licenses' %}
+{% include "_licence_rules.html" %}
+{% endblock %}

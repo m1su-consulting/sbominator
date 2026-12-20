@@ -69,7 +69,7 @@ tillsammans med funktionen.
 | FR-12 | `test_namespaces`: `test_namespace_block_applies_to_known_and_unknown`, `test_most_specific_and_package_decision_win`; `test_block_a_package_before_it_is_seen_and_remove_rules` | Täckt |
 | FR-13 | `test_inhouse` (alla) | Täckt |
 | FR-14 | `test_owner_bulk_block_and_audit`, `test_decisions_and_admin_changes_come_from_the_audit_log` | Täckt |
-| FR-15 | `test_export_import_roundtrip`, `test_ui_import`, `test_in_house_in_export_import`, `test_namespaces_in_export_import`, `test_ranges_in_export_import` | Täckt |
+| FR-15 | `test_export_import_roundtrip`, `test_ui_import`, `test_in_house_in_export_import`, `test_namespaces_in_export_import`, `test_ranges_in_export_import`, `test_policy_export_and_import_include_licence_rules` | Täckt |
 | FR-20 | `test_live_filter_returns_only_the_results`, `test_reporter_can_view_and_filter_but_not_decide`, `test_namespace_block_shows_on_every_package_under_it` | Täckt |
 | FR-21 | `test_rules_page` (alla) | Täckt |
 | FR-22 | `test_rules_form_suggests_what_is_in_the_database`, `test_only_owners_get_rule_suggestions` | Täckt |
@@ -80,20 +80,20 @@ tillsammans med funktionen.
 | FR-33 | `test_init_creates_root_once_without_a_password`, `test_root_signs_in_without_groups_even_with_local_login_off`, `test_root_cannot_be_deactivated_or_demoted` | Täckt |
 | FR-34 | `test_requires_api_key`, `test_owner_creates_api_key_shown_once`, `test_admin_users_and_keys`, `test_create_user_and_key` | Täckt |
 | FR-35 | `test_old_role_names_are_accepted`, `test_create_user_and_key` (gamla namn på kommandoraden); uppgraderingsjobbet lägger in en owner och en reporter med varje release sedan 0.1.0 och kontrollerar att de har samma rättigheter efter migreringen | Täckt |
-| FR-40 | `test_notify`: `test_new_dependencies_once_per_package`, `test_project_becoming_blocked`, `test_new_vulnerability_on_a_version_in_use`, `test_decisions_and_admin_changes_come_from_the_audit_log`. Lucka: licenshändelser går till license-rollen | Delvis |
+| FR-40 | `test_notify`: `test_new_dependencies_once_per_package`, `test_project_becoming_blocked`, `test_new_vulnerability_on_a_version_in_use`, `test_decisions_and_admin_changes_come_from_the_audit_log`; `test_licences`: `test_licence_news_goes_to_the_license_role`, `test_licence_decisions_are_notified` | Täckt |
 | FR-41 | `test_webhook_is_signed_and_batched`, `test_slack_and_teams_messages`, `test_email_to_a_list`, `test_rule_filters`, `test_failures_are_retried_later_without_losing_events` | Täckt |
-| FR-42 | `test_reporters_get_no_notifications`, `test_owner_who_loses_the_role_stops_getting_email`. Lucka: `test_notices_follow_role` (security får beroendehändelser, license får licenshändelser, read får inga) | Delvis |
+| FR-42 | `test_reporters_get_no_notifications`, `test_owner_who_loses_the_role_stops_getting_email`, `test_licence_news_goes_to_the_license_role` (security får beroendehändelser, license licenshändelser, read inga), `test_license_role_turns_on_email_for_licence_news` | Täckt |
 | FR-50 | `test_osv` (alla), `test_cvss` (alla) | Täckt |
 | FR-51 | `test_osv_local` (import, skanning offline, synk); end-to-end `test_vulnerabilities_from_nexus` | Täckt |
 | FR-52 | `test_download_to_a_folder_then_upload`, `test_mirror_to_nexus_and_sync_from_it`, `test_download_from_mirror_with_credentials` | Täckt |
 | FR-53 | `test_block_on_cvss_is_off_by_default_and_can_be_turned_on`, `test_block_on_severity_and_override` | Täckt |
-| FR-60 | Lucka: `test_licences_read_from_cyclonedx_and_spdx` (ID, uttryck, fritext) | Lucka |
-| FR-61 | Lucka: `test_licence_policy_off_changes_nothing`, `test_unapproved_licence_blocks_and_reason_names_it`, `test_each_licence_in_an_or_expression_must_be_approved` | Lucka |
-| FR-62 | Lucka: `test_allowed_package_with_unapproved_licence_is_blocked`, även för en tillåten exakt version | Lucka |
-| FR-63 | Lucka: `test_missing_licence_is_unknown`, `test_unknown_licence_can_be_approved_per_project` | Lucka |
-| FR-64 | Lucka: `test_most_specific_licence_rule_wins`, `test_check_with_project_uses_its_licence_rules` | Lucka |
-| FR-65 | Lucka: `test_licence_overview_counts_packages_and_projects` | Lucka |
-| FR-66 | Lucka: `test_projects_using_a_licence`, `test_filter_dependencies_by_licence`, `test_history_shows_when_a_licence_appeared` | Lucka |
+| FR-60 | `test_licences`: `test_licences_read_from_cyclonedx_and_spdx` (ID, uttryck, namn, fritext, CycloneDX JSON/XML och SPDX), `test_licence_ids_and_rule_names` | Täckt |
+| FR-61 | `test_licence_policy_off_changes_nothing`, `test_unapproved_licence_blocks_and_reason_names_it`, `test_each_licence_in_an_or_expression_must_be_approved`, `test_licences_page_and_rules_need_the_license_role` | Täckt |
+| FR-62 | `test_allowed_package_with_unapproved_licence_is_blocked` (tillåtet paket och tillåten exakt version), `test_a_blocked_dependency_keeps_its_own_reason` | Täckt |
+| FR-63 | `test_missing_licence_is_unknown`, `test_unknown_licence_can_be_approved_per_project`, `test_known_licence_is_not_overwritten_by_unknown` | Täckt |
+| FR-64 | `test_most_specific_licence_rule_wins`, `test_check_with_project_uses_its_licence_rules`, `test_queued_sbom_keeps_the_licence` | Täckt |
+| FR-65 | `test_licence_overview_counts_packages_and_projects` (även vilka projekt som skulle blockeras) | Täckt |
+| FR-66 | `test_projects_using_a_licence`, `test_filter_dependencies_by_licence`, `test_history_shows_when_a_licence_appeared` | Täckt |
 
 ### Icke-funktionella krav
 
@@ -156,9 +156,6 @@ Inför acceptansen (steg 9) skrivs en rapport i `docs/project/test-report-1.0.0.
 
 Nya automatiska tester till 1.0.0, som skrivs tillsammans med funktionerna de testar:
 
-- **Licenser:** FR-60 till FR-66, 15 tester.
-- **Roller:** FR-30, FR-35 och FR-42, en genomgång av varje skrivande route per roll och en rollkontroll i
-  uppgraderingsjobbet.
 - **Drift:** NFR-6 (CI-exemplen släpper igenom), NFR-11 (inga hemligheter i loggar), NFR-12 (jobb för
   säkerhetskopiering och återläsning), NFR-14 (mätvärden).
 - **Kubernetes:** NFR-7 (Helm på kind i CI).

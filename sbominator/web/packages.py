@@ -6,7 +6,8 @@ from typing import Annotated
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import String, and_, func, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session, selectinload
 
 from sbominator.deps import DB
@@ -23,6 +24,7 @@ from sbominator.models import (
     Status,
     User,
 )
+from sbominator.services import licenses
 from sbominator.services import namespaces as ns
 from sbominator.services.namespaces import new_clause
 from sbominator.services.ranges import RangeError
@@ -98,20 +100,29 @@ class PackageRow:
     status: str  # allowed, blocked or unverified
     rule: NamespaceRule | None  # the namespace rule that decides the status, if any
     new: bool
+    licences: list[str] = field(default_factory=list)  # every licence any of its versions has
 
 
 @router.get("/packages")
 def packages(
     request: Request, session: DB, user: CurrentUser,
     q: str = "", type: str = "", status: str = "", origin: str = "", new: str = "", project: str = "",
+    license: str = "",
 ):
-    params = dict(q=q, type=type, status=status, origin=origin, new=new, project=project)
+    params = dict(q=q, type=type, status=status, origin=origin, new=new, project=project, license=license)
     usage = _current_usage()
     usage_count = (
         select(PackageVersion.package_id, func.count(func.distinct(usage.c.project_id)).label("n"))
         .join(usage, usage.c.version_id == PackageVersion.id).group_by(PackageVersion.package_id).subquery()
     )
-    stmt = select(Package, func.coalesce(usage_count.c.n, 0)).outerjoin(usage_count, usage_count.c.package_id == Package.id)
+    lid = select(PackageVersion.package_id, func.unnest(licenses.version_ids_column()).label("lid")).subquery()
+    licence_list = (select(lid.c.package_id, func.array_agg(lid.c.lid.distinct(), type_=ARRAY(String)).label("ids"))
+                    .group_by(lid.c.package_id).subquery())
+    stmt = (select(Package, func.coalesce(usage_count.c.n, 0), licence_list.c.ids)
+            .outerjoin(usage_count, usage_count.c.package_id == Package.id)
+            .outerjoin(licence_list, licence_list.c.package_id == Package.id))
+    if license.strip():
+        stmt = stmt.where(licence_list.c.ids.any(license.strip()))
     if q:
         like = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(Package.key).like(like), func.lower(Package.note).like(like),
@@ -134,13 +145,13 @@ def packages(
         stmt = stmt.where(Package.id.in_(in_project))
     rules = {t: ns.rules_for(session, t) for t in session.scalars(select(Package.purl_type).distinct())}
     rows: list[PackageRow] = []
-    for pkg, n in session.execute(stmt.order_by(Package.purl_type, Package.namespace, Package.name)):
+    for pkg, n, ids in session.execute(stmt.order_by(Package.purl_type, Package.namespace, Package.name)):
         st, rule = ns.effective(pkg, rules.get(pkg.purl_type, []))
         new = pkg.reviewed_at is None and rule is None
         shown = UNVERIFIED if new else st.value
         if status in ("allowed", "blocked", UNVERIFIED) and shown != status:  # the status that applies, rules included
             continue
-        rows.append(PackageRow(pkg, n, shown, rule, new))
+        rows.append(PackageRow(pkg, n, shown, rule, new, sorted(ids or [], key=lambda i: (i == licenses.UNKNOWN, i))))
     total = len(rows)
     rows = rows[:PACKAGE_LIMIT]
     groups: list[PackageGroup] = []

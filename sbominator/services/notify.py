@@ -32,9 +32,13 @@ KINDS = {
     "sbom_blocked": "A project's SBOM became blocked",
     "vulnerability": "New vulnerabilities in versions in use",
     "decision": "Allow/block decisions",
+    "license_not_approved": "A project starts using a licence that isn't approved for it (licence policy on)",
+    "license_decision": "Licence approvals and revocations",
     "admin": "Administration (users, rights, keys, group links)",
 }
 SECURITY_KINDS = ["new_dependencies", "sbom_blocked", "vulnerability", "decision"]  # what the security role can pick
+LICENSE_KINDS = ["license_not_approved", "license_decision"]  # what the license role can pick
+_PROJECT_KINDS = ("new_dependencies", "sbom_blocked", "vulnerability", "license_not_approved")
 CHANNELS = {"webhook": "Webhook (JSON)", "slack": "Slack", "teams": "Microsoft Teams", "email": "Email"}
 DIGESTS = {0: "right away", 15: "every 15 minutes", 60: "hourly", 1440: "daily"}
 MAX_LINES = 40
@@ -52,7 +56,14 @@ def record(session: Session, kind: str, payload: dict, project_path: str = "", s
     session.add(NotificationEvent(kind=kind, project_path=project_path, severity=severity, payload=payload))
 
 
+def personal_kinds(user: User) -> list[str]:
+    """The kinds a user may get by email: security news for the security role, licence news for the license role."""
+    return (SECURITY_KINDS if user.has(Role.security) else []) + (LICENSE_KINDS if user.has(Role.license) else [])
+
+
 def _audit_kind(action: str) -> str | None:
+    if action.startswith("license_rule_"):
+        return "license_decision"
     if action.startswith(_DECISION_PREFIXES):
         return "decision"
     if action.startswith(_ADMIN_PREFIXES):
@@ -87,10 +98,10 @@ def _rank(sev: str) -> int:
 def matches(rule: NotificationRule, ev: NotificationEvent) -> bool:
     if ev.kind not in (rule.kinds or []):
         return False
-    if rule.user_id is not None and ev.kind == "admin":
+    if rule.user_id is not None and (ev.kind == "admin" or (rule.user and ev.kind not in personal_kinds(rule.user))):
         return False
     prefix = rule.project_prefix.strip().strip("/").lower()
-    if prefix and ev.kind in ("new_dependencies", "sbom_blocked", "vulnerability"):
+    if prefix and ev.kind in _PROJECT_KINDS:
         path = ev.project_path.lower()
         if path != prefix and not path.startswith(prefix + "/"):
             return False
@@ -124,9 +135,12 @@ def describe(ev: NotificationEvent) -> str:
         vulns = p.get("vulnerabilities", [])
         names = ", ".join(f"{v['id']} ({v['severity']})" for v in vulns[:5])
         return f"{ev.project_path} uses {p.get('purl')}, which has {names}{_more(vulns, 5)}"
+    if ev.kind == "license_not_approved":
+        lic = p.get("licenses", [])
+        return f"{ev.project_path} now uses licences that aren't approved for it: {', '.join(lic[:10])}{_more(lic, 10)}"
     d = p.get("details") or {}
-    what = d.get("key") or d.get("purl") or d.get("prefix") or d.get("username") or d.get("group") or d.get("name") or ""
-    extra = ", ".join(f"{k}: {d[k]}" for k in ("range", "role", "reason", "note", "after") if d.get(k))
+    what = d.get("license") or d.get("key") or d.get("purl") or d.get("prefix") or d.get("username") or d.get("group") or d.get("name") or ""
+    extra = ", ".join(f"{k}: {d[k]}" for k in ("range", "role", "reason", "project", "note", "after") if d.get(k))
     return f"{p.get('actor', '?')}: {p.get('action', '').replace('_', ' ')} {what}".rstrip() + (f" ({extra})" if extra else "")
 
 
@@ -249,7 +263,7 @@ def latest_event_id(session: Session) -> int:
 
 def _personal_ok(rule: NotificationRule) -> bool:
     u = rule.user
-    return u is not None and u.is_active and not u.sync_blocked and u.has(Role.security) and bool(u.email)
+    return u is not None and u.is_active and not u.sync_blocked and bool(personal_kinds(u)) and bool(u.email)
 
 
 def deliver_rule(session: Session, rule: NotificationRule, now: datetime) -> str:

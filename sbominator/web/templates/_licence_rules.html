@@ -1,0 +1,46 @@
+{# The licence rules table and form; `rules`, `return_to` and optionally `licence` come from the page. #}
+{% if user.has(Role.license) %}
+<div class="card">
+  <h2>Approve a licence</h2>
+  <form method="post" action="/licenses/rules" class="rule-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    <label>Licence
+      <input type="text" name="licence" required value="{{ licence or '' }}" placeholder="e.g. MIT, Apache-2.0 or unknown">
+    </label>
+    <label class="grow">Project path <span class="muted">(empty: every project)</span>
+      <input type="text" name="project" placeholder="e.g. acme/payments, covers everything under it">
+    </label>
+    <label class="grow">Note
+      <input type="text" name="note" placeholder="e.g. agreement with the vendor, ticket LEGAL-12 (optional)">
+    </label>
+    <div class="inline">
+      <button class="ok" name="action" value="approve">Approve</button>
+      <button class="bad" name="action" value="revoke" title="Not approved for this path, even if it is approved higher up">Not approved here</button>
+    </div>
+  </form>
+  <p class="muted small">One licence per rule. For <code>MIT OR GPL-3.0-only</code> both licences must be approved.
+    The rule for the longest matching project path wins, so a licence can be approved for every project and taken back for one.</p>
+</div>
+{% endif %}
+<div class="card flush">
+  <h2>Licence rules</h2>
+  <table>
+    <thead><tr><th>Licence</th><th>Projects</th><th>Status</th><th>Note</th><th>Since</th>{% if user.has(Role.license) %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for r in rules %}
+      <tr>
+        <td><a class="mono" href="/licenses/{{ r.license|urlencode }}">{{ r.license }}</a></td>
+        <td class="mono">{{ r.project_prefix or 'all projects' }}</td>
+        <td>{% if r.approved %}<span class="badge b-allowed">approved</span>{% else %}<span class="badge b-blocked">not approved</span>{% endif %}</td>
+        <td class="muted">{{ r.note }}</td>
+        <td class="muted">{{ r.created_at|ago }}{% if r.created_by %} by {{ r.created_by.username }}{% endif %}</td>
+        {% if user.has(Role.license) %}<td class="num">
+          <form method="post" action="/licenses/rules/{{ r.id }}/delete" data-confirm="Remove the rule for {{ r.license }} on {{ r.project_prefix or 'all projects' }}?">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="return_to" value="{{ return_to }}">
+            <button class="small">Remove</button></form></td>{% endif %}
+      </tr>
+    {% else %}<tr><td colspan="6" class="empty">No licence rules yet: no licence is approved.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>

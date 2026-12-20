@@ -339,7 +339,7 @@ addition to the public CAs. Host names and expiry are still checked.
 | Role | Can |
 |------|-----|
 | `security` | Allow and block packages, versions and namespaces, and import decisions. Gets dependency and vulnerability notifications. |
-| `license` | Approve and forbid licences, for all projects or per project *(the licence policy comes in 1.0)*. |
+| `license` | Approve and forbid licences, for all projects or per project. |
 | `admin` | Manage users, group links, API keys and settings. Makes no decisions. |
 | `read` | See and filter everything: dependencies, projects and history. Changes nothing. |
 
@@ -458,6 +458,11 @@ any repository.
 By default vulnerabilities are only reported. To **block** vulnerable versions automatically, set
 `SBOMINATOR_BLOCK_ON_SEVERITY` to `CRITICAL`, `HIGH`, `MODERATE` or `LOW`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
 CVSS base score such as `9.0`.
+
+Licences are always read and shown. The **licence policy**, which blocks dependencies whose licence isn't
+approved for the project, is turned on with `SBOMINATOR_LICENCE_POLICY=true` (`licence_policy = true` in
+`config.toml`). Let the license role approve the licences in use on the **Licences** page first: it shows which
+projects would otherwise be blocked. See [admin-guide.md](admin-guide.md#6-the-licence-policy).
 
 ---
 
