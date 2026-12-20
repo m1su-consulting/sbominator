@@ -104,9 +104,9 @@ Statusen gäller dokumentationen; själva systemet finns redan i version 0.9.4.
 | 3 | IT-arkitekt | Lösningsarkitektur och säkerhetsanalys | Godkänd |
 | 4 | Mjukvaruarkitekt | Systemarkitektur, beslutsposter (ADR) och API-specifikation | Godkänd |
 | 5 | Utveckling och test | Testplan spårad mot kraven, säkerhetsgranskning och lasttest | Godkänd |
-| 6 | Dokumentationsspecialist | Användarhandbok, administratörshandbok, installation och release notes | För granskning |
-| 7 | Senior utvecklare | Kodgranskning mot krav och arkitektur, med rättningar för prestanda och förvaltningsbarhet | Ej påbörjad |
-| 8 | Drift och förvaltning | Överlämning till drift och förvaltningsplan | Ej påbörjad |
+| 6 | Dokumentationsspecialist | Användarhandbok, administratörshandbok, installation och release notes | Godkänd |
+| 7 | Senior utvecklare | Kodgranskning mot krav och arkitektur, med rättningar för prestanda och förvaltningsbarhet | Godkänd |
+| 8 | Drift och förvaltning | Överlämning till drift (förvaltningsplanen hör till utvecklingen, beställaren 2026-12-20) | Pågår |
 | 9 | Beställare | Acceptans mot kraven, därefter version 1.0.0 | Ej påbörjad |
 
 Steg 2–8 tas ett i taget, i den takt beställaren hinner granska. Version 1.0.0 släpps när acceptansen är godkänd.
