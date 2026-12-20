@@ -49,12 +49,13 @@ def admin_user(user: Annotated[User, Depends(current_user)]) -> User:
     return user
 
 
-def api_client(
+def optional_api_client(
     session: DB,
     user: Annotated[User | None, Depends(current_user_optional)],
     authorization: Annotated[str | None, Header()] = None,
     x_api_key: Annotated[str | None, Header()] = None,
-) -> ApiKey | User:
+) -> ApiKey | User | None:
+    """The caller's key or browser session, or None when there is neither. A wrong key is always refused."""
     key = x_api_key
     if not key and authorization and authorization.lower().startswith("bearer "):
         key = authorization[7:].strip()
@@ -63,9 +64,16 @@ def api_client(
         if row is None:
             raise HTTPException(401, "Invalid or revoked API key")
         return row
-    if user is not None:
-        return user
-    raise HTTPException(401, "API key required (Authorization: Bearer <key> or X-API-Key)")
+    return user
+
+
+_KEY_REQUIRED = "API key required (Authorization: Bearer <key> or X-API-Key)"
+
+
+def api_client(client: Annotated[ApiKey | User | None, Depends(optional_api_client)]) -> ApiKey | User:
+    if client is None:
+        raise HTTPException(401, _KEY_REQUIRED)
+    return client
 
 
 _anonymous_checks = None
@@ -73,16 +81,16 @@ _anonymous_checks = None
 
 def check_client(
     request: Request,
-    session: DB,
-    user: Annotated[User | None, Depends(current_user_optional)],
+    client: Annotated[ApiKey | User | None, Depends(optional_api_client)],
 ) -> ApiKey | User | None:
     """/check: a key or a browser session as usual, or nobody at all unless SBOMINATOR_CHECK_REQUIRES_KEY.
     A wrong key is still refused; callers without one are rate limited per IP address."""
     global _anonymous_checks
+    if client is not None:
+        return client
     settings = get_settings()
-    has_key = "x-api-key" in request.headers or "authorization" in request.headers
-    if has_key or user is not None or settings.check_requires_key:
-        return api_client(session, user, request.headers.get("authorization"), request.headers.get("x-api-key"))
+    if settings.check_requires_key:
+        raise HTTPException(401, _KEY_REQUIRED)
     from sbominator.throttle import RateLimit
 
     if _anonymous_checks is None or _anonymous_checks.limit != settings.anonymous_check_per_minute:
