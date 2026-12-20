@@ -50,11 +50,12 @@ async def _read_sbom(request: Request) -> bytes:
             raise HTTPException(400, "Multipart upload needs a 'file' field")
         raw = await upload.read(limit + 1)
     else:
-        raw = b""
+        buf = bytearray()  # += on bytes would copy the whole body for every chunk
         async for chunk in request.stream():
-            raw += chunk
-            if len(raw) > limit:
+            buf += chunk
+            if len(buf) > limit:
                 break
+        raw = bytes(buf)
     if len(raw) > limit:
         raise HTTPException(413, f"SBOM larger than {limit} bytes")
     return raw
@@ -114,7 +115,7 @@ def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabi
         scan(session, versions)
         session.expire_all()
         again = check(session, parsed)
-        for new, old in zip(again.dependencies, report.dependencies):
+        for new, old in zip(again.dependencies, report.dependencies, strict=True):
             new.first_seen = old.first_seen
         again.project, again.submission_id = report.project, report.submission_id
         sub = session.get(SbomSubmission, report.submission_id)

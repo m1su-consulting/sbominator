@@ -134,7 +134,8 @@ class OsvClient:
                 r = self.http.post("/v1/querybatch", json=body)
                 r.raise_for_status()
                 nxt = []
-                for (purl, _), res in zip(pending, r.json().get("results", [])):
+                # strict: a short answer must fail the lookup, not mark the missing packages as free of vulnerabilities
+                for (purl, _), res in zip(pending, r.json().get("results", []), strict=True):
                     out.setdefault(purl, []).extend(v["id"] for v in res.get("vulns", []) or [])
                     if res.get("next_page_token"):
                         nxt.append((purl, res["next_page_token"]))
