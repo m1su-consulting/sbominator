@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in SBOMinator does not work as described.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems must not be reported here**: use
+        [Report a vulnerability](https://github.com/m1su-consulting/sbominator/security/advisories/new) instead.
+        Remove API keys, passwords, tokens and internal host names from everything you paste.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag or release, for example 0.9.4. The UI footer shows it.
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where does it run?
+      options:
+        - Docker Compose on a single server
+        - Kubernetes
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How can we reproduce it?
+      description: Steps, and if possible a small SBOM that shows the problem.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from the api, web or worker logs.
+      render: text
+  - type: dropdown
+    id: severity
+    attributes:
+      label: How bad is it?
+      options:
+        - Wrong verdict or lost data
+        - A main task fails and there is no workaround
+        - There is a workaround
+        - Cosmetic

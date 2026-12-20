@@ -4,6 +4,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- Issue forms for bug reports and feature requests, and CONTRIBUTING.md on how to contribute.
+
 ## [0.9.4] - 2026-12-20
 
 ### Upgrade notes
