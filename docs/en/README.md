@@ -1,6 +1,6 @@
 # SBOMinator
 
-Developed by **M1SU Consulting**.
+Developed by **M1SU Consulting**. *Svenska: [README.md](../../README.md)*
 
 Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
@@ -517,7 +517,7 @@ GitHub release with the changelog section. The workflow fails if the tag and `__
 ## Project documents
 
 [docs/project](project/README.md) holds the project documented as a commissioned project, one document per
-role: the order, requirements, architecture, test plan, guides and handover.
+role: the order, requirements, architecture, test plan, guides, code review and handover.
 
 ## License
 
