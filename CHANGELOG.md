@@ -7,6 +7,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ### Upgrade notes
 - Migration 0013 adds an index to `project_dependencies`; it runs in seconds even on large installs.
 
+### Added
+- Issue forms for bug reports and feature requests, and CONTRIBUTING.md on how to contribute.
+
 ### Fixed
 - Registering an SBOM no longer scans the whole `project_dependencies` table to find the submission's rows
   (missing index on `last_submission_id`).

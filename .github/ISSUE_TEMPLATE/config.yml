@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/m1su-consulting/sbominator/security/advisories/new
+    about: Report security problems privately, never in a public issue.
+  - name: Documentation
+    url: https://github.com/m1su-consulting/sbominator#readme
+    about: Installation, configuration and the API.
