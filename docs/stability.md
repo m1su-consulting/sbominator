@@ -65,6 +65,11 @@ Kommandona i `python -m sbominator.cli` (`init`, `create-user`, `set-password`, 
 `scan-vulns`, `osv-import`, `osv-sync`, `osv-mirror`, `osv-download`, `osv-upload`), deras flaggor och deras
 slutkoder (0 är lyckat). Utdata för människor kan ändras; tolka den inte maskinellt.
 
+### Roller
+
+Rollnamnen `admin`, `security`, `license` och `read` i gruppkopplingar och på kommandoraden. Namnen från före 1.0,
+`owner` (security) och `reporter` (read), accepteras fram till 2.0.
+
 ### Webhooks
 
 JSON-bodyn i webhook-notiser (`source`, `title`, `url`, `events` med `id`, `kind`, `project`, `severity`,

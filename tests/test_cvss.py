@@ -40,7 +40,7 @@ def test_cvss_from_osv_api_shown_in_api_and_ui(client, session, api_key, osv_on)
     assert lodash["vulnerabilities"][0]["cvss_score"] == 7.2
     assert lodash["vulnerabilities"][0]["cvss_vector"] == LODASH["severity"][0]["score"]
 
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     login(client, "olle")
     assert '<b class="cvss">7.2</b>' in client.get("/projects/1").text
 
@@ -89,7 +89,7 @@ def test_block_on_cvss_is_off_by_default_and_can_be_turned_on(client, session, a
     monkeypatch.setattr(get_settings(), "block_on_cvss", 9.0)
     assert client.post("/api/v1/check", content=BOM, headers=h).json()["verdict"] == "allowed"
 
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     login(client, "olle")
     assert "CVSS 9.0 or higher" in client.get("/admin").text
 

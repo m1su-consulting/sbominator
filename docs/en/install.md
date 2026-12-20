@@ -29,7 +29,7 @@ SBOMinator runs as a few containers that Docker Compose starts together:
 |-----------|--------------|
 | `proxy` | Caddy. Takes HTTPS on port 443, gets the certificate, and sends `/api` to `api` and the rest to `web`. |
 | `api` | The API that CI pipelines call. Answers with a verdict at once. |
-| `web` | The web interface for owners and reporters. |
+| `web` | The web interface for security staff and readers. |
 | `worker` | Registers received SBOMs, looks up vulnerabilities, syncs groups and sends notifications. |
 | `migrate` | Runs once at every start to update the database, then stops. |
 | `db` | PostgreSQL, only if you use the **internal** database (see part 2). |
@@ -338,9 +338,13 @@ addition to the public CAs. Host names and expiry are still checked.
 
 | Role | Can |
 |------|-----|
-| Reporter | See and filter everything: dependencies, projects, history. |
-| Owner | Also allow and block dependencies. Gets notifications. |
-| Administrator | Manages users, group links, API keys, notifications and settings. This is a right on top of the role: an administrator who is a reporter runs the system but makes no decisions. |
+| `security` | Allow and block packages, versions and namespaces, and import decisions. Gets dependency and vulnerability notifications. |
+| `license` | Approve and forbid licences, for all projects or per project *(the licence policy comes in 1.0)*. |
+| `admin` | Manage users, group links, API keys and settings. Makes no decisions. |
+| `read` | See and filter everything: dependencies, projects and history. Changes nothing. |
+
+Roles combine: someone in both the security and the license group can do both. Everyone signed in can read.
+`owner` and `reporter`, the names from before 1.0, still work as security and read until 2.0.
 
 ### Local users
 
@@ -349,7 +353,7 @@ password by clicking their name at the top right.
 
 ### The root account
 
-`root` is created on the first start. It is an owner and administrator, needs no group, and can always sign
+`root` is created on the first start. It has every role, needs no group, and can always sign
 in with its password, also when password sign-in is turned off for everyone else. Use it to get in and to set
 things up. If the password is lost:
 
@@ -376,9 +380,9 @@ Keycloak in front of AD, AD directly over LDAP, Entra ID) is in [sso.md](sso.md)
 
 ## 6. Notifications
 
-Owners can be notified about new dependencies, projects that become blocked, new vulnerabilities and
+Security staff (the security role) can be notified about new dependencies, projects that become blocked, new vulnerabilities and
 decisions, in Slack, Microsoft Teams, email or a webhook. Channels are set up in the web interface under
-**Admin → Notifications**. Owners can turn email on for themselves under their account. For email,
+**Admin → Notifications**. Everyone with the security role can turn email on for themselves under their account. For email,
 SBOMinator needs a mail server. In `config.toml`:
 
 ```toml

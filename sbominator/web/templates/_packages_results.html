@@ -5,7 +5,7 @@
 <form method="post" action="/packages/review">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="return_to" value="/packages{{ qs(params) }}">
-  {% if user.role == Role.owner %}
+  {% if user.has(Role.security) %}
   <div class="bulk">
     <span class="muted"><span data-selected-count>0</span> selected</span>
     <input type="text" name="note" placeholder="Reason (optional)">
@@ -15,7 +15,7 @@
   {% endif %}
   <table class="tree-table">
     <thead><tr>
-      {% if user.role == Role.owner %}<th style="width:32px"><input type="checkbox" data-select-all aria-label="Select all"></th>{% endif %}
+      {% if user.has(Role.security) %}<th style="width:32px"><input type="checkbox" data-select-all aria-label="Select all"></th>{% endif %}
       <th style="width:90px">Type</th><th>Package</th><th>Origin</th><th>Status</th><th class="num">Projects</th><th>First seen</th><th>Note</th>
     </tr></thead>
     {% for g in groups %}
@@ -23,7 +23,7 @@
     <tbody class="group {{ 'is-open' if expanded or not foldable }}" data-group>
       {% if foldable %}
       <tr class="group-head {{ 'is-new' if g.new }}">
-        {% if user.role == Role.owner %}<td><input type="checkbox" data-select-group aria-label="Select everything in {{ g.namespace }}"></td>{% endif %}
+        {% if user.has(Role.security) %}<td><input type="checkbox" data-select-group aria-label="Select everything in {{ g.namespace }}"></td>{% endif %}
         <td><span class="badge b-type">{{ g.type }}</span></td>
         <td><button type="button" class="fold" data-fold aria-expanded="{{ 'true' if expanded else 'false' }}">
               <span class="chev" aria-hidden="true"></span><span class="mono">{{ g.namespace }}</span></button>
@@ -35,7 +35,7 @@
       {% endif %}
       {% for r in g.rows %}
       <tr class="{{ 'is-new' if r.new }} {{ 'child' if foldable }}">
-        {% if user.role == Role.owner %}<td><input type="checkbox" name="ids" value="{{ r.pkg.id }}" aria-label="Select {{ r.pkg.display_name }}"></td>{% endif %}
+        {% if user.has(Role.security) %}<td><input type="checkbox" name="ids" value="{{ r.pkg.id }}" aria-label="Select {{ r.pkg.display_name }}"></td>{% endif %}
         <td>{% if not foldable %}<span class="badge b-type">{{ r.pkg.purl_type }}</span>{% endif %}</td>
         <td><a href="/packages/{{ r.pkg.id }}" class="mono">{% if foldable %}{{ r.pkg.name|purl }}{% else %}{{ r.pkg.display_name }}{% endif %}</a>
           {% if r.new %}<span class="badge b-new">NEW</span>{% endif %}</td>

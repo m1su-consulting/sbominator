@@ -47,9 +47,9 @@ All SSO users have the password **`demo`**.
 
 | User | Keycloak group | In SBOMinator |
 |------|----------------|---------------|
-| `alice` | `/security/owners` | **owner**: allows and blocks dependencies |
-| `bob` | `/security/admins` and `/developers` | **reporter and administrator**: manages users, group links, keys and settings, makes no decisions |
-| `carol` | `/developers` | **reporter**: views and filters |
+| `alice` | `/security/owners` | **security**: allows and blocks dependencies |
+| `bob` | `/security/admins` and `/developers` | **admin and read**: manages users, group links, keys and settings, makes no decisions |
+| `carol` | `/developers` | **read**: views and filters |
 | `dave` | none | **refused**: not in a linked group |
 
 Other accounts:
@@ -57,7 +57,7 @@ Other accounts:
 | Where | User | Password |
 |-------|------|----------|
 | SBOMinator, local root account (the username and password form) | `root` | `demo-root-password` |
-| SBOMinator, local demo accounts | `owner` / `reporter` | `owner-demo-1234` / `reporter-demo-1234` |
+| SBOMinator, local demo accounts | `security` / `reader` | `security-demo-1234` / `reader-demo-1234` |
 | Keycloak administration, <http://keycloak.localhost:8080/admin> | `admin` | `admin` |
 | Nexus, <http://localhost:8081> | `admin` | `admin123` |
 

@@ -31,7 +31,7 @@ def test_covers_whole_segments_only():
 
 
 def _owner(client, session):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     return login(client, "olle")
 
 
@@ -95,7 +95,7 @@ def test_tree_pages_and_counts(client, session, api_key):
 
 
 def test_reporter_cannot_set_rules(client, session, api_key):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     csrf = login(client, "rita")
     r = client.post("/tree/rule", data={"csrf": csrf, "type": "maven", "path": "org", "action": "blocked"})
     assert r.status_code == 403

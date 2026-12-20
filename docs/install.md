@@ -336,12 +336,13 @@ CA:erna. Värdnamn och giltighetstid kontrolleras fortfarande.
 
 | Roll | Får |
 |------|-----|
-| Reporter | Se och filtrera allt: beroenden, projekt, historik. |
-| Owner | Dessutom tillåta och blockera beroenden. Får notiser. |
-| Administratör | Hanterar användare, gruppkopplingar, API-nycklar, notiser och inställningar. Det är en rättighet ovanpå rollen: en administratör som är reporter driver systemet men fattar inga beslut. |
+| `security` | Tillåta och blockera paket, versioner och namespaces, och importera beslut. Får notiser om beroenden och sårbarheter. |
+| `license` | Godkänna och förbjuda licenser, globalt eller per projekt *(licenspolicyn kommer i 1.0)*. |
+| `admin` | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut. |
+| `read` | Se och filtrera allt: beroenden, projekt och historik. Ändrar inget. |
 
-Från version 1.0 blir rollerna security, license, read och admin, och de kan kombineras. Se
-[administratörshandboken](admin-guide.md).
+Rollerna kan kombineras: den som finns i både security- och license-gruppen får göra båda. Alla inloggade kan läsa.
+`owner` och `reporter`, namnen före 1.0, fungerar fortfarande som security och read fram till 2.0.
 
 ### Lokala användare
 
@@ -350,7 +351,7 @@ lösenord genom att klicka på sitt namn uppe till höger.
 
 ### Root-kontot
 
-`root` skapas vid första starten. Det är owner och administratör, behöver ingen grupp, och kan alltid logga in med
+`root` skapas vid första starten. Det har alla roller, behöver ingen grupp, och kan alltid logga in med
 sitt lösenord, även när lösenordsinloggning är avstängd för alla andra. Använd det för att komma in och för att
 sätta upp saker. Om lösenordet har tappats bort:
 
@@ -376,9 +377,9 @@ under **Admin → Single sign-on and group links**, som i GitLab. Den fullständ
 
 ## 6. Notiser
 
-Owners kan få notiser om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut, i Slack,
+Säkerhetspersonalen (security-rollen) kan få notiser om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut, i Slack,
 Microsoft Teams, e-post eller via en webhook. Kanalerna sätts upp i webbgränssnittet under
-**Admin → Notifications**. Owners kan slå på e-post för sig själva under sitt konto. För e-post behöver SBOMinator
+**Admin → Notifications**. Var och en med security-rollen kan slå på e-post för sig själva under sitt konto. För e-post behöver SBOMinator
 en e-postserver. I `config.toml`:
 
 ```toml

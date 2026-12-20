@@ -13,6 +13,8 @@ reviewed yet has ``reviewed_at IS NULL`` and is shown as *new* in the UI.
 """
 
 import enum
+import logging
+from collections.abc import Iterable
 from datetime import datetime
 
 from sqlalchemy import (
@@ -30,14 +32,41 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from sbominator.db import Base
 
 
 class Role(str, enum.Enum):
-    owner = "owner"
-    reporter = "reporter"
+    """What a user may do (ADR 0013). A user can have several; every signed-in user can read."""
+
+    admin = "admin"  # users, group links, API keys, settings; no decisions
+    security = "security"  # allow and block dependencies, namespace and range rules
+    license = "license"  # approve and forbid licences
+    read = "read"  # look at everything, change nothing
+
+
+#: Role names from before 1.0, still accepted in group links, the command line and the API until 2.0 (FR-35).
+OLD_ROLE_NAMES = {"owner": Role.security, "reporter": Role.read}
+
+_log = logging.getLogger(__name__)
+
+
+def parse_role(name: str) -> Role:
+    """A role by name, also by its pre-1.0 name (logged as deprecated). Raises ValueError for anything else."""
+    key = (name or "").strip().lower()
+    if key in OLD_ROLE_NAMES:
+        _log.warning("Role name %r is deprecated and will stop working in 2.0; use %r", key,
+                     OLD_ROLE_NAMES[key].value)
+        return OLD_ROLE_NAMES[key]
+    return Role(key)
+
+
+def role_list(roles: Iterable[Role | str]) -> list[str]:
+    """Roles as stored: each once, in a fixed order."""
+    wanted = {Role(r) for r in roles}
+    return [r.value for r in Role if r in wanted]
 
 
 class Status(str, enum.Enum):
@@ -75,7 +104,8 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(100), unique=True)
     display_name: Mapped[str] = mapped_column(String(200), default="")
     password_hash: Mapped[str] = mapped_column(String(200))
-    role: Mapped[Role] = mapped_column(_enum(Role, "role"))
+    # Every role the user has (ADR 0013), stored as role_list() gives it. SSO users get theirs from group links.
+    roles: Mapped[list[str]] = mapped_column(ARRAY(String(20)), default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
     # Single sign-on: set for users created by an OpenID Connect login. They have no usable password and
@@ -84,9 +114,6 @@ class User(Base):
     oidc_subject: Mapped[str | None] = mapped_column(String(255))
     email: Mapped[str] = mapped_column(String(320), default="")
     last_login_at: Mapped[datetime | None] = mapped_column(TS)
-    # Administrators manage users, group links, API keys and settings. It is separate from the role: an
-    # administrator who is a reporter can run the system but not allow or block dependencies.
-    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     # Set by group sync when the user left every linked group or was disabled/removed at the directory.
     # Cleared again when they come back. Separate from is_active, which only an administrator changes.
     sync_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -96,12 +123,24 @@ class User(Base):
     def is_sso(self) -> bool:
         return self.oidc_subject is not None
 
+    def has(self, role: Role | str) -> bool:
+        return Role(role).value in (self.roles or [])
+
+    @property
+    def is_admin(self) -> bool:
+        return self.has(Role.admin)
+
+    @property
+    def role_names(self) -> str:
+        """For display, e.g. "security, admin"; "read" for someone with no role beyond reading."""
+        return ", ".join(r for r in (self.roles or []) if r != Role.read.value) or Role.read.value
+
 
 class GroupLink(Base):
     """A group at the identity provider or directory that gives its members a role (like GitLab group links).
 
-    A user gets the highest role of all links that match their groups, and administrator rights if any
-    matching link says admin. Users who match no link cannot sign in with SSO.
+    A user gets every role of the links that match their groups (ADR 0013). Users who match no link cannot
+    sign in with SSO.
     """
 
     __tablename__ = "group_links"
@@ -109,7 +148,7 @@ class GroupLink(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # As the provider names it: Keycloak group path or name, AD group CN, Entra ID group object id.
     group_name: Mapped[str] = mapped_column(String(500), unique=True)
-    role: Mapped[str] = mapped_column(String(20))  # admin | owner | reporter
+    role: Mapped[str] = mapped_column(String(20))  # a Role value
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
 

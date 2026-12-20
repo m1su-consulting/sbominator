@@ -113,16 +113,24 @@ def test_group_names_match_keycloak_paths_ad_cns_and_ids():
     assert {"security/owners", "security", "owners", "cn-style", "0b9e-guid"} <= names
 
 
-def test_highest_role_wins_and_admin_is_separate(session, idp):
-    link(session, "readers", "reporter")
-    link(session, "/security/owners", "owner")
+def test_roles_combine_across_group_links(session, idp):
+    link(session, "readers", "read")
+    link(session, "/security/owners", "security")
+    link(session, "lawyers", "license")
     link(session, "platform", "admin")
-    assert groupsync.resolve(session, {"readers"})[0] == groupsync.Access(Role.reporter, False)
-    assert groupsync.resolve(session, {"readers", "/security/owners"})[0] == groupsync.Access(Role.owner, False)
-    # an admin link alone gives admin rights but only lets you look
-    assert groupsync.resolve(session, {"platform"})[0] == groupsync.Access(Role.reporter, True)
-    assert groupsync.resolve(session, {"/security/owners/eu"})[0].role == Role.owner  # subgroup inherits
-    assert groupsync.resolve(session, {"other"})[0] is None
+    link(session, "old-style", "owner")  # names from before 1.0 still work (FR-35)
+
+    def roles(*groups):
+        access = groupsync.resolve(session, set(groups))[0]
+        return access and list(access.roles)
+
+    assert roles("readers") == ["read"]
+    assert roles("readers", "/security/owners") == ["security", "read"]
+    assert roles("/security/owners", "lawyers") == ["security", "license"]  # both, not the "highest"
+    assert roles("platform") == ["admin"]  # admin alone: can run the system and look, but decides nothing
+    assert roles("/security/owners/eu") == ["security"]  # a subgroup inherits
+    assert roles("old-style") == ["security"]
+    assert roles("other") is None
 
 
 # ------------------------------------------------------------------ sign-in
@@ -136,8 +144,7 @@ def test_sso_login_creates_user_from_group_link(client, session, idp):
     r = sso_login(client, idp, groups=["sbominator-readers"])
     assert r.status_code == 303 and r.headers["location"] == "/packages"
     u = session.scalars(select(User).where(User.username == "alice")).one()
-    assert (u.role, u.is_admin, u.is_sso, u.email, u.oidc_issuer) == (Role.reporter, False, True,
-                                                                     "alice@example.com", ISSUER)
+    assert (u.roles, u.is_sso, u.email, u.oidc_issuer) == (["read"], True, "alice@example.com", ISSUER)
     assert client.get("/packages").status_code == 200
     assert client.get("/admin").status_code == 403
     # password sign-in is impossible for SSO users
@@ -152,7 +159,7 @@ def test_role_follows_groups_on_every_login(client, session, idp):
     sso_login(client, idp, groups=["readers", "deciders"])
     session.expire_all()
     u = session.scalars(select(User).where(User.username == "alice")).one()
-    assert u.role == Role.owner
+    assert u.roles == ["security", "read"]
     assert session.scalars(select(AuditEvent).where(AuditEvent.action == "role_changed")).first()
 
 
@@ -161,7 +168,7 @@ def test_admin_group_link_and_bootstrap_admin_groups(client, session, idp, monke
     assert sso_login(client, idp, groups=["it-admins"]).status_code == 303
     assert client.get("/admin").status_code == 200
     u = session.scalars(select(User).where(User.username == "alice")).one()
-    assert u.is_admin and u.role == Role.reporter
+    assert u.roles == ["admin"]
 
 
 def test_user_in_no_linked_group_is_refused(client, session, idp):
@@ -186,14 +193,14 @@ def test_bad_tokens_are_rejected(client, session, idp):
 
 
 def test_sso_never_takes_over_a_local_account(client, session, idp):
-    make_user(session, "alice", Role.owner)
+    make_user(session, "alice", Role.security)
     link(session, "readers", "reporter")
     r = sso_login(client, idp, groups=["readers"])
     assert r.status_code == 403 and "local user" in r.text
 
 
 def test_local_login_can_be_turned_off(client, session, idp, monkeypatch):
-    make_user(session, "bob", Role.owner)
+    make_user(session, "bob", Role.security)
     monkeypatch.setattr(get_settings(), "local_login", False)
     page = client.get("/login").text
     assert 'name="password"' not in page and "Sign in with SSO" in page
@@ -202,12 +209,12 @@ def test_local_login_can_be_turned_off(client, session, idp, monkeypatch):
 
 
 # ------------------------------------------------------------------ admin role and group links UI
-def test_admin_without_owner_cannot_decide(client, session):
-    make_user(session, "ops", Role.reporter, admin=True)
-    make_user(session, "dec", Role.owner, admin=False)
+def test_admin_without_security_cannot_decide(client, session):
+    make_user(session, "ops", Role.read, admin=True)
+    make_user(session, "dec", Role.security, admin=False)
     csrf = login(client, "ops")
     assert client.get("/admin").status_code == 200
-    assert "needs the owner role" in client.get("/admin").text
+    assert "needs the security role" in client.get("/admin").text
     r = client.post("/admin/policy", data={"csrf": csrf}, files={"file": ("p.json", b"{}")})
     assert r.status_code == 403
     client.post("/logout", data={"csrf": csrf})
@@ -216,10 +223,10 @@ def test_admin_without_owner_cannot_decide(client, session):
 
 
 def test_admin_manages_group_links(client, session):
-    make_user(session, "ops", Role.reporter, admin=True)
+    make_user(session, "ops", Role.read, admin=True)
     csrf = login(client, "ops")
     r = client.post("/admin/group-links", data={"csrf": csrf, "group_name": "/security/owners", "role": "owner"})
-    assert "now get owner" in r.text
+    assert "now get security" in r.text  # an old name is stored as its new one
     r = client.post("/admin/group-links", data={"csrf": csrf, "group_name": "Security/Owners", "role": "admin"})
     assert "already linked" in r.text
     assert client.post("/admin/group-links", data={"csrf": csrf, "group_name": "x", "role": "root"}).text.count(
@@ -233,17 +240,22 @@ def test_admin_manages_group_links(client, session):
     assert {"group_link_added", "group_link_removed"} <= actions
 
 
-def test_admin_rights_for_local_users(client, session):
-    me = make_user(session, "root", Role.owner)
-    other = make_user(session, "carol", Role.reporter)
-    csrf = login(client, "root")
-    client.post(f"/admin/users/{other.id}/admin", data={"csrf": csrf})
+def test_admin_sets_roles_for_local_users(client, session):
+    me = make_user(session, "ops", Role.security)
+    other = make_user(session, "carol", Role.read)
+    csrf = login(client, "ops")
+    client.post(f"/admin/users/{other.id}/roles", data={"csrf": csrf, "roles": ["license", "admin"]})
     session.refresh(other)
-    assert other.is_admin
-    assert "own administrator" in client.post(f"/admin/users/{me.id}/admin", data={"csrf": csrf}).text
-    client.post("/admin/users", data={"csrf": csrf, "username": "dave", "password": "x" * 12, "role": "reporter",
-                                      "is_admin": "1"})
-    assert session.scalars(select(User).where(User.username == "dave")).one().is_admin
+    assert other.roles == ["admin", "license"]
+    client.post(f"/admin/users/{other.id}/roles", data={"csrf": csrf})  # nothing ticked: read only
+    session.refresh(other)
+    assert other.roles == ["read"]
+    assert "Unknown role" in client.post(f"/admin/users/{other.id}/roles", data={"csrf": csrf, "roles": ["boss"]}).text
+    assert "own admin role" in client.post(f"/admin/users/{me.id}/roles", data={"csrf": csrf, "roles": ["read"]}).text
+    client.post("/admin/users", data={"csrf": csrf, "username": "dave", "password": "x" * 12,
+                                      "roles": ["security", "license"]})
+    assert session.scalars(select(User).where(User.username == "dave")).one().roles == ["security", "license"]
+    assert any(e.action == "role_changed" for e in session.scalars(select(AuditEvent)))
 
 
 # ------------------------------------------------------------------ Keycloak group sync
@@ -269,7 +281,7 @@ def test_keycloak_groups_decide_at_login(client, session, keycloak):
     # the token carries no groups at all: Keycloak is asked
     assert sso_login(client, keycloak).status_code == 303
     u = session.scalars(select(User).where(User.username == "alice")).one()
-    assert u.role == Role.owner and u.synced_at is not None
+    assert u.roles == ["security"] and u.synced_at is not None
 
 
 def test_keycloak_disabled_user_cannot_sign_in(client, session, keycloak):
@@ -293,7 +305,7 @@ def test_keycloak_sync_updates_blocks_and_unblocks(client, session, keycloak):
     keycloak.kc_users["u-1"]["groups"] = ["/sec/readers", "/sec/owners"]
     assert groupsync.sync_all(session) == {"checked": 1, "updated": 1, "blocked": 0, "error": ""}
     u = session.scalars(select(User)).one()
-    assert u.role == Role.owner and u.display_name == "Alice Andersson" and u.email == "alice@corp.example"
+    assert u.roles == ["security", "read"] and u.display_name == "Alice Andersson" and u.email == "alice@corp.example"
 
     # left every linked group: blocked at once, the open browser session stops working
     keycloak.kc_users["u-1"]["groups"] = ["/marketing"]
@@ -312,7 +324,7 @@ def test_keycloak_sync_updates_blocks_and_unblocks(client, session, keycloak):
     keycloak.kc_users["u-1"]["groups"] = ["/sec/readers"]
     assert groupsync.sync_all(session)["updated"] == 1
     session.refresh(u)
-    assert not u.sync_blocked and u.role == Role.reporter
+    assert not u.sync_blocked and u.roles == ["read"]
 
     del keycloak.kc_users["u-1"]  # deleted in Keycloak
     groupsync.sync_all(session)
@@ -323,7 +335,7 @@ def test_keycloak_sync_updates_blocks_and_unblocks(client, session, keycloak):
 
 
 def test_sync_now_button(client, session, keycloak):
-    make_user(session, "root", Role.owner)
+    make_user(session, "root", Role.security)
     csrf = login(client, "root")
     assert "Sync now" in client.get("/admin").text
     assert "0 user(s) checked" in client.post("/admin/group-sync", data={"csrf": csrf}).text
@@ -372,7 +384,7 @@ def test_ldap_login_and_sync(client, session, idp, ldap_server):
     link(session, "sbom owners", "owner")
     assert sso_login(client, idp, groups=[]).status_code == 303  # the token has no groups: AD is asked
     u = session.scalars(select(User)).one()
-    assert u.role == Role.owner and u.display_name == "Alice A"
+    assert u.roles == ["security"] and u.display_name == "Alice A"
     dn = next(k for k in ldap_server.strategy.connection.server.dit if k.lower().startswith("cn=alice a"))
     ldap_server.strategy.connection.server.dit[dn]["memberOf"] = []  # removed from the group in AD
     assert groupsync.sync_all(session)["blocked"] == 1
@@ -410,7 +422,7 @@ def test_active_directory_nested_groups_and_disabled_accounts(monkeypatch):
 
 @pytest.mark.parametrize("target", ["//evil.example", "/\\evil.example", "https://evil.example", "/\tx"])
 def test_login_never_redirects_off_site(client, session, target):
-    make_user(session, "bob", Role.reporter)
+    make_user(session, "bob", Role.read)
     r = client.post("/login", data={"username": "bob", "password": "password123", "next": target},
                     follow_redirects=False)
     assert r.headers["location"] == "/"
@@ -424,7 +436,7 @@ def test_init_creates_root_once_without_a_password(session, capsys, monkeypatch,
     assert main(["init"]) == 0
     assert "set-password root" in capsys.readouterr().out
     root = session.scalars(select(User)).one()
-    assert (root.username, root.role, root.is_admin, root.password_hash) == ("root", Role.owner, True, "!")
+    assert (root.username, root.roles, root.password_hash) == ("root", ["admin", "security", "license", "read"], "!")
     assert main(["init"]) == 0 and capsys.readouterr().out == ""  # never again
     # no password, no way in, until set-password
     r = client.post("/login", data={"username": "root", "password": "!"}, follow_redirects=False)
@@ -436,7 +448,7 @@ def test_init_creates_root_once_without_a_password(session, capsys, monkeypatch,
 def test_init_uses_given_password_and_nothing_when_users_exist(session, monkeypatch, capsys):
     from sbominator.cli import main
 
-    make_user(session, "existing", Role.owner)
+    make_user(session, "existing", Role.security)
     assert main(["init"]) == 0
     assert session.scalars(select(User).where(User.username == "root")).first() is None
     session.execute(__import__("sqlalchemy").text("DELETE FROM users"))
@@ -455,8 +467,8 @@ def test_init_uses_given_password_and_nothing_when_users_exist(session, monkeypa
 
 
 def test_root_signs_in_without_groups_even_with_local_login_off(client, session, idp, monkeypatch):
-    make_user(session, "root", Role.owner)
-    make_user(session, "bob", Role.owner)
+    make_user(session, "root", Role.security)
+    make_user(session, "bob", Role.security)
     monkeypatch.setattr(get_settings(), "local_login", False)
     page = client.get("/login").text
     assert "Sign in as root" in page and 'name="username" autocomplete' not in page
@@ -473,11 +485,12 @@ def test_root_signs_in_without_groups_even_with_local_login_off(client, session,
 
 
 def test_root_cannot_be_deactivated_or_demoted(client, session):
-    root = make_user(session, "root", Role.owner)
-    make_user(session, "ops", Role.reporter, admin=True)
+    root = make_user(session, "root", Role.security)
+    make_user(session, "ops", Role.read, admin=True)
     csrf = login(client, "ops")
     assert "cannot be deactivated" in client.post(f"/admin/users/{root.id}/toggle", data={"csrf": csrf}).text
-    assert "always an administrator" in client.post(f"/admin/users/{root.id}/admin", data={"csrf": csrf}).text
+    assert "always has every role" in client.post(f"/admin/users/{root.id}/roles",
+                                                  data={"csrf": csrf, "roles": ["read"]}).text
     session.refresh(root)
     assert root.is_active and root.is_admin
 
@@ -485,7 +498,7 @@ def test_root_cannot_be_deactivated_or_demoted(client, session):
 def test_change_password_and_cli_reset(client, session, capsys):
     from sbominator.cli import main
 
-    make_user(session, "root", Role.owner)
+    make_user(session, "root", Role.security)
     csrf = login(client, "root")
     assert "Change password" in client.get("/account").text
     form = {"csrf": csrf, "current": "wrong", "new": "n" * 12, "repeat": "n" * 12}

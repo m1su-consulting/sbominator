@@ -6,10 +6,10 @@ SBOMinator loggar in användare med OpenID Connect och ger dem roller utifrån d
 GitLabs gruppsynk för LDAP och OIDC:
 
 * **Gruppkopplingar.** En administratör kopplar en grupp till en roll på sidan **Admin**, till exempel
-  `sbominator-owners` → owner. En användare får den högsta rollen av alla kopplingar som matchar hens grupper. En
-  `admin`-koppling ger administratörsrättigheter ovanpå. Den som inte finns i någon kopplad grupp kan inte logga in
+  `sbominator-security` → security. En användare får alla roller från alla kopplingar som matchar hens grupper
+  ([ADR 0013](project/adr/0013-combinable-roles.md)). Den som inte finns i någon kopplad grupp kan inte logga in
   med SSO.
-* **Vid varje inloggning** sätts användarens roll och administratörsrättigheter på nytt utifrån grupperna.
+* **Vid varje inloggning** sätts användarens roller på nytt utifrån grupperna.
 * **Gruppsynk** (valfri, som GitLabs LDAP-gruppsynk varje timme) läser grupper direkt från Keycloak eller Active
   Directory. Den körs vid inloggning och varje timme i workern. Den uppdaterar roller och **spärrar** användare som
   lämnat alla kopplade grupper, eller som inaktiverats eller tagits bort i katalogen. En spärrad användares öppna
@@ -18,14 +18,15 @@ GitLabs gruppsynk för LDAP och OIDC:
 
 ## Roller
 
-| Roll / rättighet | Får |
-|------------------|-----|
-| `reporter` | Se och filtrera beroenden, projekt och historik. |
-| `owner` | Allt som en reporter får, och dessutom tillåta och blockera paket, versioner och namespaces, och importera beslut. |
-| administratör | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Skild från rollen, så en administratör som är reporter driver systemet men fattar inga beslut. |
+| Roll | Får |
+|------|-----|
+| `security` | Tillåta och blockera paket, versioner och namespaces, och importera beslut. Får notiser om beroenden och sårbarheter. |
+| `license` | Godkänna och förbjuda licenser, globalt eller per projekt *(licenspolicyn kommer i 1.0)*. |
+| `admin` | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut. |
+| `read` | Se och filtrera allt: beroenden, projekt och historik. Ändrar inget. |
 
-Från version 1.0 blir rollerna security, license, read och admin, och en användare får alla roller som hens grupper
-är kopplade till ([ADR 0013](project/adr/0013-combinable-roles.md)).
+Rollerna kan kombineras: den som finns i både security- och license-gruppen får göra båda. Alla inloggade kan läsa.
+`owner` och `reporter`, namnen före 1.0, fungerar fortfarande som security och read fram till 2.0.
 
 Inställningarna nedan visas som miljövariabler. De fungerar lika bra i konfigurationsfilen (`[oidc] issuer`,
 `[ldap] url`, `[group_sync] source`, ...; se [config.example.toml](../config.example.toml)), och hemligheter som
@@ -33,7 +34,7 @@ Inställningarna nedan visas som miljövariabler. De fungerar lika bra i konfigu
 
 ## Root-kontot
 
-Första starten skapar ett lokalt `root`-konto (owner och administratör), som i GitLab. Dess lösenord är
+Första starten skapar ett lokalt `root`-konto med alla roller, som i GitLab. Dess lösenord är
 `SBOMINATOR_INITIAL_ROOT_PASSWORD`; utan den har root inget lösenord förrän du kör
 `docker compose exec api python -m sbominator.cli set-password root` (ingen hemlighet skrivs någonsin till en logg).
 Använd kontot för att logga in innan någon grupp är kopplad, och lägg till de första gruppkopplingarna. Root

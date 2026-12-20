@@ -113,7 +113,7 @@ def account(request: Request, session: DB, user: CurrentUser):
     from sbominator.services.osv import SEVERITIES
 
     mine = session.scalars(select(NotificationRule).where(NotificationRule.user_id == user.id)).first()
-    return render(request, "account.html", user, mine=mine, kinds={k: notify.KINDS[k] for k in notify.OWNER_KINDS},
+    return render(request, "account.html", user, mine=mine, kinds={k: notify.KINDS[k] for k in notify.SECURITY_KINDS},
                   digests=notify.DIGESTS, severities=SEVERITIES[1:], settings=get_settings())
 
 
@@ -126,8 +126,8 @@ def account_notifications(
 ):
     from sbominator.services import notify
 
-    if user.role != Role.owner:
-        return back(request, "/account", "Notifications are for owners")
+    if not user.has(Role.security):
+        return back(request, "/account", "Email notifications are for the security role")
     mine = session.scalars(select(NotificationRule).where(NotificationRule.user_id == user.id)).first()
     if enabled != "1":
         if mine:
@@ -141,7 +141,7 @@ def account_notifications(
         user.email = email
     if not user.email:
         return back(request, "/account", "Your account has no email address at the identity provider")
-    form, err = _rule_form(kinds, project_prefix, min_severity, digest_minutes, notify.OWNER_KINDS)
+    form, err = _rule_form(kinds, project_prefix, min_severity, digest_minutes, notify.SECURITY_KINDS)
     if form is None:
         return back(request, "/account", err)
     if mine is None:

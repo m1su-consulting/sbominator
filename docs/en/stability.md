@@ -64,6 +64,11 @@ The commands of `python -m sbominator.cli` (`init`, `create-user`, `set-password
 `group-sync`, `scan-vulns`, `osv-import`, `osv-sync`, `osv-mirror`, `osv-download`, `osv-upload`), their options and their exit codes (0 is
 success). Their human-readable output may change; don't parse it.
 
+### Roles
+
+The role names `admin`, `security`, `license` and `read` in group links and on the command line. The names from
+before 1.0, `owner` (security) and `reporter` (read), are accepted until 2.0.
+
 ### Webhooks
 
 The JSON body of webhook notifications (`source`, `title`, `url`, `events` with `id`, `kind`, `project`,

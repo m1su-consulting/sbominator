@@ -69,10 +69,11 @@ def keycloak_admin() -> httpx.Client:
 
 
 def test_sso_roles() -> None:
-    for user, role in (("alice", "owner"), ("bob", "reporter · admin"), ("carol", "reporter")):
+    for user, role in (("alice", "security"), ("bob", "admin"), ("carol", "read")):
         try:
             c, r = sso_login(user)
-            check(f"SSO: {user} signs in as {role}", r.url.path == "/" and role in r.text, f"{r.url} {r.status_code}")
+            badge = f'class="badge b-muted">{role}</span>'  # the roles shown next to the user's name
+            check(f"SSO: {user} signs in as {role}", r.url.path == "/" and badge in r.text, f"{r.url} {r.status_code}")
         except Exception as e:  # noqa: BLE001
             check(f"SSO: {user} signs in as {role}", False, repr(e))
     _, r = sso_login("dave")
@@ -97,7 +98,8 @@ def test_keycloak_group_sync() -> None:
     kc.put(f"/users/{alice}/groups/{owners}").raise_for_status()
     compose_exec("sbominator", "python", "-m", "sbominator.cli", "group-sync")
     _, r = sso_login("alice")
-    check("Group sync: alice is back after rejoining", r.url.path == "/" and "owner" in r.text, str(r.url))
+    check("Group sync: alice is back after rejoining",
+          r.url.path == "/" and 'class="badge b-muted">security</span>' in r.text, str(r.url))
 
 
 def test_active_directory() -> None:

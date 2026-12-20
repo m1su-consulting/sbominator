@@ -1,4 +1,4 @@
-"""Notifications to owners.
+"""Notifications to shared channels and to people with the security role.
 
 Events are written to ``notification_events`` in the same transaction as the change that caused them (a
 new dependency, a project becoming blocked, a new vulnerability, a decision, an admin change). The worker
@@ -34,7 +34,7 @@ KINDS = {
     "decision": "Allow/block decisions",
     "admin": "Administration (users, rights, keys, group links)",
 }
-OWNER_KINDS = ["new_dependencies", "sbom_blocked", "vulnerability", "decision"]  # what owners can pick themselves
+SECURITY_KINDS = ["new_dependencies", "sbom_blocked", "vulnerability", "decision"]  # what the security role can pick
 CHANNELS = {"webhook": "Webhook (JSON)", "slack": "Slack", "teams": "Microsoft Teams", "email": "Email"}
 DIGESTS = {0: "right away", 15: "every 15 minutes", 60: "hourly", 1440: "daily"}
 MAX_LINES = 40
@@ -249,7 +249,7 @@ def latest_event_id(session: Session) -> int:
 
 def _personal_ok(rule: NotificationRule) -> bool:
     u = rule.user
-    return u is not None and u.is_active and not u.sync_blocked and u.role == Role.owner and bool(u.email)
+    return u is not None and u.is_active and not u.sync_blocked and u.has(Role.security) and bool(u.email)
 
 
 def deliver_rule(session: Session, rule: NotificationRule, now: datetime) -> str:

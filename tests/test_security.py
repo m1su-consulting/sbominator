@@ -18,7 +18,7 @@ def test_dev_mode_allows_weak_secret():
 
 
 def test_security_headers_and_secure_cookie(client, session):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     r = client.get("/login")
     assert r.headers["x-frame-options"] == "DENY"
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
@@ -29,7 +29,7 @@ def test_security_headers_and_secure_cookie(client, session):
 
 
 def test_login_throttled_after_failures(client, session):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     for _ in range(5):
         assert client.post("/login", data={"username": "olle", "password": "nope"}).status_code == 200
     r = client.post("/login", data={"username": "olle", "password": "password123"})
@@ -38,13 +38,13 @@ def test_login_throttled_after_failures(client, session):
 
 def test_admin_rejects_short_password(client, session):
     from tests.conftest import login
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     r = client.post("/admin/users", data={"csrf": csrf, "username": "x", "password": "short1234", "role": "reporter"})
     assert "at least 12 characters" in r.text
 
 def test_browser_session_cannot_submit_sboms(client, session):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     login(client, "rita")
     r = client.post("/api/v1/sbom?project=acme/app", content=fixture("cyclonedx.json"))
     assert r.status_code == 403
@@ -73,7 +73,7 @@ def test_oversized_content_length_refused_before_reading(client, api_key, monkey
 
 
 def test_password_change_ends_other_sessions(session):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     laptop, stolen = TestClient(create_app(), base_url="https://testserver"), TestClient(create_app(), base_url="https://testserver")
     csrf = login(laptop, "olle")
     login(stolen, "olle")
@@ -88,7 +88,7 @@ def test_password_change_ends_other_sessions(session):
 def test_cli_password_reset_ends_sessions(session):
     from sbominator.security import hash_password
 
-    u = make_user(session, "pia", Role.reporter)
+    u = make_user(session, "pia", Role.read)
     c = TestClient(create_app(), base_url="https://testserver")
     login(c, "pia")
     u.password_hash = hash_password("another-password-1")

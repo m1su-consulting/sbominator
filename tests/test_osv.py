@@ -90,7 +90,7 @@ def test_block_on_severity_and_override(client, session, api_key, osv_on, monkey
     assert log4j["note"] == "Remote code injection in Log4j"
     assert log4j["first_seen"] is True
 
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     assert "GHSA-jfh8-c2jp-5v3q" in client.get("/").text
     assert "Only vulnerable" in client.get("/projects/1?vulnerable=1").text

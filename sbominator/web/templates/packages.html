@@ -4,7 +4,7 @@
 <div class="page-head">
   <div><h1>Dependencies</h1>
     <p class="sub">Every package seen in an SBOM. The status is the one that applies: the package's own decision, or else the
-      rule on a namespace above it.{% if user.role == Role.owner %} To block or allow a whole namespace, or a package that
+      rule on a namespace above it.{% if user.has(Role.security) %} To block or allow a whole namespace, or a package that
       hasn't shown up yet, use <a href="/rules">Rules</a>.{% endif %}</p>
   </div>
 </div>

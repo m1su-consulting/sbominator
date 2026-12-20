@@ -6,8 +6,8 @@ SBOMinator signs people in with OpenID Connect and gives them roles from their g
 GitLab's LDAP and OIDC group sync does:
 
 * **Group links.** An administrator links a group to a role on the **Admin** page, for example
-  `sbominator-owners` → owner. A user gets the highest role of all links that match their groups. An `admin`
-  link adds administrator rights on top. People in no linked group cannot sign in with SSO.
+  `sbominator-security` → security. A user gets every role of every link that matches their groups
+  ([ADR 0013](project/adr/0013-combinable-roles.md)). People in no linked group cannot sign in with SSO.
 * **At every sign-in** the user's role and admin rights are set from their groups again.
 * **Group sync** (optional, like GitLab's hourly LDAP group sync) reads groups straight from Keycloak or
   Active Directory. It runs at sign-in and every hour in the worker. It updates roles and **blocks** users
@@ -19,9 +19,13 @@ GitLab's LDAP and OIDC group sync does:
 
 | Role / right | Can |
 |--------------|-----|
-| `reporter` | View and filter dependencies, projects and history. |
-| `owner` | Everything a reporter can, plus allow and block packages, versions and namespaces, and import decisions. |
-| administrator | Manage users, group links, API keys and settings. It is separate from the role, so an administrator who is a reporter runs the system but makes no decisions. |
+| `security` | Allow and block packages, versions and namespaces, and import decisions. Gets dependency and vulnerability notifications. |
+| `license` | Approve and forbid licences, for all projects or per project *(the licence policy comes in 1.0)*. |
+| `admin` | Manage users, group links, API keys and settings. Makes no decisions. |
+| `read` | See and filter everything: dependencies, projects and history. Changes nothing. |
+
+Roles combine: someone in both the security and the license group can do both. Everyone signed in can read.
+`owner` and `reporter`, the names from before 1.0, still work as security and read until 2.0.
 
 The settings below are shown as environment variables. They work just as well in the config file
 (`[oidc] issuer`, `[ldap] url`, `[group_sync] source`, ...; see [config.example.toml](../../config.example.toml)),
@@ -30,7 +34,7 @@ and secrets such as `SBOMINATOR_OIDC_CLIENT_SECRET` and `SBOMINATOR_LDAP_BIND_PA
 
 ## The root account
 
-The first start creates a local `root` account (owner and administrator), as in GitLab. Its password is
+The first start creates a local `root` account with every role, as in GitLab. Its password is
 `SBOMINATOR_INITIAL_ROOT_PASSWORD`; without it root has no password until you run
 `docker compose exec api python -m sbominator.cli set-password root` (no secret is ever written to a log). Use it to
 sign in before any group is linked and add the first group links. Root needs no group, cannot be

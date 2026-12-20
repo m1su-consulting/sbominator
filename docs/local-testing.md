@@ -93,7 +93,7 @@ docker run --rm -v "$PWD:/src:ro" anchore/syft /src -o cyclonedx-json > bom.json
 
 ### 4. Demodata (valfritt)
 
-Fyller databasen med två användare (`owner` / `owner-demo-1234` och `reporter` / `reporter-demo-1234`), en
+Fyller databasen med två användare (`security` / `security-demo-1234` och `reader` / `reader-demo-1234`), en
 API-nyckel och några projekt, så att det finns något att klicka runt i:
 
 ```sh

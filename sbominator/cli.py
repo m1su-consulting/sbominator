@@ -7,7 +7,7 @@ import sys
 from sqlalchemy import select
 
 from sbominator.db import get_session
-from sbominator.models import AuditEvent, KeyScope, Role, User
+from sbominator.models import AuditEvent, KeyScope, Role, User, parse_role, role_list
 from sbominator.security import MIN_LENGTH, create_api_key, hash_password
 
 # a plain literal: code scanning treats anything derived from the password settings as secret
@@ -19,11 +19,13 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     u = sub.add_parser("create-user", help="Create a user")
     u.add_argument("username")
-    u.add_argument("--role", choices=[r.value for r in Role], default="reporter")
+    u.add_argument("--role", action="append", default=[], metavar="ROLE",
+                   help="admin, security, license or read; repeat for several (default read). "
+                        "owner and reporter still work until 2.0")
     u.add_argument("--name", default="")
     u.add_argument("--password", help="Prompted for if omitted")
     u.add_argument("--admin", action="store_true",
-                   help="Administrator: manages users, group links, keys (the first user always is one)")
+                   help="Same as --role admin (the first user always gets it)")
     sub.add_parser("init", help="Create the root account if there are no users yet (run after migrations)")
     pw = sub.add_parser("set-password", help="Set a local user's password, e.g. to get root back in")
     pw.add_argument("username")
@@ -80,12 +82,19 @@ def _run(session, args) -> int:
         if len(pw) < MIN_LENGTH:
             print(TOO_SHORT, file=sys.stderr)
             return 1
+        try:
+            roles = {parse_role(r) for r in args.role} or {Role.read}
+        except ValueError as e:
+            print(f"Unknown role: {e}", file=sys.stderr)
+            return 1
         # without an administrator nobody could add users or group links, so the first one always is
-        admin = args.admin or not session.scalars(select(User).where(User.is_admin.is_(True))).first()
-        session.add(User(username=args.username, display_name=args.name or args.username,
-                         password_hash=hash_password(pw), role=Role(args.role), is_admin=admin))
+        if args.admin or not session.scalars(select(User).where(User.roles.contains([Role.admin.value]))).first():
+            roles.add(Role.admin)
+        user = User(username=args.username, display_name=args.name or args.username,
+                    password_hash=hash_password(pw), roles=role_list(roles))
+        session.add(user)
         session.commit()
-        print(f"Created {args.role}{' (administrator)' if admin else ''} {args.username}")
+        print(f"Created {args.username} ({user.role_names})")
     elif args.cmd == "init":
         from sbominator.services.bootstrap import ensure_root
 

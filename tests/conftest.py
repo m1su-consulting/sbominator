@@ -17,7 +17,7 @@ from sqlalchemy import text  # noqa: E402
 
 from sbominator.db import get_engine, get_session  # noqa: E402
 from sbominator.main import create_app  # noqa: E402
-from sbominator.models import Role, User  # noqa: E402
+from sbominator.models import Role, User, role_list  # noqa: E402
 from sbominator.security import create_api_key, hash_password  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,10 +65,12 @@ def api_key(session):
     return plain
 
 
-def make_user(session, username: str, role: Role, password: str = "password123", admin: bool | None = None) -> User:
-    # owners are administrators unless told otherwise, as after the 0009 upgrade
-    u = User(username=username, display_name=username.title(), password_hash=hash_password(password), role=role,
-             is_admin=role == Role.owner if admin is None else admin)
+def make_user(session, username: str, role: Role, password: str = "password123", admin: bool | None = None,
+              also: tuple[Role, ...] = ()) -> User:
+    # security users are also admins unless told otherwise, as owners were after the 0009 upgrade
+    roles = {role, *also} | ({Role.admin} if (role == Role.security if admin is None else admin) else set())
+    u = User(username=username, display_name=username.title(), password_hash=hash_password(password),
+             roles=role_list(roles))
     session.add(u)
     session.commit()
     return u

@@ -39,7 +39,7 @@ def test_invalid_range():
 
 def _setup(client, session, api_key):
     client.post("/api/v1/sbom?project=acme/app", content=fixture("spdx.json"), headers={"X-API-Key": api_key})
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     pkg = session.scalars(select(Package).where(Package.name == "log4j-core")).one()
     return csrf, pkg

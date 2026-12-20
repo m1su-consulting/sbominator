@@ -183,7 +183,7 @@ def normalise_project_path(path: str) -> str:
 
 def _notify(session: Session, path: str, report: Report, results: list[DependencyResult], created: set[str],
             last: "SbomSubmission | None", latest: bool) -> None:
-    """Tell owners about packages nobody had seen before and about a project that just became blocked."""
+    """Tell the security role about packages nobody had seen before and about a project that just became blocked."""
     from sbominator.services import notify
 
     fresh = sorted({r.purl for r in results if r.new and r.package in created})

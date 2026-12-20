@@ -37,16 +37,19 @@ def current_user(user: Annotated[User | None, Depends(current_user_optional)]) -
     return user
 
 
-def owner_user(user: Annotated[User, Depends(current_user)]) -> User:
-    if user.role != Role.owner:
-        raise HTTPException(403, "Owner role required")
-    return user
+def require(role: Role):
+    """A dependency that lets only signed-in users with this role through (ADR 0013); others get 403.
 
+    The one place permissions are checked: use it, e.g. through the Security, License and Admin types in
+    sbominator.web.common, rather than looking at user.roles in a route."""
 
-def admin_user(user: Annotated[User, Depends(current_user)]) -> User:
-    if not user.is_admin:
-        raise HTTPException(403, "Administrator rights required")
-    return user
+    def check(user: Annotated[User, Depends(current_user)]) -> User:
+        if not user.has(role):
+            raise HTTPException(403, f"The {role.value} role is required")
+        return user
+
+    check.__name__ = f"require_{role.value}"
+    return check
 
 
 def optional_api_client(

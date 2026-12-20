@@ -95,8 +95,8 @@ covers the need, and four hours is enough time to restore it on a new server or 
 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
-| FR-30 | There are four roles, which can be combined: **security** allows and blocks dependencies, **license** approves licences, **read** only reads, and **admin** manages users, group links, keys and settings but decides nothing. A user gets every role their groups are linked to. | A read-only user gets 403 on every change. admin alone cannot allow, block or approve. A user in both the security and license groups can do both. | Must | Partly (owner, reporter and an admin flag; no license role) |
-| FR-35 | Existing installations keep working when the roles change: owners become security, reporters become read, administrators keep admin. `owner` and `reporter` are accepted as old names in group links and the API until 2.0. | After the upgrade, every user has the same rights as before. | Must | Not met |
+| FR-30 | There are four roles, which can be combined: **security** allows and blocks dependencies, **license** approves licences, **read** only reads, and **admin** manages users, group links, keys and settings but decides nothing. A user gets every role their groups are linked to. | A read-only user gets 403 on every change. admin alone cannot allow, block or approve. A user in both the security and license groups can do both. | Must | Met |
+| FR-35 | Existing installations keep working when the roles change: owners become security, reporters become read, administrators keep admin. `owner` and `reporter` are accepted as old names in group links and the API until 2.0. | After the upgrade, every user has the same rights as before. | Must | Met |
 | FR-31 | Users sign in through OIDC (Keycloak), and their role comes from their groups in Keycloak or AD. | A user in a linked group gets that role at sign-in. A user removed from the group loses it at the next sync. | Must | Met |
 | FR-32 | The admin role links a group to a role in the UI. | A new group link takes effect at the next sign-in or sync. | Must | Met |
 | FR-33 | A built-in root account can sign in without a group, to set the system up. | Root can sign in when SSO is not set up yet. | Must | Met |
@@ -153,7 +153,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | NFR-16 | Usability | The interface is simple and readable, and works with keyboard and screen readers. | The main tasks (UC-3, UC-4, UC-7) can be done by keyboard. Contrast meets WCAG 2.1 AA. | Later | Not verified. After 1.0, as a feature request (ordering party, 2026-12-20) |
 | NFR-17 | Documentation | Installation, upgrade and operation are described for Kubernetes and a single server. | The docs cover both environments step by step. | Must | Partly (single server only) |
 | NFR-18 | Licensing | Open source under Apache-2.0, with M1SU Consulting as author. | LICENSE and NOTICE are in the repository. Dependencies have compatible licences. | Must | Met |
-| NFR-19 | Maintenance | Anyone can report bugs and ask for features, and knows how. | The repository has issue templates for bugs and feature requests, and the README says how to contribute. | Must | Partly (no issue templates) |
+| NFR-19 | Maintenance | Anyone can report bugs and ask for features, and knows how. | The repository has issue templates for bugs and feature requests, and the README says how to contribute. | Must | Met |
 
 ## 5. What is left for version 1.0.0
 
@@ -161,8 +161,6 @@ These *Must* requirements are not met yet:
 
 - **Licences:** FR-60 to FR-66.
 - **Availability:** NFR-5, two or more API instances side by side.
-- **Contributing:** NFR-19, issue templates and a contributing guide.
-- **Roles:** FR-30 and FR-35 (four combinable roles, with license as a new one).
 - **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
 - **Builds pass when the system is down:** NFR-6 needs the CI examples changed.
 - **Operations:** NFR-12 needs backup docs for Kubernetes and a restore test, and NFR-14 needs metrics.
