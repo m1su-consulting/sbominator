@@ -1,0 +1,1036 @@
+{
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InternalNamespaceModel": {
+        "properties": {
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "prefix"
+        ],
+        "title": "InternalNamespaceModel",
+        "type": "object"
+      },
+      "NamespaceRuleModel": {
+        "properties": {
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "namespace in the ecosystem's form, e.g. org.springframework",
+            "title": "Prefix",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "type": {
+            "description": "purl type, e.g. maven",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "prefix",
+          "status"
+        ],
+        "title": "NamespaceRuleModel",
+        "type": "object"
+      },
+      "Origin": {
+        "enum": [
+          "internal",
+          "third_party"
+        ],
+        "title": "Origin",
+        "type": "string"
+      },
+      "PackageRule": {
+        "properties": {
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "package": {
+            "description": "purl without version, e.g. pkg:npm/lodash",
+            "title": "Package",
+            "type": "string"
+          },
+          "ranges": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RangeRuleModel"
+            },
+            "title": "Ranges",
+            "type": "array"
+          },
+          "reviewed": {
+            "default": true,
+            "title": "Reviewed",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "versions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/VersionRule"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "package",
+          "status"
+        ],
+        "title": "PackageRule",
+        "type": "object"
+      },
+      "PolicyDocument": {
+        "properties": {
+          "exported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At"
+          },
+          "format": {
+            "default": "sbominator-policy",
+            "title": "Format",
+            "type": "string"
+          },
+          "internal_namespaces": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/InternalNamespaceModel"
+            },
+            "title": "Internal Namespaces",
+            "type": "array"
+          },
+          "namespaces": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/NamespaceRuleModel"
+            },
+            "title": "Namespaces",
+            "type": "array"
+          },
+          "packages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PackageRule"
+            },
+            "title": "Packages",
+            "type": "array"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "title": "PolicyDocument",
+        "type": "object"
+      },
+      "RangeRuleModel": {
+        "properties": {
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "range": {
+            "description": "vers constraints, e.g. '<2.17.1' or '>=2.0.0|<2.17.1'",
+            "title": "Range",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        },
+        "required": [
+          "range",
+          "status"
+        ],
+        "title": "RangeRuleModel",
+        "type": "object"
+      },
+      "Status": {
+        "enum": [
+          "allowed",
+          "blocked"
+        ],
+        "title": "Status",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VersionRule": {
+        "properties": {
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "status"
+        ],
+        "title": "VersionRule",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Developed by M1SU Consulting. Apache-2.0.",
+    "title": "SBOMinator"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/check": {
+      "post": {
+        "operationId": "check_sbom_api_v1_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate an SBOM without storing anything",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/lookup": {
+      "get": {
+        "operationId": "lookup_api_v1_lookup_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "purl",
+            "required": true,
+            "schema": {
+              "examples": [
+                "pkg:npm/lodash@4.17.21"
+              ],
+              "title": "Purl",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verdict for a single purl, without storing anything",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/packages": {
+      "get": {
+        "operationId": "list_packages_api_v1_packages_get",
+        "parameters": [
+          {
+            "description": "unverified: nobody has decided on the package or a namespace above it (it still passes)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "allowed",
+                    "blocked",
+                    "unverified"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "unverified: nobody has decided on the package or a namespace above it (it still passes)",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Origin"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "description": "true: only unreviewed; false: only reviewed",
+            "in": "query",
+            "name": "new",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only unreviewed; false: only reviewed",
+              "title": "New"
+            }
+          },
+          {
+            "description": "Substring of the package purl",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Substring of the package purl",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List packages and their decisions",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/policy": {
+      "get": {
+        "operationId": "export_api_v1_policy_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_unreviewed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Unreviewed",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export all decisions as JSON",
+        "tags": [
+          "api"
+        ]
+      },
+      "post": {
+        "operationId": "import__api_v1_policy_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import decisions (admin-scoped API key)",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/sbom": {
+      "post": {
+        "operationId": "submit_sbom_api_v1_sbom_post",
+        "parameters": [
+          {
+            "description": "Project path, e.g. acme/payments/api",
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project path, e.g. acme/payments/api",
+              "maxLength": 500,
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Register the SBOM and look up vulnerabilities before answering, so the verdict includes them. Slower. Otherwise the verdict comes straight away and a worker registers the SBOM and looks up vulnerabilities right after.",
+            "in": "query",
+            "name": "wait_for_vulnerabilities",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Register the SBOM and look up vulnerabilities before answering, so the verdict includes them. Slower. Otherwise the verdict comes straight away and a worker registers the SBOM and looks up vulnerabilities right after.",
+              "title": "Wait For Vulnerabilities",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Branch or tag the SBOM was built from, e.g. main",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Branch or tag the SBOM was built from, e.g. main",
+              "maxLength": 255,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Commit the SBOM was built from",
+            "in": "query",
+            "name": "commit",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Commit the SBOM was built from",
+              "maxLength": 64,
+              "title": "Commit",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Link to the CI job (http or https)",
+            "in": "query",
+            "name": "pipeline_url",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Link to the CI job (http or https)",
+              "maxLength": 1000,
+              "title": "Pipeline Url",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate an SBOM for a project and register its dependencies",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/submissions": {
+      "get": {
+        "operationId": "list_submissions_api_v1_submissions_get",
+        "parameters": [
+          {
+            "description": "Project path, e.g. acme/payments/api",
+            "in": "query",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "description": "Project path, e.g. acme/payments/api",
+              "maxLength": 500,
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only SBOMs from this branch or tag",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Only SBOMs from this branch or tag",
+              "maxLength": 255,
+              "title": "Ref",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "SBOM history of a project, newest first",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/submissions/{submission_id}": {
+      "get": {
+        "operationId": "get_submission_api_v1_submissions__submission_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "title": "Submission Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One SBOM as it was: the result per dependency, and what changed",
+        "tags": [
+          "api"
+        ]
+      }
+    }
+  }
+}

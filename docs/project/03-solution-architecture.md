@@ -3,9 +3,9 @@
 | | |
 | --- | --- |
 | Step | 3 of 8 (IT architect) |
-| Status | Draft for the ordering party's review |
+| Status | Approved by the ordering party, 2026-12-20 |
 | Based on | [01 – Order](01-order.md), [02 – Requirements](02-requirements.md) |
-| Next | 04 – System architecture, decision records and API specification |
+| Next | [04 – System architecture, decision records and API specification](04-system-architecture.md) |
 
 This document places SBOMinator in the organisation's landscape: what it talks to, where it runs, which
 information it holds and how it is protected. How the system is built inside is step 4.
@@ -142,10 +142,10 @@ are taken. The residual risk is what remains with the measures in place.
   system is down.
 - Keep the database backups apart from the database server.
 
-## 6. Open decisions for the ordering party
+## 6. Decisions by the ordering party
 
-- Should the Kubernetes package bundle a database for small installations and tests, or always use an existing
-  one? The proposal is to always use an existing one, as above.
-- Is the anonymous check (T5) acceptable as the default, given that it shows owners' notes? The proposal is to
-  keep it, as the ordering party decided earlier, and to recommend switching it off when the system can be
-  reached from the internet.
+Decided on 2026-12-20:
+
+- The Kubernetes package always uses an existing PostgreSQL. It bundles no database.
+- The check without a key stays on by default. The installation guide recommends switching it off
+  (`SBOMINATOR_CHECK_REQUIRES_KEY=true`) when the system can be reached from the internet.
