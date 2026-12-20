@@ -129,6 +129,9 @@ class Settings(BaseSettings):
     osv_download_password: str = ""
     osv_download_token: str = ""
     # Credentials for `osv-mirror`, which uploads the zips to the mirror (e.g. a Nexus raw hosted repository).
+    # Where `osv-mirror` and `osv-upload` put the OSV zips: a Nexus raw (hosted) or Artifactory generic repository,
+    # e.g. https://nexus.example.com/repository/osv/. The same address is the internal servers' osv_download_url.
+    osv_upload_url: str = ""
     osv_upload_username: str = ""
     osv_upload_password: str = ""
     osv_upload_token: str = ""

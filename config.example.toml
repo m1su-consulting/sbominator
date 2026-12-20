@@ -78,7 +78,10 @@
 # download_url = "https://osv-vulnerabilities.storage.googleapis.com"   # or your Nexus raw repository
 # download_username = ""
 # download_ca_bundle = ""
+# upload_url = ""                                  # osv-upload/osv-mirror target: Nexus raw or Artifactory generic repo
+# upload_username = ""
 # download_password / download_token / upload_password / upload_token: use secrets
+# See docs/vulnerability-data.md
 
 # ---------------------------------------------------------------- tuning
 [db]

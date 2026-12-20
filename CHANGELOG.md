@@ -4,6 +4,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- `osv-download` (OSV to a folder) and `osv-upload` (a folder to a Nexus raw or Artifactory generic repository)
+  next to `osv-mirror`, which does both. None of them needs a database.
+- `SBOMINATOR_OSV_UPLOAD_URL` (`upload_url` under `[osv]` in config.toml): where to upload, so `--to` is
+  optional.
+- [docs/vulnerability-data.md](docs/vulnerability-data.md): step-by-step guide to vulnerability data through
+  Nexus or Artifactory.
+
 ### Changed
 - `POST /api/v1/check` works **without an API key**, so developers can check an SBOM from their own machine.
   It still stores nothing. Calls without a key are limited to `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` (60)
