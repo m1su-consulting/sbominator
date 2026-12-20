@@ -138,6 +138,9 @@ class Settings(BaseSettings):
     # Block versions with a known vulnerability at or above this severity: LOW, MODERATE, HIGH or CRITICAL.
     # Empty = only report vulnerabilities, never block on them.
     block_on_severity: str = ""
+    # Block versions with a known vulnerability whose CVSS base score is at least this (0.1-10.0), e.g. 9.0.
+    # Empty = off. Can be combined with block_on_severity: either one blocks.
+    block_on_cvss: float | None = None
     # PEM file with internal CAs to trust for every outgoing connection (SSO, Keycloak, LDAP, OSV mirror,
     # webhooks, email), in addition to the public ones.
     ca_bundle: str = ""
@@ -231,6 +234,8 @@ class Settings(BaseSettings):
             raise RuntimeError("SBOMINATOR_OSV_SOURCE must be api or local")
         if self.block_on_severity.strip().upper() not in ("", "LOW", "MODERATE", "MEDIUM", "HIGH", "CRITICAL"):
             raise RuntimeError("SBOMINATOR_BLOCK_ON_SEVERITY must be empty, LOW, MODERATE, HIGH or CRITICAL")
+        if self.block_on_cvss is not None and not 0 < self.block_on_cvss <= 10:
+            raise RuntimeError("SBOMINATOR_BLOCK_ON_CVSS must be empty or a score from 0.1 to 10.0")
         weak = not self.secret_key or len(self.secret_key) < 32 or self.secret_key.lower().startswith("change-me")
         if weak and not self.dev_mode:
             raise RuntimeError(

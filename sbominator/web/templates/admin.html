@@ -131,7 +131,7 @@
   <h2>Vulnerability data</h2>
   <dl class="meta">
     <dt>Source</dt><dd>{% if not settings.osv_enabled %}turned off (SBOMINATOR_OSV_ENABLED=false){% elif settings.osv_source == 'local' %}local copy of the <a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> database, no network needed{% else %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> API, refreshed every {{ settings.osv_max_age_hours }} h{% endif %}</dd>
-    <dt>Automatic blocking</dt><dd>{% if settings.block_on_severity %}versions with a <span class="sev sev-{{ settings.block_on_severity|upper }}">{{ settings.block_on_severity|upper }}</span> or worse vulnerability are blocked{% else %}off, vulnerabilities are only reported (set SBOMINATOR_BLOCK_ON_SEVERITY){% endif %}</dd>
+    <dt>Automatic blocking</dt><dd>{% if settings.block_on_severity or settings.block_on_cvss is not none %}versions are blocked with a vulnerability that is {% if settings.block_on_severity %}<span class="sev sev-{{ settings.block_on_severity|upper }}">{{ settings.block_on_severity|upper }}</span> or worse{% endif %}{% if settings.block_on_severity and settings.block_on_cvss is not none %}, or {% endif %}{% if settings.block_on_cvss is not none %}CVSS {{ '%.1f'|format(settings.block_on_cvss) }} or higher{% endif %}{% else %}off, vulnerabilities are only reported (set SBOMINATOR_BLOCK_ON_SEVERITY or SBOMINATOR_BLOCK_ON_CVSS to turn it on){% endif %}</dd>
   </dl>
   <p class="muted">An owner can still allow a specific vulnerable version with a version rule on the package page.</p>
   {% if settings.osv_source == 'local' or osv_imports %}

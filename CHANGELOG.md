@@ -4,6 +4,15 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- **CVSS** for vulnerabilities: the base score is shown next to each vulnerability in the UI (hover for the
+  vector), and the API gives `cvss_score` and `cvss_vector` per vulnerability. It is the newest CVSS version in
+  the OSV record (4.0 before 3.x before 2.0). Migration 0011. Records fetched before the upgrade are fetched
+  again on the next scan; with an offline OSV database, run `osv-sync` (or `osv-import`) once more. Records
+  from OSV.dev are now also refreshed when older than `SBOMINATOR_OSV_MAX_AGE_HOURS`.
+- Optional `SBOMINATOR_BLOCK_ON_CVSS` (e.g. `9.0`): block versions with a vulnerability scoring this or higher.
+  Off by default, like `SBOMINATOR_BLOCK_ON_SEVERITY`: vulnerabilities are only reported unless one is set.
+
 ### Changed
 - **New status `unverified`**: a dependency nobody has decided on (no decision on the package or version, and
   no rule covers it) now has status `unverified` instead of `allowed`, in the UI and in the API (`status` in
