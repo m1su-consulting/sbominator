@@ -68,7 +68,7 @@ maintenance, **Low** are improvements.
 | K-5 | No lint in CI. | Medium | Fixed in #47: `ruff` (errors, bug patterns, complexity at most 17). |
 | K-6 | Sign-in throttling and the anonymous /check limit live in process memory. With two API instances the limit doubles. | High for NFR-5 | 1.0: move the counters to a PostgreSQL table; test with two instances. |
 | K-7 | `GET /api/v1/packages` with `status=allowed` or `blocked` loads every unreviewed package under a namespace rule into Python to work out its status. Slow with many packages. | Medium | 1.0: work out the status in SQL (same condition as `covered_clause`). |
-| K-8 | `web/routes.py` has 1,169 lines and about 100 functions. Hard to find and change things. | Medium | 1.0: split per area (dependencies, rules, projects, admin, account, sign-in) while the roles are rebuilt. |
+| K-8 | `web/routes.py` has 1,169 lines and about 100 functions. Hard to find and change things. | Medium | Fixed: split into `web/auth.py`, `projects.py`, `packages.py`, `rules.py`, `admin.py` and `common.py`. |
 | K-9 | Permissions are checked in several ways (`Role.owner`, `is_admin`). ADR 0013 needs a set of roles. | Medium | 1.0: one `require(role)` dependency in `deps.py` used by every page and API call. |
 | K-10 | The periodic OSV refresh loads every version due for a check at once. The first time OSV is turned on in a large database this uses a lot of memory. | Low | 1.0: check in batches of 1,000. |
 | K-11 | Jobs that failed five times stay in the queue and only show in the statistics. | Low | 1.0: show them on the admin page and as a metric (NFR-14). |
