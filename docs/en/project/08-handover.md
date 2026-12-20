@@ -34,11 +34,13 @@ separately.
 The Docker Compose files in the repository, as in the [installation guide](../install.md). The database is either
 the bundled one (`docker-compose.db.yml`) or the organisation's own.
 
-### Kubernetes *(1.0)*
+### Kubernetes
 
 The Helm chart in `deploy/helm/sbominator` ([ADR 0012](adr/0012-kubernetes-helm-chart.md)): Deployments for api,
 web and worker, the migration as a pre-install and pre-upgrade Job, Services and an Ingress. The chart has no
 database; it uses an existing PostgreSQL. Secrets come from existing Kubernetes Secrets.
+Installing and upgrading: [installation guide, part 14](../install.md#14-kubernetes-with-helm). Example values:
+`deploy/helm/sbominator/values.example.yaml`.
 
 ### Size
 
@@ -75,7 +77,7 @@ database is done (NFR-3) *(1.0)*.
 | Routine | How often | How |
 | --- | --- | --- |
 | Look at the **Admin** page | Daily, or when an alert fires | The queue, vulnerability data, group sync and notifications should show no errors. |
-| Backup | Every night, kept 30 days | `pg_dump -Fc` (see the [installation guide, part 10](../install.md#10-backup-and-restore)), or the database platform's own backups. In Kubernetes: a CronJob with `pg_dump` *(1.0)*. Copy `.env`, `config/` and the secret files to the same safe place. |
+| Backup | Every night, kept 30 days | `pg_dump -Fc` (see the [installation guide, part 10](../install.md#10-backup-and-restore)), or the database platform's own backups. In Kubernetes: the chart's CronJob (`backup.enabled`) with `pg_dump` to a volume, see [part 14](../install.md#14-kubernetes-with-helm). Copy `.env`, `config/` and the secret files to the same safe place. |
 | Test restore | Every quarter and after every major version | Restore last night's copy into an empty installation and check that decisions and projects are there. Must take under 4 hours (RTO). The CI job *Restore* does the same automatically on every database schema change and every week. |
 | Upgrade | When a release comes out | Read the release notes, back up, change the version, start. `migrate` updates the database. Versions can be skipped. See [stability.md](../stability.md) for what may change. |
 | Vulnerability data without internet | Every night | `osv-download` on the machine with internet and `osv-upload` to the mirror; the servers fetch it themselves with `osv-sync` ([vulnerability-data.md](../vulnerability-data.md)). |

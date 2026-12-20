@@ -86,7 +86,7 @@ flowchart TB
 
 | | Single Linux server | Kubernetes |
 | --- | --- | --- |
-| Package | Docker Compose files in the repository | Helm chart (to be built, NFR-7) |
+| Package | Docker Compose files in the repository | Helm chart in `deploy/helm/sbominator` |
 | HTTPS | Bundled reverse proxy (Caddy) or the organisation's own | The cluster's ingress controller and certificate management |
 | Database | PostgreSQL in a container, or an existing PostgreSQL | An existing PostgreSQL (managed service or operator). Not bundled. |
 | Scaling | More API processes and workers on the same host | More replicas. API and web are stateless. |

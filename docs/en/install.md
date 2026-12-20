@@ -5,7 +5,8 @@
 This guide takes you from an empty server to a running SBOMinator that your CI pipelines can send SBOMs
 to. Do part 1 first. Every section after it is optional: read the ones you need.
 
-Just want to try it on your own computer, or test a branch? See [local-testing.md](local-testing.md).
+Just want to try it on your own computer, or test a branch? See [local-testing.md](local-testing.md). Running
+Kubernetes? Go straight to [part 14](#14-kubernetes-with-helm).
 
 1. [Quick start](#1-quick-start) (about 15 minutes)
 2. [Internal or external database](#2-internal-or-external-database)
@@ -20,6 +21,7 @@ Just want to try it on your own computer, or test a branch? See [local-testing.m
 11. [Capacity and scaling](#11-capacity-and-scaling)
 12. [Troubleshooting](#12-troubleshooting)
 13. [Without Docker Compose](#13-without-docker-compose)
+14. [Kubernetes with Helm](#14-kubernetes-with-helm)
 
 ## What you install
 
@@ -588,12 +590,90 @@ The container only trusts `X-Forwarded-*` headers from `127.0.0.1`. Tell it your
 address instead of the client's, which breaks single sign-on and sign-in throttling. Don't use `*` when the
 container's port can be reached without going through the proxy: anyone could then claim any address.
 
-**Kubernetes.** Run the same image as three deployments with these commands: `api`
-(`uvicorn --factory sbominator.main:create_api_app ...`), `web` (`... create_web_app`) and `worker`
-(`python -m sbominator.worker`), plus a job for `alembic upgrade head && python -m sbominator.cli init` before
-each upgrade. `docker-compose.yml` shows the exact commands and settings. Put settings in a ConfigMap mounted
-at `/etc/sbominator/config.toml`, and passwords in a Secret mounted at `/run/secrets`. When `api` runs with
-several `--workers`, set `PROMETHEUS_MULTIPROC_DIR` to an empty directory (e.g. an `emptyDir`) so `/metrics` adds
-up all processes.
+**Kubernetes.** Use the Helm chart, see [part 14](#14-kubernetes-with-helm).
 
 **From source** (for development): see [Running](README.md#running) in the README.
+
+---
+
+## 14. Kubernetes with Helm
+
+The Helm chart in [deploy/helm/sbominator](../../deploy/helm/sbominator) installs the same image in Kubernetes:
+Deployments for `api` (two pods, so one can stop without failing builds), `web` and `worker`, a Job that updates
+the database before every install and upgrade, Services, an Ingress and, optionally, a network policy, a
+ServiceMonitor and a nightly backup. The chart installs **no database**: you use an existing PostgreSQL 14 or
+newer. The chart's version is SBOMinator's version.
+
+[values.example.yaml](../../deploy/helm/sbominator/values.example.yaml) shows a typical installation, and
+[values.yaml](../../deploy/helm/sbominator/values.yaml) describes every value.
+
+**Requirements:** Kubernetes 1.27 or newer, Helm 3, an ingress controller (e.g. ingress-nginx) and, for HTTPS,
+cert-manager or your own TLS Secret.
+
+**Step 1: Create the database** the same way as in [External database](#external-database), step 1.
+
+**Step 2: Create a Secret** with the database URL, the session key and the root password. Each key becomes a file
+in `/run/secrets`, so the names are the same as the environment variables:
+
+```sh
+kubectl create namespace sbominator
+kubectl -n sbominator create secret generic sbominator \
+  --from-literal=SBOMINATOR_DATABASE_URL='postgresql+psycopg://sbominator:PASSWORD@postgres.example.com:5432/sbominator' \
+  --from-literal=SBOMINATOR_SECRET_KEY="$(openssl rand -base64 48)" \
+  --from-literal=SBOMINATOR_INITIAL_ROOT_PASSWORD='change-now'
+```
+
+Add more passwords the same way, for example `SBOMINATOR_OIDC_CLIENT_SECRET`, `SBOMINATOR_LDAP_BIND_PASSWORD`,
+`SBOMINATOR_SMTP_PASSWORD` or `SBOMINATOR_METRICS_TOKEN`. If you use External Secrets or Sealed Secrets, create
+the Secret with them instead.
+
+**Step 3: Write your values.** Copy the example and change the lines marked `change`: the host name, the ingress
+controller's class, `SBOMINATOR_PUBLIC_URL`, your own package prefixes and single sign-on.
+
+```sh
+git clone https://github.com/m1su-consulting/sbominator.git
+cp sbominator/deploy/helm/sbominator/values.example.yaml my-values.yaml
+```
+
+Settings with tables (`[oidc]`, `[ldap]`, `[smtp]` …) go under `config:` and are mounted as
+`/etc/sbominator/config.toml`. Plain settings go under `env:`. Passwords stay in the Secret.
+
+**Step 4: Install.**
+
+```sh
+helm upgrade --install sbominator sbominator/deploy/helm/sbominator -n sbominator -f my-values.yaml --wait
+```
+
+Helm runs the migration job first. It creates the tables and the root account. Then the pods start. Sign in as
+`root` at `https://<your host name>/` and go on with [Step 5](#step-5-create-an-api-key-and-send-a-first-sbom) of
+the quick start. Run the command line with `kubectl exec`:
+
+```sh
+kubectl -n sbominator exec deploy/sbominator-api -- python -m sbominator.cli create-api-key ci
+helm test sbominator -n sbominator      # checks api, web and a /check
+```
+
+**Upgrading:** get the new version of the repository (or check out the tag, e.g. `git checkout v1.0.0`) and run
+the same `helm upgrade --install`. The migration runs before the new pods, and `api` is replaced one pod at a
+time. Read [CHANGELOG.md](../../CHANGELOG.md) first, as in [part 9](#9-upgrading).
+
+**The client's address:** SBOMinator reads the client's address from `X-Forwarded-For` sent by the addresses in
+`forwardedAllowIps`. Set it to the pod network the ingress controller runs in, and turn on `networkPolicy` so
+only the ingress controller (and Prometheus) can reach the pods.
+
+**Backup:** if the database has its own backups, use them. Otherwise `backup.enabled: true` turns on a CronJob
+that runs `pg_dump -Fc` to a volume every night and removes dumps older than `backup.keepDays` (30). The volume is
+kept if the release is removed. Take a backup now, and restore it, like this:
+
+```sh
+kubectl -n sbominator create job backup-now --from=cronjob/sbominator-backup
+# Restore into an empty database: copy the dump out of the volume, then run
+pg_restore --no-owner -d 'postgresql://sbominator:PASSWORD@postgres.example.com:5432/sbominator' sbominator-2026-12-20T0215.dump
+```
+
+**Metrics:** `/metrics` is on the `api` service but not through the ingress. With the Prometheus Operator, set
+`metrics.serviceMonitor.enabled: true`. See [Metrics](admin-guide.md#metrics) in the administrator's guide.
+
+The *Helm* CI job installs the chart in a kind cluster on every change: install, `helm test`, an SBOM the worker
+registers, an `api` pod stopped while builds are calling (no call may fail), a backup that is restored, and an
+upgrade.

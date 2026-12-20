@@ -33,7 +33,7 @@ missing for 1.0.0. The acceptance in step 9 uses the test report this plan descr
 | --- | --- |
 | GitHub Actions, Ubuntu, PostgreSQL 16 service | Unit, integration, schema, upgrade, image |
 | GitHub Actions with Docker Compose (`demo/` plus `e2e/`) | End to end |
-| kind (Kubernetes in Docker) in GitHub Actions | Helm chart, once it exists (NFR-7, NFR-17) |
+| kind (Kubernetes in Docker) in GitHub Actions | Helm chart: CI job *Helm* (NFR-5, NFR-7, NFR-12, NFR-17) |
 | One Linux server, 4 vCPU, 8 GB, PostgreSQL on the same host | Load test (NFR-1 to NFR-3) |
 | A network with no internet access | Offline installation (NFR-9), before 1.0.0 |
 
@@ -102,14 +102,14 @@ with the feature.
 | NFR-2 | Load test: 137 SBOMs per second on 4 vCPU (0.9.0). Repeat before 1.0.0 | Covered, to repeat |
 | NFR-3 | Gap: `scripts/loadtest.py --seed-size design` fills the database to the design target (02, section 1), then runs the NFR-1 test | Gap |
 | NFR-4 | `test_verdict_first_then_worker_registers`, `test_background_scan_after_submit_and_report` | Covered |
-| NFR-5 | `test_api_and_web_run_separately`; `test_shared_limits`: `test_anonymous_check_limit_is_shared_by_two_instances`, `test_sign_in_throttle_is_shared_by_two_instances`, `test_another_process_counts_too`. Gap: two API pods, one stopped during a load run, in the Helm test (NFR-7) | Partly |
+| NFR-5 | `test_api_and_web_run_separately`; `test_shared_limits`: `test_anonymous_check_limit_is_shared_by_two_instances`, `test_sign_in_throttle_is_shared_by_two_instances`, `test_another_process_counts_too`. CI job *Helm*: two API pods, one deleted during 45 s of `/check` calls, no call may fail | Automated |
 | NFR-6 | `test_ci_examples`: each example (GitHub Actions, GitLab CI, Jenkins) runs against a server answering allowed, blocked, 503, 500, 401, something that isn't JSON, too slowly, and against a closed port; only blocked fails. `test_readme_shows_the_same_check` | Covered |
-| NFR-7 | Single server: image smoke test, end to end. Gap: Helm chart installed on kind in CI, then the smoke test against it | Partly |
+| NFR-7 | Single server: image smoke test, end to end. Kubernetes: CI job *Helm* (lint with default and example values, install on kind, `helm test`, an SBOM registered, upgrade); `test_helm_chart` | Automated |
 | NFR-8 | Image job builds amd64 and arm64 and starts the arm64 image under QEMU | Covered |
 | NFR-9 | `test_import_and_offline_scan`, end to end through Nexus. Manual: installation in a network with no internet (section 5) | Covered, manual to do |
 | NFR-10 | `test_security` (all), `test_csrf_required`, `test_redirects_stay_on_this_site`, `test_login_never_redirects_off_site`, `test_bad_tokens_are_rejected`; CodeQL green; security review of 0.9.0 | Covered |
 | NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`. Gap: `test_logs_hold_no_secrets` (captures every log line of a full run and searches for keys, passwords and tokens) | Partly |
-| NFR-12 | CI job *Restore*: fills an installation, `pg_dump -Fc`, `pg_restore` into an empty database, `alembic check` and the upgrade check's `verify`. Gap: backup in Kubernetes (NFR-7) and a manual restore drill, timed against RTO 4 h | Partly |
+| NFR-12 | CI job *Restore*: fills an installation, `pg_dump -Fc`, `pg_restore` into an empty database, `alembic check` and the upgrade check's `verify`. CI job *Helm*: the backup CronJob's dump restored into an empty database. Gap: a manual restore drill, timed against RTO 4 h | Automated; manual drill to do |
 | NFR-13 | Upgrade job from every release since 0.1.0; `alembic check` | Covered |
 | NFR-14 | `/healthz` in `test_api_and_web_run_separately`; `test_metrics`: `test_requests_verdicts_and_queue`, `test_token_and_switch`, `test_web_part_has_no_metrics`, `test_worker_processes_are_added_up` | Covered |
 | NFR-15 | Upgrade job (public interfaces only), `test_api_specification_is_up_to_date`, `test_example_file_is_valid_and_complete` | Covered |
@@ -150,7 +150,6 @@ For the acceptance (step 9) a report is written in `docs/project/test-report-1.0
 New automated tests for 1.0.0, written together with the features they test:
 
 - **Operations:** NFR-11 (no secrets in logs).
-- **Kubernetes:** NFR-7 (Helm on kind in CI), with NFR-5 (two API pods, one stopped under load) and NFR-12 (backup in Kubernetes).
 - **Load and capacity:** NFR-3 (design-size database).
 - **Other:** FR-1a (SPDX tag-value), NFR-18 (dependency licence check).
 

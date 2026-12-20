@@ -33,7 +33,7 @@ fortfarande saknas till 1.0.0. Acceptansen i steg 9 använder testrapporten som 
 | --- | --- |
 | GitHub Actions, Ubuntu, PostgreSQL 16 som tjänst | Enhet, integration, schema, uppgradering, avbildning |
 | GitHub Actions med Docker Compose (`demo/` och `e2e/`) | End-to-end |
-| kind (Kubernetes i Docker) i GitHub Actions | Helm-chartet, när det finns (NFR-7, NFR-17) |
+| kind (Kubernetes i Docker) i GitHub Actions | Helm-chartet: CI-jobbet *Helm* (NFR-5, NFR-7, NFR-12, NFR-17) |
 | En Linuxserver, 4 vCPU, 8 GB, PostgreSQL på samma värd | Lasttest (NFR-1 till NFR-3) |
 | Ett nät utan internetåtkomst | Installation utan internet (NFR-9), före 1.0.0 |
 
@@ -103,14 +103,14 @@ tillsammans med funktionen.
 | NFR-2 | Lasttest: 137 SBOM:er per sekund på 4 vCPU (0.9.0). Upprepas före 1.0.0 | Täckt, upprepas |
 | NFR-3 | Lucka: `scripts/loadtest.py --seed-size design` fyller databasen till designmålet (02, avsnitt 1) och kör sedan NFR-1-testet | Lucka |
 | NFR-4 | `test_verdict_first_then_worker_registers`, `test_background_scan_after_submit_and_report` | Täckt |
-| NFR-5 | `test_api_and_web_run_separately`; `test_shared_limits`: `test_anonymous_check_limit_is_shared_by_two_instances`, `test_sign_in_throttle_is_shared_by_two_instances`, `test_another_process_counts_too`. Lucka: två API-poddar där en stoppas under en lastkörning, i Helm-testet (NFR-7) | Delvis |
+| NFR-5 | `test_api_and_web_run_separately`; `test_shared_limits`: `test_anonymous_check_limit_is_shared_by_two_instances`, `test_sign_in_throttle_is_shared_by_two_instances`, `test_another_process_counts_too`. CI-jobbet *Helm*: två API-poddar, en tas bort under 45 s av `/check`-anrop, inget anrop får fallera | Automatiskt |
 | NFR-6 | `test_ci_examples`: varje exempel (GitHub Actions, GitLab CI, Jenkins) körs mot en server som svarar allowed, blocked, 503, 500, 401, något som inte är JSON, för långsamt, och mot en stängd port; bara blocked fäller. `test_readme_shows_the_same_check` | Täckt |
-| NFR-7 | Single server: image smoke test, end to end. Lucka: Helm-chartet installeras på kind i CI, sedan röktestet mot det | Delvis |
+| NFR-7 | Enskild server: röktest av avbildningen, end to end. Kubernetes: CI-jobbet *Helm* (lint med standard- och exempelvärden, installation på kind, `helm test`, en SBOM registreras, uppgradering); `test_helm_chart` | Automatiskt |
 | NFR-8 | Avbildningsjobbet bygger amd64 och arm64 och startar arm64-avbildningen under QEMU | Täckt |
 | NFR-9 | `test_import_and_offline_scan`, end-to-end via Nexus. Manuellt: installation i ett nät utan internet (avsnitt 5) | Täckt, manuellt återstår |
 | NFR-10 | `test_security` (alla), `test_csrf_required`, `test_redirects_stay_on_this_site`, `test_login_never_redirects_off_site`, `test_bad_tokens_are_rejected`; CodeQL grönt; säkerhetsgranskning av 0.9.0 | Täckt |
 | NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`. Lucka: `test_logs_hold_no_secrets` (fångar varje loggrad i en hel körning och söker efter nycklar, lösenord och tokens) | Delvis |
-| NFR-12 | CI-jobbet *Restore*: fyller en installation, `pg_dump -Fc`, `pg_restore` i en tom databas, `alembic check` och uppgraderingskontrollens `verify`. Lucka: säkerhetskopiering i Kubernetes (NFR-7) och manuell återläsningsövning, tidtagen mot RTO 4 h | Delvis |
+| NFR-12 | CI-jobbet *Restore*: fyller en installation, `pg_dump -Fc`, `pg_restore` i en tom databas, `alembic check` och uppgraderingskontrollens `verify`. CI-jobbet *Helm*: säkerhetskopierings-CronJob:ets dump läses tillbaka i en tom databas. Lucka: manuell återläsningsövning, tidtagen mot RTO 4 h | Automatiskt; manuell övning återstår |
 | NFR-13 | Uppgraderingsjobb från varje release sedan 0.1.0; `alembic check` | Täckt |
 | NFR-14 | `/healthz` i `test_api_and_web_run_separately`; `test_metrics`: `test_requests_verdicts_and_queue`, `test_token_and_switch`, `test_web_part_has_no_metrics`, `test_worker_processes_are_added_up` | Täckt |
 | NFR-15 | Uppgraderingsjobbet (bara publika gränssnitt), `test_api_specification_is_up_to_date`, `test_example_file_is_valid_and_complete` | Täckt |
@@ -157,8 +157,6 @@ Inför acceptansen (steg 9) skrivs en rapport i `docs/project/test-report-1.0.0.
 Nya automatiska tester till 1.0.0, som skrivs tillsammans med funktionerna de testar:
 
 - **Drift:** NFR-11 (inga hemligheter i loggar).
-- **Kubernetes:** NFR-7 (Helm på kind i CI), med NFR-5 (två API-poddar, en stoppas under last) och NFR-12
-  (säkerhetskopiering i Kubernetes).
 - **Last och kapacitet:** NFR-3 (databas i designmålets storlek).
 - **Övrigt:** FR-1a (SPDX tag-value), NFR-18 (licenskontroll av beroenden).
 

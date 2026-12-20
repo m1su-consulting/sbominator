@@ -21,6 +21,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `WARNING: no verdict from SBOMinator`; only `blocked` stops it.
 
 ### Added
+- Helm chart in `deploy/helm/sbominator` for Kubernetes, with `values.example.yaml`: api (two pods and a
+  disruption budget), web, worker, the migration as a pre-install/pre-upgrade Job, Ingress, optional
+  NetworkPolicy, ServiceMonitor and a nightly `pg_dump` CronJob. It never installs a database. The chart is
+  versioned with SBOMinator. Installation: docs/install.md, part 14.
+- CI job *Helm*: lints the chart and installs it on kind; checks `helm test`, an SBOM registered by the worker, an
+  API pod stopped under load without failed calls, a backup restored into an empty database, and an upgrade.
 - Issue forms for bug reports and feature requests, and CONTRIBUTING.md on how to contribute.
 - Licences: read from CycloneDX (JSON and XML) and SPDX, normalised to SPDX ids, and stored per version, per
   project and in each SBOM's history. Every dependency in `/sbom`, `/check` and `/lookup` answers has a `license`;

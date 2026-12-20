@@ -1,0 +1,37 @@
+{{- if .Values.ingress.enabled }}
+{{- $full := include "sbominator.fullname" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "sbominator.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .Values.ingress.host | quote }}]
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          # the API (the CI verdict path) and its documentation; /metrics is not exposed
+          {{- range $path := list "/api" "/docs" "/redoc" "/openapi.json" }}
+          - path: {{ $path }}
+            pathType: Prefix
+            backend:
+              service: {name: {{ $full }}-api, port: {name: http}}
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: {{ $full }}-web, port: {name: http}}
+{{- end }}

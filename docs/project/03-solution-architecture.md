@@ -87,7 +87,7 @@ flowchart TB
 
 | | Enskild Linuxserver | Kubernetes |
 | --- | --- | --- |
-| Paket | Docker Compose-filer i repot | Helm-chart (ska byggas, NFR-7) |
+| Paket | Docker Compose-filer i repot | Helm-chart i `deploy/helm/sbominator` |
 | HTTPS | Medföljande omvänd proxy (Caddy) eller organisationens egen | Klustrets ingress-controller och certifikathantering |
 | Databas | PostgreSQL i en container, eller en befintlig PostgreSQL | En befintlig PostgreSQL (driftad tjänst eller operator). Medföljer inte. |
 | Skalning | Fler API-processer och workers på samma värd | Fler repliker. API och webb är tillståndslösa. |

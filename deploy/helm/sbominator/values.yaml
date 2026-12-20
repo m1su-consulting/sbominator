@@ -1,0 +1,149 @@
+# Default values for SBOMinator. Every key is described here; values.example.yaml shows a typical installation.
+# Settings are the same as in docs/install.md: SBOMINATOR_* environment variables, config.toml, and secret files.
+
+image:
+  repository: ghcr.io/m1su-consulting/sbominator
+  tag: ""                 # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# ------------------------------------------------------------------------------------------- secrets
+# The database URL, the session key and other passwords are read as files from /run/secrets, one file per
+# setting named like the environment variable (SBOMINATOR_DATABASE_URL, SBOMINATOR_SECRET_KEY, ...).
+# Required: SBOMINATOR_DATABASE_URL and SBOMINATOR_SECRET_KEY (at least 32 random characters).
+secrets:
+  # Name of a Secret you create yourself (recommended, e.g. with External Secrets or Sealed Secrets).
+  existingSecret: ""
+  # Or let the chart create the Secret from these values (fine for trying it out; they end up in the release).
+  create: false
+  values: {}
+    # SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:password@postgres.example.com:5432/sbominator
+    # SBOMINATOR_SECRET_KEY: <python -c "import secrets; print(secrets.token_urlsafe(48))">
+
+# ------------------------------------------------------------------------------------------- settings
+# Plain settings as environment variables, e.g. SBOMINATOR_PUBLIC_URL. See the settings table in the README.
+env: {}
+# config.toml, mounted at /etc/sbominator/config.toml (tables such as [oidc], [ldap], [smtp]). See
+# config.example.toml. Environment variables win over this file.
+config: ""
+
+# ------------------------------------------------------------------------------------------- components
+# The verdict path for CI pipelines. Stateless; two or more replicas so one can stop without errors (NFR-5).
+api:
+  replicas: 2
+  workers: 2              # uvicorn processes per pod
+  dbPoolSize: 10
+  dbMaxOverflow: 10
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {memory: 768Mi}
+  podDisruptionBudget:
+    minAvailable: 1
+
+# The web UI.
+web:
+  replicas: 1
+  workers: 2
+  dbPoolSize: 5
+  dbMaxOverflow: 5
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 512Mi}
+  podDisruptionBudget:
+    minAvailable: 0
+
+# Registers queued SBOMs, looks up vulnerabilities, sends notifications, runs group sync. Add replicas when
+# many SBOMs arrive; periodic jobs still run in one worker at a time.
+worker:
+  replicas: 1
+  dbPoolSize: 2
+  dbMaxOverflow: 2
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 768Mi}
+
+# Database migrations and the root account, run as a Job before every install and upgrade.
+migrate:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 512Mi}
+
+# ------------------------------------------------------------------------------------------- network
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt
+  host: sbominator.example.com
+  tls:
+    enabled: false
+    secretName: sbominator-tls
+
+# The client's address comes from X-Forwarded-For. It is trusted from these addresses only: the ingress
+# controller's pods. "*" trusts every pod in the cluster, so limit who can reach SBOMinator with networkPolicy.
+forwardedAllowIps: "*"
+
+networkPolicy:
+  enabled: false
+  # Labels of the ingress controller's namespace, which may reach api and web. Prometheus, if used, too.
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  metricsNamespaceSelector: {}
+    # kubernetes.io/metadata.name: monitoring
+
+# ------------------------------------------------------------------------------------------- monitoring
+metrics:
+  enabled: true
+  # A ServiceMonitor for the Prometheus Operator, scraping the API's /metrics.
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+    # With SBOMINATOR_METRICS_TOKEN in the Secret, the key Prometheus reads it from, e.g.
+    # {name: sbominator, key: SBOMINATOR_METRICS_TOKEN}
+    tokenSecret: {}
+
+# ------------------------------------------------------------------------------------------- backup
+# A nightly pg_dump to a volume, for databases without their own backups (NFR-12: RPO 24 h, 30 days).
+backup:
+  enabled: false
+  schedule: "15 2 * * *"
+  keepDays: 30
+  image: postgres:16      # pg_dump must be at least the server's major version
+  persistence:
+    existingClaim: ""
+    size: 20Gi
+    storageClass: ""
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+
+# ------------------------------------------------------------------------------------------- pods
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

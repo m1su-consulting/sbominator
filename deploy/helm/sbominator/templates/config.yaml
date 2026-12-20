@@ -1,0 +1,42 @@
+{{- /*
+The ConfigMap and the chart's own Secret are hooks too, so they exist before the migration Job runs on the
+first install. Helm leaves hook resources in place on uninstall: delete them with the release's labels.
+*/ -}}
+{{- if .Values.config }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sbominator.fullname" . }}
+  labels:
+    {{- include "sbominator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  config.toml: |
+    {{- .Values.config | nindent 4 }}
+{{- end }}
+{{- if and .Values.secrets.create (not .Values.secrets.existingSecret) }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "sbominator.fullname" . }}
+  labels:
+    {{- include "sbominator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+type: Opaque
+stringData:
+  {{- range $need := list "SBOMINATOR_DATABASE_URL" "SBOMINATOR_SECRET_KEY" }}
+  {{- if not (get $.Values.secrets.values $need) }}
+  {{- fail (printf "secrets.create is true, so secrets.values needs %s" $need) }}
+  {{- end }}
+  {{- end }}
+  {{- range $k, $v := .Values.secrets.values }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}
+{{- end }}

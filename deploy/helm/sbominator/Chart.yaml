@@ -1,0 +1,16 @@
+apiVersion: v2
+name: sbominator
+description: Allow/block lists of dependencies, fed by SBOMs. API, web UI and worker; bring your own PostgreSQL.
+type: application
+# The chart is versioned with the image (ADR 0012): both change in the version pull request.
+version: 0.9.4
+appVersion: "0.9.4"
+home: https://github.com/m1su-consulting/sbominator
+sources:
+  - https://github.com/m1su-consulting/sbominator
+keywords: [sbom, cyclonedx, spdx, supply-chain, security]
+maintainers:
+  - name: M1SU Consulting
+    url: https://github.com/m1su-consulting
+annotations:
+  licenses: Apache-2.0
