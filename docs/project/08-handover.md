@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Steg | 8 av 9 (drift och förvaltning) |
-| Status | Utkast för beställarens granskning |
+| Status | Godkänd av beställaren 2026-12-20 |
 | Bygger på | [02 – Kravspecifikation](02-requirements.md), [03 – Lösningsarkitektur](03-solution-architecture.md), [07 – Kodgranskning](07-code-review.md), [installationsguiden](../install.md), [administratörshandboken](../admin-guide.md) |
 | Nästa | 09 – Acceptans |
 
