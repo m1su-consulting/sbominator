@@ -37,7 +37,7 @@ Under **Admin → Single sign-on and group links** kopplar du en grupp till en r
 | Grupp | Roll |
 | --- | --- |
 | `sec-appsec` | security |
-| `arch-licensing` | license *(1.0)* |
+| `arch-licensing` | license |
 | `dev-all` | read |
 | `ops-sbominator` | admin |
 
@@ -78,7 +78,7 @@ webhook. En regel väljer vilka händelser den skickar och kan begränsas till e
 Händelser kan skickas direkt eller samlas i en sammanställning. **Test** skickar ett testmeddelande, **Pause**
 stoppar en regel en tid.
 
-Notiser går bara till de roller de gäller: säkerhetshändelser till security, licenshändelser till license *(1.0)*.
+Notiser går bara till de roller de gäller: säkerhetshändelser till security, licenshändelser till license.
 Var och en kan också slå på e-post till sig själv under **Account**. E-post kräver SMTP-inställningar, se
 [notifications.md](notifications.md).
 
@@ -96,12 +96,16 @@ Blockering på sårbarheter är avstängd som standard. Slå på den med `SBOMIN
 `SBOMINATOR_BLOCK_ON_CVSS`, bara om organisationen vill att SBOMinator, snarare än byggsystemet, ska stoppa byggen
 på grund av sårbarheter.
 
-## 6. Licenspolicyn (1.0)
+## 6. Licenspolicyn
 
 Licenser läses och visas alltid. Policyn som stoppar byggen med licenser som inte är godkända är avstängd som
 standard (`SBOMINATOR_LICENCE_POLICY`). Att slå på den blockerar alla byggen vars licenser ingen har godkänt, så
 kom överens med license-rollen först, och låt dem godkänna licenserna som används på sidan **Licences** innan du
-slår på den. Sidan varnar när policyn är på och licenser som används inte är godkända.
+slår på den. Sidan visar vilka projekt som skulle blockeras, och med policyn på vilka som blockeras.
+
+Licensreglerna följer med i export och import av policyn (`GET`/`POST /api/v1/policy`, eller **Admin → Export and import decisions**),
+så de kan flyttas mellan installationer. Utvecklare som kontrollerar en SBOM lokalt med `/check` kan ge
+`?project=<sökväg>` för att få projektets licensregler; utan den gäller bara regler för alla projekt.
 
 ## 7. Övervaka systemet
 

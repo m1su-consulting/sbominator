@@ -3,10 +3,22 @@
 from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from sbominator.models import AuditEvent, InternalNamespace, NamespaceRule, Origin, Package, PackageVersion, RangeRule, Status, User
+from sbominator.models import (
+    AuditEvent,
+    InternalNamespace,
+    LicenseRule,
+    NamespaceRule,
+    Origin,
+    Package,
+    PackageVersion,
+    RangeRule,
+    Status,
+    User,
+)
+from sbominator.services import licenses
 from sbominator.services.namespaces import clear_cache, normalise_prefix, set_internal
 from sbominator.services.evaluate import origin_for
 from sbominator.services.ranges import RangeError
@@ -84,6 +96,19 @@ class InternalNamespaceModel(BaseModel):
         return self
 
 
+class LicenseRuleModel(BaseModel):
+    license: str = Field(description="one licence: an SPDX id such as MIT, a LicenseRef, or unknown")
+    project: str = Field("", description="project path the rule covers, with everything under it; empty: every project")
+    approved: bool = True
+    note: str = ""
+
+    @model_validator(mode="after")
+    def _norm(self):
+        self.license = licenses.one_licence(self.license)
+        self.project = licenses.normalise_prefix(self.project)
+        return self
+
+
 class PolicyDocument(BaseModel):
     format: str = EXPORT_FORMAT
     version: int = EXPORT_VERSION
@@ -91,6 +116,7 @@ class PolicyDocument(BaseModel):
     namespaces: list[NamespaceRuleModel] = []
     internal_namespaces: list[InternalNamespaceModel] = []
     packages: list[PackageRule] = []
+    licenses: list[LicenseRuleModel] = []
 
     @field_validator("format")
     @classmethod
@@ -120,16 +146,13 @@ def export_policy(session: Session, include_unreviewed: bool = False) -> PolicyD
                   for r in session.scalars(select(NamespaceRule).order_by(NamespaceRule.purl_type, NamespaceRule.prefix))]
     internal = [InternalNamespaceModel(type=n.purl_type, prefix=n.prefix) for n in session.scalars(
         select(InternalNamespace).order_by(InternalNamespace.purl_type, InternalNamespace.prefix))]
+    licence_rules = [LicenseRuleModel(license=r.license, project=r.project_prefix, approved=r.approved, note=r.note)
+                     for r in session.scalars(select(LicenseRule).order_by(LicenseRule.license, LicenseRule.project_prefix))]
     return PolicyDocument(exported_at=datetime.now(timezone.utc), namespaces=namespaces,
-                          internal_namespaces=internal, packages=rules)
+                          internal_namespaces=internal, packages=rules, licenses=licence_rules)
 
 
-def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry_run: bool = False,
-                  source: str = "import") -> dict:
-    """Create or update packages and version rules. Packages not in the document are left unchanged."""
-    now = datetime.now(timezone.utc)
-    stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0, "range_rules": 0, "namespace_rules": 0,
-             "internal_namespaces": 0}
+def _import_namespaces(session: Session, doc: PolicyDocument, actor: User | None, source: str, stats: dict) -> None:
     for inn in doc.internal_namespaces:
         exists = session.scalars(select(InternalNamespace).where(InternalNamespace.purl_type == inn.type,
                                                                  InternalNamespace.prefix == inn.prefix)).first()
@@ -152,6 +175,35 @@ def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry
                                         "source": source}))
         stats["namespace_rules"] += 1
     clear_cache(session)
+
+
+def _import_licences(session: Session, doc: PolicyDocument, actor: User | None, source: str, stats: dict) -> None:
+    for lr in doc.licenses:
+        rule = session.scalars(select(LicenseRule).where(func.lower(LicenseRule.license) == lr.license.lower(),
+                                                         LicenseRule.project_prefix == lr.project)).first()
+        if rule is not None and rule.approved == lr.approved and rule.note == lr.note:
+            continue
+        if rule is None:
+            rule = LicenseRule(license=lr.license, project_prefix=lr.project, created_by_id=actor.id if actor else None)
+            session.add(rule)
+        rule.approved, rule.note = lr.approved, lr.note
+        session.flush()
+        session.add(AuditEvent(actor_user_id=actor.id if actor else None, action="license_rule_imported",
+                               target_type="license_rule", target_id=rule.id,
+                               details={"license": lr.license, "project": lr.project or "all projects",
+                                        "approved": lr.approved, "source": source}))
+        stats["license_rules"] += 1
+    licenses.clear_cache(session)
+
+
+def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry_run: bool = False,
+                  source: str = "import") -> dict:
+    """Create or update packages and version rules. Packages not in the document are left unchanged."""
+    now = datetime.now(timezone.utc)
+    stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0, "range_rules": 0, "namespace_rules": 0,
+             "internal_namespaces": 0, "license_rules": 0}
+    _import_namespaces(session, doc, actor, source, stats)
+    _import_licences(session, doc, actor, source, stats)
     existing = {p.key: p for p in session.scalars(
         select(Package).options(selectinload(Package.versions), selectinload(Package.range_rules))
         .where(Package.key.in_([r.package for r in doc.packages] or [""])))}

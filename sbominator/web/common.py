@@ -19,6 +19,7 @@ from sbominator.models import (
     Role,
     User,
 )
+from sbominator.services import licenses
 from sbominator.throttle import LoginThrottle
 
 
@@ -56,6 +57,7 @@ templates.env.filters["purl"] = lambda k: unquote(k or "")
 templates.env.filters["purl_type"] = lambda p: (p or "").removeprefix("pkg:").split("/", 1)[0]
 templates.env.filters["purl_name"] = lambda p: unquote((p or "").removeprefix("pkg:").split("/", 1)[-1])
 templates.env.filters["dt"] = lambda d: d.strftime("%Y-%m-%d %H:%M") if d else ""
+templates.env.filters["licence_parts"] = licenses.parts
 
 
 def _csrf(request: Request) -> str:

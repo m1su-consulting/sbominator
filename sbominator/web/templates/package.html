@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, new_badge, origin, vulns %}
+{% from "_macros.html" import status, new_badge, origin, vulns, licence %}
 {% block title %}{{ pkg.name }}{% endblock %}
 {% block content %}
 <p class="muted"><a href="/packages">Dependencies</a> / <a href="/tree?type={{ pkg.purl_type }}">{{ pkg.purl_type }}</a>{% for seg in tree_path %} / <a href="/tree?type={{ pkg.purl_type }}&path={{ tree_path[:loop.index]|join('.' if pkg.purl_type in ('maven','nuget','gradle') else '/')|urlencode }}">{{ seg }}</a>{% endfor %}</p>
@@ -78,13 +78,14 @@
 <div class="card flush">
   <h2>Versions</h2>
   <table>
-    <thead><tr><th>Version</th><th>Effective</th><th>Rule</th><th>Vulnerabilities</th><th>First seen</th><th>Note</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th>Version</th><th>Effective</th><th>Rule</th><th>Licence</th><th>Vulnerabilities</th><th>First seen</th><th>Note</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for v in versions %}
       <tr>
         <td class="mono">{{ v.version or '(none)' }}</td>
         <td>{{ status(v.shown_status) }}</td>
         <td class="muted">{{ v.rule_label or 'inherits package' }}</td>
+        <td>{{ licence(v.license) }}</td>
         <td>{{ vulns(v) }}{% if not v.vulnerabilities %}<span class="muted">{{ 'none known' if v.vulns_checked_at else 'not checked' }}</span>{% endif %}</td>
         <td class="muted">{{ v.first_seen_at|ago }}</td>
         <td class="muted">{{ v.note }}</td>
@@ -103,7 +104,7 @@
         </td>
         {% endif %}
       </tr>
-    {% else %}<tr><td colspan="7" class="empty">No versions seen.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="8" class="empty">No versions seen.</td></tr>{% endfor %}
     </tbody>
   </table>
 </div>

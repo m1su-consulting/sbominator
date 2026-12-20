@@ -20,7 +20,7 @@ GitLab's LDAP and OIDC group sync does:
 | Role / right | Can |
 |--------------|-----|
 | `security` | Allow and block packages, versions and namespaces, and import decisions. Gets dependency and vulnerability notifications. |
-| `license` | Approve and forbid licences, for all projects or per project *(the licence policy comes in 1.0)*. |
+| `license` | Approve and forbid licences, for all projects or per project. |
 | `admin` | Manage users, group links, API keys and settings. Makes no decisions. |
 | `read` | See and filter everything: dependencies, projects and history. Changes nothing. |
 

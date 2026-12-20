@@ -37,7 +37,7 @@ def test_export_import_roundtrip(client, session, api_key):
     # submit-scoped key cannot import
     assert client.post("/api/v1/policy", json=doc, headers=H(api_key)).status_code == 403
     dry = client.post("/api/v1/policy?dry_run=true", json=doc, headers=H(admin)).json()
-    assert dry == {"created": 1, "updated": 1, "unchanged": 0, "version_rules": 1, "range_rules": 0, "namespace_rules": 0, "internal_namespaces": 0, "dry_run": True}
+    assert dry == {"created": 1, "updated": 1, "unchanged": 0, "version_rules": 1, "range_rules": 0, "namespace_rules": 0, "internal_namespaces": 0, "license_rules": 0, "dry_run": True}
     assert session.scalars(select(Package).where(Package.key == "pkg:pypi/django-rest")).first() is None
     assert client.post("/api/v1/policy", json=doc, headers=H(admin)).json()["created"] == 1
 

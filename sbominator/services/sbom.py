@@ -2,7 +2,7 @@
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 from defusedxml import ElementTree as ET
@@ -20,6 +20,7 @@ class Dependency:
     namespace: str
     name: str
     version: str
+    license: str = ""  # SPDX expression from the SBOM, "unknown" if unreadable, "" if the SBOM says nothing
 
     @property
     def purl(self) -> str:
@@ -64,7 +65,30 @@ def _fallback(name: str | None, version: str | None, group: str | None = None) -
     return _normalise("generic", group, name, version)
 
 
+def _with_licence(dep: Dependency, declared: list[str] | None) -> Dependency:
+    """The dependency with the licences its component declares; declared=None: the SBOM says nothing."""
+    if declared is None:
+        return dep
+    from sbominator.services.licenses import normalise
+
+    return replace(dep, license=normalise(declared))
+
+
 # --------------------------------------------------------------------------- CycloneDX JSON
+def _cdx_json_licences(c: dict) -> list[str] | None:
+    entries = c.get("licenses")
+    if not isinstance(entries, list) or not entries:
+        return None
+    out = []
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        if e.get("expression"):
+            out.append(str(e["expression"]))
+        elif isinstance(e.get("license"), dict):
+            lic = e["license"]
+            out.append(str(lic.get("id") or lic.get("name") or ""))
+    return out
 def _cdx_json_components(components: list) -> list[dict]:
     out = []
     for c in components or []:
@@ -78,16 +102,26 @@ def _cdx_json_components(components: list) -> list[dict]:
 def _parse_cyclonedx_json(doc: dict) -> ParsedSbom:
     deps = []
     for c in _cdx_json_components(doc.get("components", [])):
-        if c.get("purl"):
-            deps.append(dependency_from_purl(c["purl"]))
-        else:
-            d = _fallback(c.get("name"), c.get("version"), c.get("group"))
-            if d:
-                deps.append(d)
+        d = dependency_from_purl(c["purl"]) if c.get("purl") else _fallback(c.get("name"), c.get("version"),
+                                                                              c.get("group"))
+        if d:
+            deps.append(_with_licence(d, _cdx_json_licences(c)))
     return ParsedSbom("cyclonedx", str(doc.get("specVersion", "")), deps)
 
 
 # --------------------------------------------------------------------------- CycloneDX XML
+def _cdx_xml_licences(c, q) -> list[str] | None:
+    lic = c.find(q("licenses"))  # only the component's own, not those of components nested in it
+    if lic is None or len(lic) == 0:
+        return None
+    out = []
+    for e in lic:
+        if e.tag == q("expression"):
+            out.append(e.text or "")
+        elif e.tag == q("license"):
+            out.append(e.findtext(q("id")) or e.findtext(q("name")) or "")
+    return out
+
 def _parse_cyclonedx_xml(root) -> ParsedSbom:
     m = re.match(r"\{(.*)\}", root.tag)
     ns = m.group(1) if m else ""
@@ -98,16 +132,22 @@ def _parse_cyclonedx_xml(root) -> ParsedSbom:
     if top is not None:
         for c in top.iter(q("component")):
             purl = c.findtext(q("purl"))
-            if purl:
-                deps.append(dependency_from_purl(purl))
-            else:
-                d = _fallback(c.findtext(q("name")), c.findtext(q("version")), c.findtext(q("group")))
-                if d:
-                    deps.append(d)
+            d = dependency_from_purl(purl) if purl else _fallback(c.findtext(q("name")), c.findtext(q("version")),
+                                                                  c.findtext(q("group")))
+            if d:
+                deps.append(_with_licence(d, _cdx_xml_licences(c, q)))
     return ParsedSbom("cyclonedx", spec, deps)
 
 
 # --------------------------------------------------------------------------- SPDX JSON
+def _spdx_licences(p: dict) -> list[str] | None:
+    """The concluded licence if there is one, else the declared one. NOASSERTION/NONE count as not given."""
+    for field in ("licenseConcluded", "licenseDeclared"):
+        value = str(p.get(field) or "").strip()
+        if value and value.upper() not in ("NOASSERTION", "NONE"):
+            return [value]
+    return [] if any(field in p for field in ("licenseConcluded", "licenseDeclared")) else None
+
 def _parse_spdx_json(doc: dict) -> ParsedSbom:
     described = set(doc.get("documentDescribes", []) or [])
     for rel in doc.get("relationships", []) or []:
@@ -125,12 +165,9 @@ def _parse_spdx_json(doc: dict) -> ParsedSbom:
             ),
             None,
         )
-        if purl:
-            deps.append(dependency_from_purl(purl))
-        else:
-            d = _fallback(p.get("name"), p.get("versionInfo"))
-            if d:
-                deps.append(d)
+        d = dependency_from_purl(purl) if purl else _fallback(p.get("name"), p.get("versionInfo"))
+        if d:
+            deps.append(_with_licence(d, _spdx_licences(p)))
     version = str(doc.get("spdxVersion", "")).removeprefix("SPDX-")
     return ParsedSbom("spdx", version, deps)
 
@@ -161,8 +198,11 @@ def parse_sbom(raw: bytes) -> ParsedSbom:
             parsed = _parse_spdx_json(doc)
         else:
             raise SbomError("Unrecognised SBOM format (expected CycloneDX or SPDX JSON)")
-    # de-duplicate while keeping order
-    parsed.dependencies = list(dict.fromkeys(parsed.dependencies))
+    # de-duplicate by purl while keeping order (the first licence given wins)
+    first: dict[str, Dependency] = {}
+    for d in parsed.dependencies:
+        first.setdefault(d.purl, d)
+    parsed.dependencies = list(first.values())
     return parsed
 
 

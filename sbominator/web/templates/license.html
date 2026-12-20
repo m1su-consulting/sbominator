@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+{% block title %}{{ licence }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/licenses">← Licences</a></p>
+<h1 class="mono">{{ licence }}</h1>
+<p class="sub">Who uses this licence today, from each project's latest SBOM.{% if not policy_on %} The licence policy is off, so nothing is blocked because of it.{% endif %}</p>
+
+<div class="card flush">
+  <h2>Projects ({{ projects|length }})</h2>
+  <table>
+    <thead><tr><th>Project</th><th>Dependencies under this licence</th><th>Latest SBOM</th></tr></thead>
+    <tbody>
+    {% for path, p in projects.items() %}
+      <tr>
+        <td><a class="mono" href="/projects/{{ p.id }}">{{ path }}</a></td>
+        <td>{% for v in p.versions %}<a class="mono" href="/packages/{{ v.package.id }}">{{ v.package.display_name }}@{{ v.version }}</a>{% if v.license != licence %} <span class="muted small">({{ v.license }})</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</td>
+        <td><a class="muted" href="/projects/{{ p.id }}/submissions/{{ p.submission_id }}">{{ p.received_at|ago }}</a></td>
+      </tr>
+    {% else %}<tr><td colspan="3" class="empty">No project uses it in its latest SBOM.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card flush">
+  <h2>Packages ({{ packages|length }})</h2>
+  <table>
+    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Versions under this licence</th></tr></thead>
+    <tbody>
+    {% for pkg, vers in packages %}
+      <tr><td><span class="badge b-type">{{ pkg.purl_type }}</span></td>
+        <td><a class="mono" href="/packages/{{ pkg.id }}">{{ pkg.display_name }}</a></td>
+        <td class="mono muted">{{ vers|sort|join(', ')|truncate(200) }}</td></tr>
+    {% else %}<tr><td colspan="3" class="empty">No package version has this licence.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% set return_to = '/licenses/' ~ licence|urlencode %}
+{% include "_licence_rules.html" %}
+{% endblock %}

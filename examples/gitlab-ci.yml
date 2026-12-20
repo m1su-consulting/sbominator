@@ -21,7 +21,7 @@ sbominator:
   script:
     - |
       if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
-        ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+        ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$CI_PROJECT_PATH"
       else
         ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH&ref=$CI_COMMIT_REF_NAME"
         ENDPOINT="$ENDPOINT&commit=$CI_COMMIT_SHA&pipeline_url=$CI_PIPELINE_URL"

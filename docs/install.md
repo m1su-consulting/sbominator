@@ -337,7 +337,7 @@ CA:erna. Värdnamn och giltighetstid kontrolleras fortfarande.
 | Roll | Får |
 |------|-----|
 | `security` | Tillåta och blockera paket, versioner och namespaces, och importera beslut. Får notiser om beroenden och sårbarheter. |
-| `license` | Godkänna och förbjuda licenser, globalt eller per projekt *(licenspolicyn kommer i 1.0)*. |
+| `license` | Godkänna och förbjuda licenser, globalt eller per projekt. |
 | `admin` | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut. |
 | `read` | Se och filtrera allt: beroenden, projekt och historik. Ändrar inget. |
 
@@ -455,6 +455,11 @@ utan repository.
 Som standard rapporteras sårbarheter bara. För att **blockera** sårbara versioner automatiskt, sätt
 `SBOMINATOR_BLOCK_ON_SEVERITY` till `CRITICAL`, `HIGH`, `MODERATE` eller `LOW`, och/eller `SBOMINATOR_BLOCK_ON_CVSS`
 till en CVSS-baspoäng som `9.0`.
+
+Licenser läses och visas alltid. **Licenspolicyn**, som blockerar beroenden vars licens inte är godkänd för
+projektet, slås på med `SBOMINATOR_LICENCE_POLICY=true` (`licence_policy = true` i `config.toml`). Låt
+license-rollen godkänna licenserna som används på sidan **Licences** först: där syns vilka projekt som annars
+skulle blockeras. Se [admin-guide.md](admin-guide.md#6-licenspolicyn).
 
 ---
 

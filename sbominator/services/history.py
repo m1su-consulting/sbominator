@@ -6,6 +6,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from sbominator.models import SbomSubmission, SubmissionDependency
+from sbominator.services import licenses
 
 
 @dataclass
@@ -14,6 +15,7 @@ class Changes:
     added: list[SubmissionDependency] = field(default_factory=list)
     removed: list[SubmissionDependency] = field(default_factory=list)
     changed: list[tuple[SubmissionDependency, SubmissionDependency]] = field(default_factory=list)  # (before, now)
+    new_licences: list[str] = field(default_factory=list)  # licences this SBOM brought into the project
 
     @property
     def any(self) -> bool:
@@ -48,7 +50,11 @@ def changes(session: Session, sub: SbomSubmission, now: list[SubmissionDependenc
     out.added = [after[p] for p in sorted(after.keys() - before.keys())]
     out.removed = [before[p] for p in sorted(before.keys() - after.keys())]
     out.changed = [(before[p], after[p]) for p in sorted(after.keys() & before.keys())
-                   if before[p].status != after[p].status]
+                   if before[p].status != after[p].status
+                   or (before[p].license and after[p].license and before[p].license != after[p].license)]
+    if any(d.license for d in before.values()):  # older snapshots kept no licences: nothing to compare
+        had = {i for d in before.values() for i in licenses.ids(d.license)}
+        out.new_licences = sorted({i for d in after.values() for i in licenses.ids(d.license)} - had)
     return out
 
 
@@ -60,5 +66,5 @@ def as_json(sub: SbomSubmission, path: str) -> dict:
 
 
 def dep_json(d: SubmissionDependency) -> dict:
-    return {"purl": d.purl, "status": d.status, "reason": d.reason, "new": d.new,
+    return {"purl": d.purl, "status": d.status, "reason": d.reason, "new": d.new, "license": d.license,
             "vulnerabilities": d.vulnerabilities}

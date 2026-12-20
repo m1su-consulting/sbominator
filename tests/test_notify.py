@@ -316,7 +316,7 @@ def test_reporters_get_no_notifications(client, session):
     assert "Email notifications" not in client.get("/account").text
     r = client.post("/account/notifications", data={"csrf": csrf, "enabled": "1", "email": "r@example.com",
                                                     "kinds": ["new_dependencies"]})
-    assert "for the security role" in r.text and session.scalars(select(NotificationRule)).first() is None
+    assert "for the security and license roles" in r.text and session.scalars(select(NotificationRule)).first() is None
 
 
 def test_owner_who_loses_the_role_stops_getting_email(client, session, api_key, smtp):

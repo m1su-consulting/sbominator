@@ -36,7 +36,7 @@ People's roles come from their groups in Keycloak, Active Directory or another O
 | Group | Role |
 | --- | --- |
 | `sec-appsec` | security |
-| `arch-licensing` | license *(1.0)* |
+| `arch-licensing` | license |
 | `dev-all` | read |
 | `ops-sbominator` | admin |
 
@@ -74,7 +74,7 @@ Under **Admin → Notifications**, add a rule per channel: Slack, Microsoft Team
 chooses which events it sends and can be limited to a project path, such as `acme/payments/`. Events can be
 sent at once or collected into a digest. **Test** sends a test message, **Pause** stops a rule for a while.
 
-Notices only ever go to the roles they concern: security events to security, licence events to license *(1.0)*.
+Notices only ever go to the roles they concern: security events to security, licence events to license.
 Each person can also turn on email to themselves under **Account**. Email needs SMTP settings, see
 [notifications.md](notifications.md).
 
@@ -92,12 +92,16 @@ Blocking on vulnerabilities is off by default. Turn it on with `SBOMINATOR_BLOCK
 `SBOMINATOR_BLOCK_ON_CVSS`, only if your organisation wants SBOMinator, rather than the build system, to stop
 builds for vulnerabilities.
 
-## 6. The licence policy (1.0)
+## 6. The licence policy
 
 Licences are always read and shown. The policy that stops builds for licences that are not approved is off by
 default (`SBOMINATOR_LICENCE_POLICY`). Turning it on blocks every build whose licences nobody has approved, so
 agree with the license role first, and let them approve the licences in use on the **Licences** page before you
-turn it on. The page warns when the policy is on with licences in use that are not approved.
+turn it on. The page shows which projects would be blocked, and with the policy on which ones are.
+
+Licence rules are part of the policy export and import (`GET`/`POST /api/v1/policy`, or **Admin → Export and import decisions**), so
+they can be moved between installations. Developers checking an SBOM locally with `/check` can pass
+`?project=<path>` to get the project's licence rules; without it only rules for all projects apply.
 
 ## 7. Watching the system
 

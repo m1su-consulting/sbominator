@@ -14,6 +14,7 @@ from sbominator.deps import DB, admin_api_key, api_client, api_key, check_client
 from sbominator.models import (
     UNVERIFIED,
     ApiKey,
+    LicenseRule,
     Origin,
     Package,
     PackageVersion,
@@ -24,7 +25,7 @@ from sbominator.models import (
     User,
 )
 from sbominator.services.osv import scan, scan_versions_by_id
-from sbominator.services import history, ingest
+from sbominator.services import history, ingest, licenses
 from sbominator.services.evaluate import check, clean_meta, normalise_project_path, record_snapshot, submit
 from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, export_policy, import_policy, package_rule
@@ -74,25 +75,37 @@ def _json(data) -> Response:
     return Response(json.dumps(data, default=str, separators=(",", ":")), media_type="application/json")
 
 
-def _check(raw: bytes) -> Response:
+def _check(raw: bytes, project: str | None) -> Response:
     parsed = _parse(raw)
     with session_scope() as session:
-        report = check(session, parsed)
+        report = check(session, parsed, project)
+    report.project = project
     return _json(report)
 
 
 @router.post("/check", summary="Evaluate an SBOM without storing anything")
-async def check_sbom(request: Request, client: Annotated[ApiKey | User | None, Depends(check_client)]):
+async def check_sbom(
+    request: Request,
+    client: Annotated[ApiKey | User | None, Depends(check_client)],
+    project: Annotated[str | None, Query(
+        description="Optional project path. Only used for the licence policy: licences approved for this "
+                    "project count too. Without it only licences approved for all projects count.",
+        max_length=500)] = None,
+):
+    try:
+        path = normalise_project_path(project) if project else None
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
     raw = await _read_sbom(request)
     # parsing and database work run in a thread, so the event loop keeps serving other requests
-    return await run_in_threadpool(_check, raw)
+    return await run_in_threadpool(_check, raw, path)
 
 
 def _verdict_then_queue(raw: bytes, path: str, key_id: int | None, meta: dict) -> Response:
     """The fast path: the same read-only evaluation as /check, then one INSERT into the ingest queue."""
     parsed = _parse(raw)
     with session_scope() as session:
-        report = check(session, parsed)
+        report = check(session, parsed, path)
         report.job_id = ingest.enqueue(session, parsed, path, key_id, meta)
     report.project = path
     return _json(report)
@@ -114,7 +127,7 @@ def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabi
                                    .where(PackageVersion.id.in_(version_ids))).all()
         scan(session, versions)
         session.expire_all()
-        again = check(session, parsed)
+        again = check(session, parsed, path)
         for new, old in zip(again.dependencies, report.dependencies, strict=True):
             new.first_seen = old.first_seen
         again.project, again.submission_id = report.project, report.submission_id
@@ -238,7 +251,35 @@ def get_submission(session: DB, client: Client, submission_id: int):
                               "added": [history.dep_json(d) for d in ch.added],
                               "removed": [history.dep_json(d) for d in ch.removed],
                               "status_changed": [{"purl": b.purl, "before": a.status, "now": b.status,
-                                                  "reason": b.reason} for a, b in ch.changed]}})
+                                                  "reason": b.reason} for a, b in ch.changed if a.status != b.status],
+                              "license_changed": [{"purl": b.purl, "before": a.license, "now": b.license}
+                                                  for a, b in ch.changed if a.license != b.license],
+                              "new_licenses": ch.new_licences}})
+
+
+@router.get("/licenses", summary="Licences in use, whether each is approved, and what the licence policy blocks")
+def list_licences(session: DB, client: Client):
+    return {
+        "policy": get_settings().licence_policy,
+        "licenses": [asdict(u) for u in licenses.usage(session)],
+        "rules": [{"license": r.license, "project": r.project_prefix, "approved": r.approved, "note": r.note}
+                  for r in session.scalars(select(LicenseRule).order_by(LicenseRule.license, LicenseRule.project_prefix))],
+        "blocked_projects": licenses.blocked_projects(session),
+    }
+
+
+@router.get("/licenses/{licence}/projects", summary="Projects whose latest SBOM uses a licence, with the packages")
+def licence_projects(session: DB, client: Client, licence: str):
+    from sqlalchemy.dialects.postgresql import array
+
+    rows = session.execute(licenses.current_rows().add_columns(Package.key, PackageVersion.version)
+                           .join(Package, Package.id == PackageVersion.package_id)
+                           .where(licenses.version_ids_column().contains(array([licence])))
+                           .order_by(Project.path, Package.key)).all()
+    out: dict[str, list] = {}
+    for path, expr, _pkg, _ver, key, version in rows:
+        out.setdefault(path, []).append({"purl": f"{key}@{version}" if version else key, "license": expr or licenses.UNKNOWN})
+    return [{"project": p, "dependencies": deps} for p, deps in out.items()]
 
 
 @router.get("/policy", summary="Export all decisions as JSON")

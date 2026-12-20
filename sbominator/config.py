@@ -144,6 +144,9 @@ class Settings(BaseSettings):
     # Block versions with a known vulnerability whose CVSS base score is at least this (0.1-10.0), e.g. 9.0.
     # Empty = off. Can be combined with block_on_severity: either one blocks.
     block_on_cvss: float | None = None
+    # Licence policy (ADR 0011): when true, a dependency passes only if every licence it names is approved on the
+    # Licences page, for all projects or its project path. Off: licences are only shown and recorded.
+    licence_policy: bool = False
     # POST /api/v1/check without an API key, e.g. for developers checking an SBOM from their own machine.
     # It stores nothing. Set to true to require a key, as for every other endpoint.
     check_requires_key: bool = False

@@ -32,6 +32,36 @@
         "title": "InternalNamespaceModel",
         "type": "object"
       },
+      "LicenseRuleModel": {
+        "properties": {
+          "approved": {
+            "default": true,
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "license": {
+            "description": "one licence: an SPDX id such as MIT, a LicenseRef, or unknown",
+            "title": "License",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "project": {
+            "default": "",
+            "description": "project path the rule covers, with everything under it; empty: every project",
+            "title": "Project",
+            "type": "string"
+          }
+        },
+        "required": [
+          "license"
+        ],
+        "title": "LicenseRuleModel",
+        "type": "object"
+      },
       "NamespaceRuleModel": {
         "properties": {
           "note": {
@@ -148,6 +178,14 @@
               "$ref": "#/components/schemas/InternalNamespaceModel"
             },
             "title": "Internal Namespaces",
+            "type": "array"
+          },
+          "licenses": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LicenseRuleModel"
+            },
+            "title": "Licenses",
             "type": "array"
           },
           "namespaces": {
@@ -281,6 +319,25 @@
         "operationId": "check_sbom_api_v1_check_post",
         "parameters": [
           {
+            "description": "Optional project path. Only used for the licence policy: licences approved for this project count too. Without it only licences approved for all projects count.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional project path. Only used for the licence policy: licences approved for this project count too. Without it only licences approved for all projects count.",
+              "title": "Project"
+            }
+          },
+          {
             "in": "header",
             "name": "authorization",
             "required": false,
@@ -334,6 +391,141 @@
           }
         },
         "summary": "Evaluate an SBOM without storing anything",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/licenses": {
+      "get": {
+        "operationId": "list_licences_api_v1_licenses_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Licences in use, whether each is approved, and what the licence policy blocks",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/licenses/{licence}/projects": {
+      "get": {
+        "operationId": "licence_projects_api_v1_licenses__licence__projects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "licence",
+            "required": true,
+            "schema": {
+              "title": "Licence",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-api-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Projects whose latest SBOM uses a licence, with the packages",
         "tags": [
           "api"
         ]
