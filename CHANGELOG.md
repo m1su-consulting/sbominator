@@ -4,6 +4,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-20
+
+### Upgrade notes
+- Migrations 0011 and 0012 run on start (the `migrate` service in Docker Compose), as usual.
+- **API:** a dependency nobody has decided on now has `status: "unverified"` instead of `"allowed"`. The
+  `verdict` is unchanged. Clients that test `status == "allowed"` should test `status != "blocked"` or use
+  `verdict`.
+- With an offline OSV database (`SBOMINATOR_OSV_SOURCE=local`), run `osv-sync` (or `osv-import`) once so known
+  vulnerabilities get their CVSS score. With OSV.dev this happens on the next scan.
+
 ### Added
 - **SBOM history.** Every SBOM sent to `/sbom` keeps the result per dependency as it was (status, reason,
   vulnerabilities), and where it came from: optional `ref` (branch or tag), `commit` and `pipeline_url`
@@ -13,18 +23,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `GET /api/v1/submissions/<id>`. Migration 0012.
 - `SBOMINATOR_HISTORY_RETENTION_DAYS`: forget the per-dependency history after that many days (the summary
   stays). Empty, the default, keeps everything. `/check` still stores nothing.
-
-## [0.9.2] - 2026-12-20
-
-### Upgrade notes
-- Migration 0011 runs on start (the `migrate` service in Docker Compose), as usual.
-- **API:** a dependency nobody has decided on now has `status: "unverified"` instead of `"allowed"`. The
-  `verdict` is unchanged. Clients that test `status == "allowed"` should test `status != "blocked"` or use
-  `verdict`.
-- With an offline OSV database (`SBOMINATOR_OSV_SOURCE=local`), run `osv-sync` (or `osv-import`) once so known
-  vulnerabilities get their CVSS score. With OSV.dev this happens on the next scan.
-
-### Added
 - **CVSS** for vulnerabilities: the base score is shown next to each vulnerability in the UI (hover for the
   vector), and the API gives `cvss_score` and `cvss_vector` per vulnerability. It is the newest CVSS version in
   the OSV record (4.0 before 3.x before 2.0). Records from OSV.dev are now also refreshed when older than
