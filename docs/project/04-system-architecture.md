@@ -135,7 +135,7 @@ The requirements not yet met (02, section 5) need these changes. Each is describ
 
 | Change | Requirements | Design |
 | --- | --- | --- |
-| Licences in the SBOM parser, a licence column per version, and approved-licence rules for all projects or per project path, on a Licences page for the license role | FR-60–65 | [ADR 0011](adr/0011-licence-policy.md) |
+| Licences in the SBOM parser, a licence column per version, and approved-licence rules for all projects or per project path, on a Licences page for the license role | FR-60–66 | [ADR 0011](adr/0011-licence-policy.md) |
 | Four combinable roles (security, license, read, admin) instead of owner, reporter and an admin flag. Migration of existing users | FR-30, FR-35 | [ADR 0013](adr/0013-combinable-roles.md) |
 | Helm chart, tested in CI on kind | NFR-7, NFR-17 | [ADR 0012](adr/0012-kubernetes-helm-chart.md) |
 | CI examples that let the build pass when SBOMinator can't be reached | NFR-6 | Each example treats a timeout, a connection error or a 5xx answer as a skipped check and prints a warning. Only `verdict: blocked` fails the job. |

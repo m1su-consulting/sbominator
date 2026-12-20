@@ -125,6 +125,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | FR-61 | A licence policy, on its own Licences page, lists the approved licences. It can be turned on, and is off by default. With it on, a licence is approved only when someone has approved it, the opposite of dependencies: an unverified licence blocks. | With the policy off, the verdict is unchanged. With it on, a licence nobody has approved blocks the build, and the reason names it. Each licence in an expression is judged on its own: `MIT OR GPL-3.0` passes only if both are approved. | Must | Not met |
 | FR-64 | The license role approves licences either for all projects or only for some, by project path. A licence can also be withdrawn for a project path where it is approved more widely. | With `MIT` approved for all and `GPL-3.0-only` approved only for `acme/tools/`, a GPL dependency passes in `acme/tools/cli` and is blocked in `acme/shop`. | Must | Not met |
 | FR-65 | Before the policy is turned on, the license role sees which licences are in use, in which projects, and which builds would be blocked. | The Rules page lists every licence in use with its number of packages and projects, and whether it is approved. | Should | Not met |
+| FR-66 | Licences are stored like dependencies: per version, per project and in each SBOM's history, whether or not the policy is on. Anyone who can read can see which projects and packages use a given licence, and filter the dependency list by licence. | Searching for a licence on the Licences page lists every project and package that uses it, with the latest SBOM it came from. The history shows when a licence first appeared in a project. | Must | Not met |
 | FR-62 | A package's own decision can make an exception to the licence policy. | An allowed package with a forbidden licence is allowed, and the reason shows the exception. | Should | Not met |
 | FR-63 | Dependencies with a missing or unreadable licence are shown as *unknown licence*. With the policy on they are not approved, like any unverified licence. | A component without a licence is marked and, with the policy on, blocks unless the package has its own decision (FR-62). | Should | Not met |
 
@@ -156,7 +157,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 
 These *Must* requirements are not met yet:
 
-- **Licences:** FR-60, FR-61 and FR-64.
+- **Licences:** FR-60, FR-61, FR-64 and FR-66.
 - **Roles:** FR-30 and FR-35 (four combinable roles, with license as a new one).
 - **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
 - **Builds pass when the system is down:** NFR-6 needs the CI examples changed.

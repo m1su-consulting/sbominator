@@ -4,7 +4,7 @@
 
 ## Context
 
-Version 0.9 has two roles, owner and reporter, plus an admin flag. Licence decisions (FR-60 to FR-65) are usually made by architects or legal, not by the security staff who allow and block dependencies. One "owner" role cannot tell the two apart (01, Scope; FR-30).
+Version 0.9 has two roles, owner and reporter, plus an admin flag. Licence decisions (FR-60 to FR-66) are usually made by architects or legal, not by the security staff who allow and block dependencies. One "owner" role cannot tell the two apart (01, Scope; FR-30).
 
 ## Decision
 

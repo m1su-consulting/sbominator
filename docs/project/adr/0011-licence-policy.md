@@ -8,7 +8,9 @@ Licences must be shown (FR-60), and a policy of approved licences can be turned 
 
 ## Decision
 
-- Read the licences per component from the SBOM and store them per version, with the SBOM as the source.
+- Read the licences per component from the SBOM and store them per version, with the SBOM as the source, and in
+  each submission's history snapshot. Projects link to versions as for dependencies, so the Licences page can show
+  which projects and packages use a licence, also with the policy off (FR-66).
 - Normalise them to SPDX expressions. A missing licence, or free text that can't be normalised, is shown as
   *unknown licence*.
 - **Approved means approved by someone.** This is the opposite of dependencies: with the policy on, a licence
@@ -23,8 +25,8 @@ Licences must be shown (FR-60), and a policy of approved licences can be turned 
   The reason names each licence that is not approved.
 - A call without a project, such as `/check` without `project` or `/lookup`, uses only the rules for all
   projects. `/check` accepts an optional `project` so a developer can check against their project's rules.
-- The rules are edited on the Rules page, listed by licence and project path, and exported with the other
-  decisions (FR-15). Before turning the policy on, the page shows every licence in use, how many packages and
+- The rules are edited on the Licences page, listed by licence and project path, and exported with the other
+  decisions (FR-15). Before turning the policy on, that page shows every licence in use, how many packages and
   projects use it, and whether it is approved (FR-65).
 - The policy comes third in [0006](0006-decision-precedence.md). A decision on the exact version wins, and a
   package's own *allowed* decision wins over the policy, so an exception for one package is possible (FR-62).
