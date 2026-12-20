@@ -1,146 +1,148 @@
-# Architecture and performance
+# Arkitektur och prestanda
 
-SBOMinator runs as four kinds of processes from **one image**. The CI verdict path is kept short and
-read-only; everything that writes happens afterwards in a worker.
+*English: [docs/en/architecture.md](en/architecture.md)*
 
-![Containers](architecture.png)
+SBOMinator körs som fyra sorters processer från **en avbildning**. Svarsvägen för CI hålls kort och läser bara;
+allt som skriver sker efteråt i en worker. Den formella systemarkitekturen finns i
+[projektdokumenten](project/04-system-architecture.md).
+
+![Containrar](architecture.png)
 
 ```mermaid
 flowchart LR
-    ci["CI pipelines<br/>POST /api/v1/sbom, /check"]
-    users["Owners and reporters<br/>browser"]
-    nexus[("Nexus raw repo<br/>OSV zips (offline)")]
+    ci["CI-pipelines<br/>POST /api/v1/sbom, /check"]
+    users["Säkerhetspersonal och läsare<br/>webbläsare"]
+    nexus[("Nexus raw-repo<br/>OSV-zip-filer (offline)")]
     osv["api.osv.dev<br/>(online)"]
 
     subgraph compose["docker compose"]
-        proxy["proxy<br/>Caddy: HTTPS, gzip,<br/>routes by path"]
-        api["api<br/>uvicorn x 4 processes<br/>read-only verdict"]
-        web["web<br/>uvicorn x 2<br/>UI"]
-        worker["worker x N<br/>registers SBOMs,<br/>scans vulnerabilities"]
-        migrate["migrate<br/>alembic, runs once"]
-        db[("Postgres 16<br/>tuned<br/>+ ingest_jobs queue")]
+        proxy["proxy<br/>Caddy: HTTPS, gzip,<br/>routar per sökväg"]
+        api["api<br/>uvicorn x 4 processer<br/>svar som bara läser"]
+        web["web<br/>uvicorn x 2<br/>gränssnitt"]
+        worker["worker x N<br/>registrerar SBOM:er,<br/>skannar sårbarheter"]
+        migrate["migrate<br/>alembic, körs en gång"]
+        db[("Postgres 16<br/>inställd<br/>+ kön ingest_jobs")]
     end
 
     ci -- "/api/*" --> proxy
     users -- "/*" --> proxy
     proxy -- "/api/*, /docs" --> api
-    proxy -- "everything else" --> web
-    api -- "SELECT (verdict)<br/>INSERT job + NOTIFY" --> db
-    web -- "read / write decisions" --> db
+    proxy -- "allt annat" --> web
+    api -- "SELECT (svar)<br/>INSERT jobb + NOTIFY" --> db
+    web -- "läser / skriver beslut" --> db
     db -- "LISTEN/NOTIFY<br/>SKIP LOCKED" --> worker
-    worker -- "packages, versions,<br/>submissions" --> db
+    worker -- "paket, versioner,<br/>inskickningar" --> db
     worker -. "osv-sync" .-> nexus
-    worker -. "API mode" .-> osv
+    worker -. "API-läge" .-> osv
     migrate --> db
 ```
 
-| Service | Command | What it does |
+| Tjänst | Kommando | Vad den gör |
 |---|---|---|
-| `proxy` | Caddy | One address with HTTPS and compression. `/api/*`, `/docs` and `/openapi.json` go to `api`, the rest to `web`. |
-| `api` | `uvicorn --factory sbominator.main:create_api_app --workers 4` | The REST API only. Judges SBOMs and queues them. Scale with `API_WORKERS`. |
-| `web` | `uvicorn --factory sbominator.main:create_web_app --workers 2` | The UI only. Slow pages for owners never compete with CI calls. |
-| `worker` | `python -m sbominator.worker` | Registers queued SBOMs and looks up vulnerabilities. Scale with `docker compose up --scale worker=3`. |
-| `migrate` | `alembic upgrade head` | Runs once before the others start, so several containers never migrate at the same time. |
-| `db` | Postgres 16 | Tuned for a small OLTP workload (see `docker-compose.db.yml`; or use your own PostgreSQL). Also holds the job queue. |
+| `proxy` | Caddy | En adress med HTTPS och komprimering. `/api/*`, `/docs` och `/openapi.json` går till `api`, resten till `web`. |
+| `api` | `uvicorn --factory sbominator.main:create_api_app --workers 4` | Bara REST-API:et. Bedömer SBOM:er och lägger dem i kö. Skala med `API_WORKERS`. |
+| `web` | `uvicorn --factory sbominator.main:create_web_app --workers 2` | Bara gränssnittet. Långsamma sidor konkurrerar aldrig med CI-anrop. |
+| `worker` | `python -m sbominator.worker` | Registrerar köade SBOM:er och slår upp sårbarheter. Skala med `docker compose up --scale worker=3`. |
+| `migrate` | `alembic upgrade head` | Körs en gång innan de andra startar, så att flera containrar aldrig migrerar samtidigt. |
+| `db` | Postgres 16 | Inställd för en liten OLTP-last (se `docker-compose.db.yml`; eller använd en egen PostgreSQL). Håller också jobbkön. |
 
-The image's default command still runs everything in one process (API, UI and a worker thread), which is
-fine for trying it out or for small installations.
+Avbildningens standardkommando kör fortfarande allt i en process (API, gränssnitt och en worker-tråd), vilket
+räcker för att prova eller för små installationer.
 
-## The verdict path
+## Svarsvägen
 
 ![POST /api/v1/sbom](sbom-flow.png)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant CI as CI pipeline
+    participant CI as CI-pipeline
     participant P as proxy
     participant A as api
     participant DB as Postgres
     participant W as worker
     CI->>P: POST /api/v1/sbom?project=acme/shop
-    P->>A: forwards
-    A->>A: parse SBOM (purl cache)
-    A->>DB: 4 SELECTs: packages, rules, versions, vulnerabilities
+    P->>A: skickar vidare
+    A->>A: tolkar SBOM (purl-cache)
+    A->>DB: 4 SELECT: paket, regler, versioner, sårbarheter
     A->>DB: INSERT ingest_jobs + NOTIFY
-    A-->>CI: verdict (allowed / blocked), about 10-70 ms
-    DB-->>W: NOTIFY wakes the worker
-    W->>DB: take job (FOR UPDATE SKIP LOCKED)
-    W->>DB: register new packages and versions, submission, project usage, delete job (one transaction)
-    W->>DB: vulnerabilities for the new versions (OSV, local or API)
+    A-->>CI: svar (allowed / blocked), ungefär 10–70 ms
+    DB-->>W: NOTIFY väcker workern
+    W->>DB: tar jobbet (FOR UPDATE SKIP LOCKED)
+    W->>DB: registrerar nya paket och versioner, inskickning, projektets användning, raderar jobbet (en transaktion)
+    W->>DB: sårbarheter för de nya versionerna (OSV, lokalt eller API)
 ```
 
-Unknown dependencies are allowed until someone blocks them, so the verdict does not need them in the
-database. `POST /api/v1/sbom` therefore does exactly what `/check` does, a handful of read-only queries,
-plus a single `INSERT` of the parsed SBOM into the `ingest_jobs` table, and answers. The response carries
-`job_id` instead of `submission_id`.
+Okända beroenden tillåts tills någon blockerar dem, så svaret behöver inte ha dem i databasen.
+`POST /api/v1/sbom` gör därför exakt det som `/check` gör, ett fåtal frågor som bara läser, plus en enda `INSERT`
+av den tolkade SBOM:en i tabellen `ingest_jobs`, och svarar. Svaret innehåller `job_id` i stället för
+`submission_id`.
 
-The worker then registers new packages and versions, records the submission for the project and deletes
-the job in one transaction, so a job is done exactly once even with several workers. Jobs that fail are
-retried with back-off (5 attempts); the Admin page shows the queue. An older SBOM processed after a newer
-one for the same project is recorded, but does not replace the newer one as the project's current state.
+Workern registrerar sedan nya paket och versioner, sparar inskickningen för projektet och raderar jobbet i en
+transaktion, så att ett jobb utförs exakt en gång även med flera workers. Jobb som misslyckas försöks igen med
+ökande väntetid (5 försök); sidan Admin visar kön. En äldre SBOM som behandlas efter en nyare för samma projekt
+sparas, men ersätter inte den nyare som projektets aktuella läge.
 
-`?wait_for_vulnerabilities=true`, or `SBOMINATOR_INGEST=inline`, gives the old behaviour: register and look
-up vulnerabilities before answering.
+`?wait_for_vulnerabilities=true`, eller `SBOMINATOR_INGEST=inline`, ger det gamla beteendet: registrera och slå upp
+sårbarheter innan svaret.
 
-### What makes it fast
+### Det som gör det snabbt
 
-- **No writes before the verdict.** Registration moved to the worker.
-- **Four queries per SBOM**, whatever its size. Lists are sent as one Postgres array (`= ANY(:array)`)
-  instead of `IN (…)` with one parameter per value, which cost more than the queries themselves for large
-  SBOMs.
-- **Only the versions in the SBOM are loaded**, not every version ever seen of those packages.
-- **Work runs off the event loop**, and the database connection goes back to the pool before the answer is
-  sent. Before, 20 parallel calls exhausted the connection pool.
-- **API keys are written at most every 5 minutes** (`last_used_at`), not on every call.
-- **Parsed purls are cached** in each process; CI pipelines send the same ones again and again.
-- Responses are serialised with the standard library `json` module.
+- **Inga skrivningar före svaret.** Registreringen flyttades till workern.
+- **Fyra frågor per SBOM**, oavsett storlek. Listor skickas som en Postgres-array (`= ANY(:array)`) i stället för
+  `IN (…)` med en parameter per värde, vilket kostade mer än själva frågorna för stora SBOM:er.
+- **Bara versionerna i SBOM:en läses in**, inte alla versioner som någonsin setts av de paketen.
+- **Arbetet körs utanför event-loopen**, och databasanslutningen lämnas tillbaka till poolen innan svaret skickas.
+  Tidigare tömde 20 parallella anrop anslutningspoolen.
+- **API-nycklar skrivs högst var femte minut** (`last_used_at`), inte vid varje anrop.
+- **Tolkade purl:er cachas** i varje process; CI-pipelines skickar samma om och om igen.
+- Svaren serialiseras med standardbibliotekets `json`-modul.
 
-### Measurements
+### Mätningar
 
-On a 4-core cloud VM, everything (Postgres, server, load generator) on the same machine, one uvicorn
-process unless noted:
+På en virtuell molnmaskin med 4 kärnor, allt (Postgres, server, lastgenerator) på samma maskin, en
+uvicorn-process om inget annat anges:
 
-| | Before | After |
+| | Före | Efter |
 |---|---|---|
-| `POST /sbom`, 2,000 components | 770 ms | 67 ms |
-| `POST /check`, 2,000 known components | 150 ms | 62 ms |
-| `POST /sbom`, 200 components | 15 ms | 9 ms |
-| 20 parallel `/sbom` calls, 200 components, 1 process | errors (connection pool exhausted) | 72 req/s |
-| 20 parallel `/sbom` calls, 200 components, 4 processes | – | 204 req/s, p50 38 ms |
-| Worker, registering | about 2,900 dependencies/s | about 5,600 dependencies/s per worker |
+| `POST /sbom`, 2 000 komponenter | 770 ms | 67 ms |
+| `POST /check`, 2 000 kända komponenter | 150 ms | 62 ms |
+| `POST /sbom`, 200 komponenter | 15 ms | 9 ms |
+| 20 parallella `/sbom`-anrop, 200 komponenter, 1 process | fel (anslutningspoolen tömd) | 72 anrop/s |
+| 20 parallella `/sbom`-anrop, 200 komponenter, 4 processer | – | 204 anrop/s, p50 38 ms |
+| Worker, registrering | ungefär 2 900 beroenden/s | ungefär 5 600 beroenden/s per worker |
 
-### Load test before 1.0
+### Lasttest före 1.0
 
-`scripts/loadtest.py` sends SBOMs from many parallel clients for a while and reports throughput, latency
-and errors; run it against a test installation (it creates projects and packages):
+`scripts/loadtest.py` skickar SBOM:er från många parallella klienter under en tid och rapporterar genomströmning,
+svarstider och fel; kör det mot en testinstallation (det skapar projekt och paket):
 
 ```sh
 python scripts/loadtest.py --url https://sbominator-test.example.com --key sbom_... \
     --concurrency 20 --duration 60 --components 200 --max-p99-ms 1000
 ```
 
-Results on the same 4-core VM, with 3 API processes, Postgres, the worker and the load generator sharing
-the cores (2,000 known packages, 2 % never seen before, every 50th package blocked):
+Resultat på samma maskin med 4 kärnor, med 3 API-processer, Postgres, workern och lastgeneratorn som delar på
+kärnorna (2 000 kända paket, 2 % aldrig sedda förut, vart femtionde paket blockerat):
 
-| Test | Result |
+| Test | Resultat |
 |---|---|
-| `POST /sbom`, 200 components, 10 clients, 2 minutes | 137 req/s (27,000 components/s), p50 58 ms, p99 220 ms, 0 errors of 16,431 |
-| `POST /sbom`, 200 components, 20 clients, 30 s | 99 req/s, p50 188 ms, p99 445 ms, 0 errors (CPU saturated) |
-| `POST /check`, 2,000 components, 4 clients, 20 s | 28 req/s (57,000 components/s), p50 126 ms, p99 292 ms, 0 errors |
-| API memory over the 2-minute run | unchanged (428 MB for 3 processes) |
-| Worker, registering | about 5,900 dependencies/s per worker; 3 workers about 16,700/s, no lock conflicts |
+| `POST /sbom`, 200 komponenter, 10 klienter, 2 minuter | 137 anrop/s (27 000 komponenter/s), p50 58 ms, p99 220 ms, 0 fel av 16 431 |
+| `POST /sbom`, 200 komponenter, 20 klienter, 30 s | 99 anrop/s, p50 188 ms, p99 445 ms, 0 fel (processorn mättad) |
+| `POST /check`, 2 000 komponenter, 4 klienter, 20 s | 28 anrop/s (57 000 komponenter/s), p50 126 ms, p99 292 ms, 0 fel |
+| API:ets minne under körningen på 2 minuter | oförändrat (428 MB för 3 processer) |
+| Worker, registrering | ungefär 5 900 beroenden/s per worker; 3 workers ungefär 16 700/s, inga låskonflikter |
 
-Verdicts stayed just as fast while 15,000 SBOMs were waiting in the queue: the API never waits for the
-worker. Under sustained load like the above, one worker falls behind (it registers about 29 SBOMs of 200
-components a second). The queue then grows but nothing is lost; add workers with
-`docker compose up -d --scale worker=3` if the Admin page shows SBOMs waiting for long.
+Svaren förblev lika snabba medan 15 000 SBOM:er väntade i kön: API:et väntar aldrig på workern. Under ihållande last
+som ovan hinner en worker inte med (den registrerar ungefär 29 SBOM:er med 200 komponenter per sekund). Kön växer då,
+men inget går förlorat; lägg till workers med `docker compose up -d --scale worker=3` om sidan Admin visar SBOM:er
+som väntar länge.
 
-### Sizing
+### Dimensionering
 
-- Database connections: `api` uses up to `API_WORKERS × (DB_POOL_SIZE + DB_MAX_OVERFLOW)` = 4 × 20 = 80,
-  `web` 2 × 10 = 20, each worker 4. Keep the total under Postgres' `max_connections` (200).
-- Give Postgres about a quarter of the host's RAM as `shared_buffers` and about three quarters as
-  `effective_cache_size`; the defaults assume about 4 GB.
-- If the Admin page shows SBOMs waiting for long, add workers. If CI calls get slow, raise `API_WORKERS`
-  (about one per CPU core).
+- Databasanslutningar: `api` använder upp till `API_WORKERS × (DB_POOL_SIZE + DB_MAX_OVERFLOW)` = 4 × 20 = 80,
+  `web` 2 × 10 = 20, varje worker 4. Håll summan under Postgres `max_connections` (200).
+- Ge Postgres ungefär en fjärdedel av värdens RAM som `shared_buffers` och ungefär tre fjärdedelar som
+  `effective_cache_size`; standardvärdena förutsätter ungefär 4 GB.
+- Om sidan Admin visar SBOM:er som väntar länge, lägg till workers. Om CI-anropen blir långsamma, höj `API_WORKERS`
+  (ungefär en per processorkärna).
