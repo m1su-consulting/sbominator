@@ -75,7 +75,7 @@ packages from the SBOM are there, marked **new**, and `demo/payments/api` is und
 
 Now see a block:
 
-1. Open **Packages**, click `pkg:npm/lodash` and click **Block**.
+1. Open **Dependencies**, click `npm lodash` and click **Block**.
 2. Send the same SBOM again. The answer is now `"verdict": "blocked"`, and `lodash` has `"status": "blocked"`
    in the list of dependencies.
 
@@ -146,7 +146,7 @@ docker compose -f docker-compose.test.yml run --rm tests
 
 This starts a throw-away PostgreSQL, installs SBOMinator in a Python container, and runs the same checks as
 GitHub does: all tests, then `alembic check` (that the database migrations match the code). The first run takes a
-few minutes, later runs are faster. It ends with something like `163 passed` and
+few minutes, later runs are faster. It ends with something like `197 passed` and
 `No new upgrade operations detected.`
 
 Run only some tests:
