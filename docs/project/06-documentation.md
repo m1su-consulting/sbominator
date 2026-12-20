@@ -1,80 +1,90 @@
-# 6. Documentation
+# SBOMinator – Dokumentation
 
-**Role:** Documentation specialist · **Status:** Draft for review, 2026-12-20 · **Based on:** [01 Order](01-order.md), [02 Requirements](02-requirements.md), [05 Test plan](05-test-plan.md)
+| | |
+| --- | --- |
+| Steg | 6 av 9 (dokumentationsspecialist) |
+| Status | Utkast för beställarens granskning |
+| Bygger på | [01 – Beställning](01-order.md), [02 – Kravspecifikation](02-requirements.md), [05 – Testplan](05-test-plan.md) |
+| Nästa | 07 – Kodgranskning |
 
-This document lists the documentation SBOMinator has, who each part is for, what it still lacks for 1.0.0, and
-the rules that keep it correct. The order requires documentation for both environments, Kubernetes and a single
-Linux server (01, Constraints; NFR-17).
+*English: [docs/en/project/06-documentation.md](../en/project/06-documentation.md)*
 
-## 1. Readers
+Dokumentet listar SBOMinators dokumentation, vem varje del är till för, vad som saknas till 1.0.0 och reglerna som
+håller den korrekt. Beställningen kräver dokumentation för båda miljöerna, Kubernetes och en enskild Linuxserver
+(01, Ramar; NFR-17), på svenska med en engelsk kopia.
 
-| Reader | Needs | Starts at |
+## 1. Läsare
+
+| Läsare | Behov | Börjar i |
 | --- | --- | --- |
-| Security staff (security role) | Review new dependencies, allow and block, understand vulnerabilities | [User guide](../user-guide.md) |
-| Licence reviewers (license role) | Approve licences, see where a licence is used | [User guide](../user-guide.md), section 6 |
-| Developers and CI owners | Call the API from a pipeline, understand a blocked build, check locally | [README](../../README.md): API, CI pipelines |
-| Administrators (admin role) | Users, groups, keys, notifications, vulnerability data, health | [Administrator guide](../admin-guide.md) |
-| Operators | Install, configure, upgrade, back up, scale, troubleshoot, on a server or in Kubernetes | [Installation](../install.md) |
-| Contributors | Build, test and change the code | [CONTRIBUTING](../../CONTRIBUTING.md), [architecture](../architecture.md) |
-| The ordering party and auditors | What was ordered, decided and verified | [Project documents](README.md) |
+| Säkerhetspersonal (security) | Granska nya beroenden, tillåta och blockera, förstå sårbarheter | [Användarhandboken](../user-guide.md) |
+| Licensgranskare (license) | Godkänna licenser, se var en licens används | [Användarhandboken](../user-guide.md), avsnitt 6 |
+| Utvecklare och CI-ansvariga | Anropa API:et från en pipeline, förstå ett blockerat bygge, kontrollera lokalt | [README](../../README.md): API, CI-pipelines |
+| Administratörer (admin) | Användare, grupper, nycklar, notiser, sårbarhetsdata, hälsa | [Administratörshandboken](../admin-guide.md) |
+| Driftpersonal | Installera, konfigurera, uppgradera, säkerhetskopiera, skala, felsöka, på server eller i Kubernetes | [Installation](../install.md) |
+| Bidragsgivare | Bygga, testa och ändra koden | [CONTRIBUTING](../../CONTRIBUTING.md), [arkitektur](../architecture.md) |
+| Beställaren och revisorer | Vad som beställts, beslutats och verifierats | [Projektdokumenten](README.md) |
 
-## 2. The document set
+## 2. Dokumenten
 
-| Document | Reader | Content | State for 1.0.0 |
+| Dokument | Läsare | Innehåll | Läge inför 1.0.0 |
 | --- | --- | --- | --- |
-| [README](../../README.md) | Everyone, developers | What it is, roles, every API call, CI jobs for GitHub Actions, GitLab CI and Jenkins, how decisions work, configuration table | CI examples must fail open (NFR-6); roles and licences to add |
-| [User guide](../user-guide.md) | security, license, read | Pages, deciding on dependencies, vulnerabilities, licences, projects, history, notices, local check | **New.** Licence and role sections marked *1.0* until built |
-| [Administrator guide](../admin-guide.md) | admin | Root, users and group links, API keys, notifications, vulnerability data, licence policy, monitoring, export | **New.** Metrics and Kubernetes commands marked *1.0* |
-| [Installation](../install.md) | Operators | Single server with Docker Compose: quick start, database, HTTPS, settings, SSO, notices, OSV, CI, upgrade, backup, capacity, troubleshooting | **Kubernetes part missing** (Helm, external database, ingress, secrets, backup, upgrade). Sizing table from NFR-3. Backup times against RPO/RTO |
-| [Single sign-on](../sso.md) | Operators, admin | Keycloak, Keycloak in front of AD, AD over LDAP, Entra ID, group sync | Role names of 1.0 |
-| [Notifications](../notifications.md) | Operators, admin | Channels, events, rules, digests, email | Licence events, per-role notices |
-| [Vulnerability data](../vulnerability-data.md) | Operators | OSV online and offline, the standalone download and upload tool, Nexus and Artifactory | Complete |
-| [Stability promise](../stability.md) | Integrators | What may change in minor and major versions | Add licence API and role names (old names until 2.0) |
-| [Architecture](../architecture.md) | Contributors, operators | Processes, queue, diagrams, measurements | Link the project documents |
-| [Local testing](../local-testing.md) and [demo](../../demo/README.md) | Contributors, evaluators | Running the stack and a demo with Keycloak and Nexus | Complete |
-| [CHANGELOG](../../CHANGELOG.md) and GitHub releases | Operators | What changed in each version, upgrade notes | 1.0.0 notes, see section 4 |
-| [CONTRIBUTING](../../CONTRIBUTING.md), issue forms, [SECURITY](../../SECURITY.md) | Contributors, reporters | How to report, ask and contribute | Done in PR 46 (NFR-19) |
-| [API specification](openapi.json) | Integrators | Every endpoint and schema | Kept current by a test |
-| [Project documents](README.md) | Ordering party | Steps 1 to 8 | In progress |
+| [README](../../README.md) | Alla, utvecklare | Vad systemet är, roller, varje API-anrop, CI-jobb för GitHub Actions, GitLab CI och Jenkins, hur beslut fungerar, inställningstabell | CI-exemplen måste släppa igenom vid fel (NFR-6); roller och licenser ska in |
+| [Användarhandbok](../user-guide.md) | security, license, read | Sidorna, beslut om beroenden, sårbarheter, licenser, projekt, historik, notiser, lokal kontroll | **Ny.** Avsnitt om licenser och roller märkta *1.0* tills de är byggda |
+| [Administratörshandbok](../admin-guide.md) | admin | Root, användare och gruppkopplingar, API-nycklar, notiser, sårbarhetsdata, licenspolicy, övervakning, export | **Ny.** Mätvärden och Kubernetes-kommandon märkta *1.0* |
+| [Installation](../install.md) | Driftpersonal | Enskild server med Docker Compose: snabbstart, databas, HTTPS, inställningar, SSO, notiser, OSV, CI, uppgradering, säkerhetskopiering, kapacitet, felsökning | **Kubernetes-delen saknas** (Helm, extern databas, ingress, hemligheter, säkerhetskopiering, uppgradering). Dimensioneringstabell från NFR-3. Tider för återläsning mot RPO/RTO |
+| [Single sign-on](../sso.md) | Driftpersonal, admin | Keycloak, Keycloak framför AD, AD via LDAP, Entra ID, gruppsynk | Rollnamnen i 1.0 |
+| [Notiser](../notifications.md) | Driftpersonal, admin | Kanaler, händelser, regler, sammanställningar, e-post | Licenshändelser, notiser per roll |
+| [Sårbarhetsdata](../vulnerability-data.md) | Driftpersonal | OSV online och offline, det fristående verktyget för hämtning och uppladdning, Nexus och Artifactory | Klar |
+| [Stabilitetslöfte](../stability.md) | Integratörer | Vad som får ändras i mindre och större versioner | Licens-API och rollnamn (gamla namn till 2.0) |
+| [Arkitektur](../architecture.md) | Bidragsgivare, driftpersonal | Processer, kö, diagram, mätningar | Länk till projektdokumenten |
+| [Lokal testning](../local-testing.md) och [demo](../../demo/README.md) | Bidragsgivare, utvärderare | Köra stacken och en demo med Keycloak och Nexus | Klar |
+| [CHANGELOG](../../CHANGELOG.md) och GitHub-releaser | Driftpersonal | Vad som ändrats i varje version, uppgraderingsanvisningar | Release notes för 1.0.0, se avsnitt 4 |
+| [CONTRIBUTING](../../CONTRIBUTING.md), ärendeformulär, [SECURITY](../../SECURITY.md) | Bidragsgivare, rapportörer | Hur man rapporterar, önskar och bidrar | Klart i PR 46 (NFR-19) |
+| [API-specifikation](openapi.json) | Integratörer | Varje endpoint och schema | Hålls aktuell av ett test |
+| [Projektdokument](README.md) | Beställaren | Steg 1 till 9 | Pågår |
 
-## 3. Rules for the documentation
+## 3. Regler för dokumentationen
 
-- **Language:** English, plain and short. One task per section, numbered steps where order matters.
-- **Both environments:** every operating task (install, configure, upgrade, back up, restore, scale, troubleshoot)
-  is described for a single Linux server and for Kubernetes. Commands are for Linux.
-- **Tested examples:** commands and settings in the docs are taken from what the tests and the end-to-end job run.
-  `config.example.toml` is checked by a test, and the API specification by another.
-- **With the code:** a pull request that changes behaviour, a setting, the API or the UI updates the docs in the
-  same pull request, and adds a line to the CHANGELOG (CONTRIBUTING.md says so).
-- **Version-marked:** a feature not yet released is marked with the version it comes in, such as *(1.0)*. The
-  marks are removed in the release that brings it.
-- **No secrets:** examples use `example.com`, `acme` and placeholder keys (`sbom_...`).
+- **Språk:** svenska, med en engelsk kopia av varje dokument under `docs/en/`. Båda uppdateras i samma pull
+  request. Enkelt och kort. En uppgift per avsnitt, numrerade steg där ordningen spelar roll. Filer som GitHub
+  visar för alla besökare (CHANGELOG, CONTRIBUTING, SECURITY, ärendeformulär) samt gränssnitt, kod och
+  commit-meddelanden är på engelska.
+- **Båda miljöerna:** varje driftuppgift (installera, konfigurera, uppgradera, säkerhetskopiera, läsa tillbaka,
+  skala, felsöka) beskrivs för en enskild Linuxserver och för Kubernetes. Kommandona är för Linux.
+- **Testade exempel:** kommandon och inställningar i dokumentationen hämtas från det som testerna och
+  end-to-end-jobbet kör. `config.example.toml` kontrolleras av ett test, och API-specifikationen av ett annat.
+- **Med koden:** en pull request som ändrar beteende, en inställning, API:et eller gränssnittet uppdaterar
+  dokumentationen i samma pull request och lägger till en rad i CHANGELOG (CONTRIBUTING.md säger det).
+- **Versionsmärkt:** en funktion som inte är släppt än märks med versionen den kommer i, till exempel *(1.0)*.
+  Märkningen tas bort i releasen som för in den.
+- **Inga hemligheter:** exemplen använder `example.com`, `acme` och platshållare för nycklar (`sbom_...`).
 
 ## 4. Release notes
 
-Every release has notes in `CHANGELOG.md`, in the [Keep a Changelog](https://keepachangelog.com) layout:
+Varje release har release notes i `CHANGELOG.md`, enligt upplägget i [Keep a Changelog](https://keepachangelog.com):
 
-- **Upgrade notes** first: migrations, changed defaults, anything an operator must do.
-- Then *Added*, *Changed*, *Deprecated*, *Removed*, *Fixed* and *Security*.
-- The Docker workflow copies the section into the GitHub release when the release is created.
+- **Upgrade notes** först: migreringar, ändrade standardvärden, allt som driften måste göra.
+- Sedan *Added*, *Changed*, *Deprecated*, *Removed*, *Fixed* och *Security*.
+- Docker-arbetsflödet kopierar avsnittet till GitHub-releasen när releasen skapas.
 
-The **1.0.0 notes** will also hold:
+**Release notes för 1.0.0** innehåller dessutom:
 
-- the stability promise from 1.0.0 on, with a link to stability.md;
-- the role change (owner to security, reporter to read) and the old names accepted until 2.0;
-- the licence policy, off by default;
-- the Helm chart;
-- a summary of the test report (step 8) and the known gaps the ordering party accepted.
+- stabilitetslöftet från och med 1.0.0, med länk till stability.md;
+- rollbytet (owner till security, reporter till read) och att de gamla namnen accepteras fram till 2.0;
+- licenspolicyn, avstängd som standard;
+- Helm-chartet;
+- en sammanfattning av testrapporten (steg 9) och de kända luckor som beställaren accepterat.
 
-## 5. Work left for 1.0.0
+## 5. Det som återstår till 1.0.0
 
-1. Kubernetes part of the installation guide, written with the Helm chart (NFR-7, NFR-17), including backup and
-   restore with the times measured in the restore drill (NFR-12).
-2. Sizing table from the capacity test (NFR-3), and running several API instances (NFR-5).
-3. Fail-open CI examples in the README and `examples/` (NFR-6).
-4. Roles and licences in the README, sso.md, notifications.md and stability.md, when they are built.
-5. Metrics in the administrator guide (NFR-14).
-6. Remove the *(1.0)* marks, and write the 1.0.0 release notes.
+1. Kubernetes-delen av installationsguiden, skriven tillsammans med Helm-chartet (NFR-7, NFR-17), inklusive
+   säkerhetskopiering och återläsning med tiderna från återläsningsövningen (NFR-12).
+2. Dimensioneringstabell från kapacitetstestet (NFR-3), och drift med flera API-instanser (NFR-5).
+3. CI-exempel i README och `examples/` som släpper igenom vid fel (NFR-6).
+4. Roller och licenser i README, sso.md, notifications.md och stability.md, när de är byggda.
+5. Mätvärden i administratörshandboken (NFR-14).
+6. Ta bort märkningarna *(1.0)* och skriv release notes för 1.0.0.
 
-The documentation is checked at acceptance (step 8) by following the installation guide on a clean server and a
-clean cluster (test plan, section 5).
+Dokumentationen kontrolleras vid acceptansen (steg 9) genom att installationsguiden följs på en ren server och ett
+rent kluster (testplanen, avsnitt 5).

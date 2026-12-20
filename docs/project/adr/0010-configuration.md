@@ -1,17 +1,19 @@
-# ADR 0010: Configuration through environment, secret files and an optional file
+# ADR 0010: Konfiguration via miljö, hemlighetsfiler och en valfri fil
 
-**Status:** Accepted
+**Status:** Antagen
 
-## Context
+## Sammanhang
 
-The same image runs under Docker Compose and Kubernetes, which pass settings in different ways (NFR-7, NFR-11).
+Samma avbildning körs under Docker Compose och Kubernetes, som skickar in inställningar på olika sätt (NFR-7,
+NFR-11).
 
-## Decision
+## Beslut
 
-Read every setting, in order of precedence, from: an environment variable, a file in `/run/secrets`, `/etc/sbominator/config.toml`, and the built-in default. An empty environment variable counts as unset.
+Varje inställning läses, i fallande företräde, från: en miljövariabel, en fil i `/run/secrets`,
+`/etc/sbominator/config.toml` och det inbyggda standardvärdet. En tom miljövariabel räknas som ej satt.
 
-## Consequences
+## Konsekvenser
 
-- Kubernetes Secrets and Docker secrets work without extra code.
-- Long settings (SSO, LDAP) fit better in a file.
-- The names of the settings are part of the stability promise ([stability.md](../../stability.md)).
+- Kubernetes Secrets och Docker secrets fungerar utan extra kod.
+- Långa inställningar (SSO, LDAP) passar bättre i en fil.
+- Inställningarnas namn är en del av stabilitetslöftet ([stability.md](../../stability.md)).

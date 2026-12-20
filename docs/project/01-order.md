@@ -1,123 +1,124 @@
-# SBOMinator – Order
+# SBOMinator – Beställning
 
 | | |
 | --- | --- |
-| Step | 1 of 8 (ordering party) |
-| Status | Approved by the ordering party, 2026-12-20 (roles and licences revised the same day) |
-| Owner | M1SU Consulting (Mikael) |
-| Next | [02 – Requirements specification](02-requirements.md) |
+| Steg | 1 av 9 (beställare) |
+| Status | Godkänd av beställaren 2026-12-20 (roller och licenser reviderade samma dag) |
+| Ägare | M1SU Consulting (Mikael) |
+| Nästa | [02 – Kravspecifikation](02-requirements.md) |
 
-## Background and problem
+*English: [docs/en/project/01-order.md](../en/project/01-order.md)*
 
-Our builds pull in hundreds of dependencies, from third parties and in-house, without the security function
-having an overall picture or a way to stop them. The builds already produce SBOM files (CycloneDX), but nothing
-uses them.
+## Bakgrund och problem
 
-When a serious vulnerability becomes known, such as Log4Shell, there is today no fast way to see where the
-component is used, or to stop it in every build at once.
+Våra byggen drar in hundratals beroenden, från tredje part och egenutvecklade, utan att säkerhetsfunktionen har
+en samlad bild eller ett sätt att stoppa dem. Byggena tar redan fram SBOM-filer (CycloneDX), men ingen använder
+dem.
 
-## Goals and expected benefit
+När en allvarlig sårbarhet blir känd, som Log4Shell, finns i dag inget snabbt sätt att se var komponenten används
+eller att stoppa den i alla byggen på en gång.
 
-We order a system in which security staff decide centrally which dependencies may be used, and every build gets
-an answer automatically.
+## Mål och förväntad nytta
 
-- **Central control.** Security staff can allow or block a package, a whole namespace or certain versions, and
-  the decision applies at once in every build.
-- **No stop for the new.** A dependency nobody has decided on passes, but is clearly marked as new and
-  unverified.
-- **Fast answer.** The answer to the build is so fast that it isn't noticed in the pipeline.
-- **Visible vulnerabilities.** Known vulnerabilities and their severity are shown. Blocking on vulnerabilities
-  is done in the build system.
-- **Licences.** The dependencies' licences are shown. Blocking on licence can be turned on by those who don't
-  already do it in their build system, but is off by default.
-- **Traceability.** It is possible to see which dependencies a project had at a given build, and what has
-  changed since.
+Vi beställer ett system där säkerhetspersonalen centralt bestämmer vilka beroenden som får användas, och där varje
+bygge automatiskt får ett svar.
 
-The benefit is that unknown dependencies are found at once, and a dangerous component can be stopped in every
-build within minutes. It also gives evidence for audits and incidents.
+- **Central styrning.** Säkerhetspersonalen kan tillåta eller blockera ett paket, ett helt namespace eller vissa
+  versioner, och beslutet gäller direkt i alla byggen.
+- **Inget stopp för det nya.** Ett beroende som ingen har beslutat om släpps igenom, men markeras tydligt som nytt
+  och overifierat.
+- **Snabbt svar.** Svaret till bygget är så snabbt att det inte märks i pipelinen.
+- **Synliga sårbarheter.** Kända sårbarheter och deras allvarlighetsgrad visas. Blockering på sårbarheter görs i
+  byggsystemet.
+- **Licenser.** Beroendenas licenser visas. Blockering på licens kan slås på av den som inte redan gör det i sitt
+  byggsystem, men är avstängd som standard.
+- **Spårbarhet.** Det går att se vilka beroenden ett projekt hade vid ett visst bygge, och vad som har ändrats
+  sedan dess.
 
-## Scope
+Nyttan är att okända beroenden upptäcks direkt, och att en farlig komponent kan stoppas i alla byggen inom några
+minuter. Det ger också underlag vid revisioner och incidenter.
 
-**Included:**
+## Omfattning
 
-- Receive SBOM files from builds through an API and give an answer (verdict) per build.
-- A check call that gives the answer but stores nothing, so developers can try it locally.
-- A register of all dependencies. New dependencies are registered automatically.
-- A web interface to see, filter and decide per project, package, namespace and version.
-- Four roles that can be combined: security (decides on dependencies), license (decides on licences), read
-  (reads) and admin (runs the system). A user in several groups gets all their roles.
-- Sign-in with the company identity (SSO), with roles from groups.
-- Notices about new dependencies, blocked builds and new vulnerabilities to the security role, and about
-  licences not yet approved to the license role.
-- Vulnerability data that also works without internet, through an internal repository.
-- History per submitted SBOM.
-- Licence information per dependency, and a licence policy on its own page, where approved licences are chosen for all projects
-  or per project. It can be turned on, and is off by default.
-- Installation and upgrade in our own environment, both on a single server and in Kubernetes.
+**Ingår:**
 
-**Not included in this order:**
+- Ta emot SBOM-filer från byggen via ett API och ge ett svar (verdict) per bygge.
+- Ett kontrollanrop som ger svaret men inte sparar något, så att utvecklare kan prova lokalt.
+- Ett register över alla beroenden. Nya beroenden registreras automatiskt.
+- Ett webbgränssnitt för att se, filtrera och besluta per projekt, paket, namespace och version.
+- Fyra roller som kan kombineras: security (beslutar om beroenden), license (beslutar om licenser), read (läser)
+  och admin (driver systemet). En användare i flera grupper får alla sina roller.
+- Inloggning med företagets identitet (SSO), med roller från grupper.
+- Notiser om nya beroenden, blockerade byggen och nya sårbarheter till security-rollen, och om licenser som inte
+  är godkända till license-rollen.
+- Sårbarhetsdata som fungerar även utan internet, via ett internt repository.
+- Historik per inskickad SBOM.
+- Licensinformation per beroende, och en licenspolicy på en egen sida där godkända licenser väljs för alla
+  projekt eller per projekt. Den kan slås på och är avstängd som standard.
+- Installation och uppgradering i vår egen miljö, både på en enskild server och i Kubernetes.
 
-- Producing SBOM files. The build tools do that.
+**Ingår inte i denna beställning:**
 
-## Stakeholders and roles
+- Att ta fram SBOM-filer. Det gör byggverktygen.
 
-| Stakeholder | Role in the system | Needs |
+## Intressenter och roller
+
+| Intressent | Roll i systemet | Behov |
 | --- | --- | --- |
-| Ordering party (M1SU Consulting, Mikael) | – | Approves requirements, architecture and delivery. The only one who approves changes to the main branch. |
-| Security staff | security | Allow and block dependencies; get notices about new dependencies and vulnerabilities. |
-| Architects (or legal) | license | Approve licences for all projects or per project; get notices about licences not yet approved. |
-| Development teams and maintenance | read | See the status of their projects and dependencies, filter per project. |
-| System administrator | admin | Users, group links, API keys and settings. Makes no decisions about dependencies or licences. |
-| Build system (CI) | API client | Send an SBOM and get an answer fast. |
-| Operations | – | Install, upgrade, back up and monitor. |
+| Beställare (M1SU Consulting, Mikael) | – | Godkänner krav, arkitektur och leverans. Den enda som godkänner ändringar i huvudgrenen. |
+| Säkerhetspersonal | security | Tillåta och blockera beroenden; få notiser om nya beroenden och sårbarheter. |
+| Arkitekter (eller jurister) | license | Godkänna licenser för alla projekt eller per projekt; få notiser om licenser som inte är godkända. |
+| Utvecklingsteam och förvaltning | read | Se status för sina projekt och beroenden, filtrera per projekt. |
+| Systemadministratör | admin | Användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut om beroenden eller licenser. |
+| Byggsystem (CI) | API-klient | Skicka en SBOM och få ett snabbt svar. |
+| Drift | – | Installera, uppgradera, säkerhetskopiera och övervaka. |
 
-## Constraints
+## Ramar
 
-- **Environment:** the system must run in our own environment, both in our Kubernetes cluster and on a single
-  Linux server, on both x86 and ARM servers.
-- **Without internet:** the system must work with no internet access at all. Vulnerability data must then come
-  through our internal Nexus or Artifactory repository.
-- **Identity:** sign-in goes through our existing identity services (Keycloak and AD), and access is controlled
-  by groups there.
-- **Maintainability:** the technology must be established and maintainable with common skills. New versions
-  must install without data loss.
-- **Usability:** the interface is simple but good-looking.
-- **Open source:** public on GitHub under the Apache-2.0 licence, with M1SU Consulting as author.
-- **Documentation:** installation, upgrade and operation are described for both environments, Kubernetes and a
-  single Linux server.
-- **Changes:** go through pull requests, and only the ordering party approves that they are merged.
+- **Miljö:** systemet ska köras i vår egen miljö, både i vårt Kubernetes-kluster och på en enskild Linuxserver,
+  på både x86- och ARM-servrar.
+- **Utan internet:** systemet ska fungera helt utan internetåtkomst. Sårbarhetsdata ska då komma via vårt interna
+  Nexus- eller Artifactory-repository.
+- **Identitet:** inloggning sker via våra befintliga identitetstjänster (Keycloak och AD), och behörighet styrs av
+  grupper där.
+- **Förvaltningsbarhet:** tekniken ska vara etablerad och gå att förvalta med vanlig kompetens. Nya versioner ska
+  kunna installeras utan dataförlust.
+- **Användbarhet:** gränssnittet ska vara enkelt men snyggt.
+- **Öppen källkod:** publik på GitHub under licensen Apache-2.0, med M1SU Consulting som upphovsman.
+- **Dokumentation:** installation, uppgradering och drift beskrivs för båda miljöerna, Kubernetes och en enskild
+  Linuxserver. Dokumentationen är på svenska, med en engelsk kopia.
+- **Ändringar:** sker via pull requests, och bara beställaren godkänner att de slås ihop.
 
-The architects choose the programming language, the database and how the system is packaged and installed, in
-steps 3 and 4, within these constraints.
+Arkitekterna väljer programspråk, databas och hur systemet paketeras och installeras, i steg 3 och 4, inom dessa
+ramar.
 
-## Deliveries
+## Leveranser
 
-The work runs in eight steps. Each step delivers a document that the ordering party approves before the next
-step starts. The status refers to the documentation; the system itself already exists in version 0.9.4.
+Arbetet sker i nio steg. Varje steg levererar ett dokument som beställaren godkänner innan nästa steg börjar.
+Statusen gäller dokumentationen; själva systemet finns redan i version 0.9.4.
 
-| Step | Role | Delivery | Status |
+| Steg | Roll | Leverans | Status |
 | --- | --- | --- | --- |
-| 1 | Ordering party | Order (this document) | Approved |
-| 2 | Requirements analyst | Requirements specification with acceptance criteria | Not started |
-| 3 | IT architect | Solution architecture and security analysis | Partly exists |
-| 4 | Software architect | System architecture, decision records (ADR) and API specification | Partly exists |
-| 5 | Development and test | Test plan traced to the requirements, security review and load test | Partly exists |
-| 6 | Documentation specialist | User guide, administrator guide, installation and release notes | Partly exists |
-| 7 | Operations and maintenance | Handover to operations and maintenance plan | Not started |
-| 8 | Ordering party | Acceptance against the requirements, then version 1.0.0 | Not started |
+| 1 | Beställare | Beställning (detta dokument) | Godkänd |
+| 2 | Kravställare | Kravspecifikation med acceptanskriterier | Godkänd |
+| 3 | IT-arkitekt | Lösningsarkitektur och säkerhetsanalys | Godkänd |
+| 4 | Mjukvaruarkitekt | Systemarkitektur, beslutsposter (ADR) och API-specifikation | Godkänd |
+| 5 | Utveckling och test | Testplan spårad mot kraven, säkerhetsgranskning och lasttest | Godkänd |
+| 6 | Dokumentationsspecialist | Användarhandbok, administratörshandbok, installation och release notes | För granskning |
+| 7 | Senior utvecklare | Kodgranskning mot krav och arkitektur, med rättningar för prestanda och förvaltningsbarhet | Ej påbörjad |
+| 8 | Drift och förvaltning | Överlämning till drift och förvaltningsplan | Ej påbörjad |
+| 9 | Beställare | Acceptans mot kraven, därefter version 1.0.0 | Ej påbörjad |
 
-Steps 2–7 are taken one at a time, at the pace of the ordering party's review. Version 1.0.0 is released after
-the acceptance is approved.
+Steg 2–8 tas ett i taget, i den takt beställaren hinner granska. Version 1.0.0 släpps när acceptansen är godkänd.
 
-## Open questions for the ordering party
+## Öppna frågor till beställaren
 
-These are answered in the requirements specification (step 2), where each has a proposed answer for the ordering
-party to confirm.
+Besvarade i kravspecifikationen (steg 2), avsnitt 1.
 
-- How fast must the answer to the build be? (Proposal: p99 under 500 ms at 100 SBOMs per second. The load test
-  shows p99 220 ms at 137 per second today.)
-- How many builds per day, projects and dependencies must the system handle in the coming years?
-- What availability is needed, and what happens to the builds if the system is down: pass or stop?
-- What are the backup and restore needs: how much data may be lost, and how fast must the system be back?
-- Which SBOM formats must be supported: CycloneDX only, or SPDX too?
-- Who takes over maintenance after version 1.0.0?
+- Hur snabbt måste svaret till bygget vara?
+- Hur många byggen per dag, projekt och beroenden måste systemet klara de kommande åren?
+- Vilken tillgänglighet behövs, och vad händer med byggena om systemet ligger nere: släpps de igenom eller stoppas?
+- Vilka behov finns för säkerhetskopiering och återläsning: hur mycket data får gå förlorad, och hur snabbt måste
+  systemet vara uppe igen?
+- Vilka SBOM-format måste stödjas: bara CycloneDX, eller även SPDX?
+- Vem tar över förvaltningen efter version 1.0.0?

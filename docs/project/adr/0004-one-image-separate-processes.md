@@ -1,17 +1,19 @@
-# ADR 0004: One image, run as separate API, UI and worker processes
+# ADR 0004: En avbildning, körd som separata processer för API, gränssnitt och worker
 
-**Status:** Accepted
+**Status:** Antagen
 
-## Context
+## Sammanhang
 
-CI calls must not compete with slow UI pages, and the system runs both on a single server and in Kubernetes (NFR-7).
+CI-anrop får inte konkurrera med långsamma sidor i gränssnittet, och systemet körs både på en enskild server och i
+Kubernetes (NFR-7).
 
-## Decision
+## Beslut
 
-Build one container image. Its command picks the part to run: API, web UI, worker or migrations. The default command runs everything in one process, for trials and small installations.
+En containeravbildning byggs. Dess kommando väljer vilken del som körs: API, webbgränssnitt, worker eller
+migreringar. Standardkommandot kör allt i en process, för provkörningar och små installationer.
 
-## Consequences
+## Konsekvenser
 
-- The same image in Docker Compose and Kubernetes, for amd64 and arm64.
-- API and UI are stateless and scale on their own (NFR-5).
-- Migrations run once, before the other parts start.
+- Samma avbildning i Docker Compose och Kubernetes, för amd64 och arm64.
+- API och gränssnitt är tillståndslösa och skalas för sig (NFR-5).
+- Migreringarna körs en gång, innan de andra delarna startar.

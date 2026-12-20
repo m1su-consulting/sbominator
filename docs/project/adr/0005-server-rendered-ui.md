@@ -1,17 +1,20 @@
-# ADR 0005: A server-rendered UI with little JavaScript
+# ADR 0005: Ett serverrenderat gränssnitt med lite JavaScript
 
-**Status:** Accepted
+**Status:** Antagen
 
-## Context
+## Sammanhang
 
-The UI is simple: lists, filters and forms (01, Usability). It must be safe (NFR-10) and easy to maintain.
+Gränssnittet är enkelt: listor, filter och formulär (01, Användbarhet). Det måste vara säkert (NFR-10) och lätt att
+förvalta.
 
-## Decision
+## Beslut
 
-Render pages on the server with Jinja. Use a small script file for live filtering, folding and suggestions, and allow no inline script (the Content-Security-Policy allows scripts only from the site itself). Every form carries a CSRF token.
+Sidorna renderas på servern med Jinja. En liten skriptfil används för filtrering medan man skriver, hopfällning och
+förslag, och inga inbäddade skript tillåts (Content-Security-Policy tillåter bara skript från webbplatsen själv).
+Varje formulär har en CSRF-token.
 
-## Consequences
+## Konsekvenser
 
-- No front-end build chain to maintain.
-- A strict CSP makes cross-site scripting much harder.
-- Very rich interactions would need more script. None are planned.
+- Ingen byggkedja för frontend att förvalta.
+- En strikt CSP gör cross-site scripting mycket svårare.
+- Mycket rika interaktioner skulle kräva mer skript. Inga sådana är planerade.

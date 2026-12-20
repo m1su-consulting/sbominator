@@ -1,17 +1,20 @@
-# ADR 0008: Sign-in with OIDC, and roles from group links
+# ADR 0008: Inloggning med OIDC, och roller från gruppkopplingar
 
-**Status:** Accepted
+**Status:** Antagen. Rolldelen ersatt av [0013](0013-combinable-roles.md).
 
-## Context
+## Sammanhang
 
-Sign-in must use Keycloak and AD (01, Identity), and roles must follow groups (FR-31, FR-32).
+Inloggning ska ske via Keycloak och AD (01, Identitet), och roller ska följa grupper (FR-31, FR-32).
 
-## Decision
+## Beslut
 
-Sign in with OIDC (authorization code and PKCE). Administrators link a group to a role, as in GitLab's group links. Groups come from the token, or by sync from Keycloak or LDAP. An administrator is a separate flag that gives no right to decide. A built-in `root` account can always sign in, for set-up and emergencies.
+Inloggning sker med OIDC (authorization code och PKCE). Administratörer kopplar en grupp till en roll, som i
+GitLabs gruppkopplingar. Grupperna kommer från token, eller via synk från Keycloak eller LDAP. Administratör är en
+separat flagga som inte ger rätt att besluta. Ett inbyggt `root`-konto kan alltid logga in, för uppsättning och
+nödlägen.
 
-## Consequences
+## Konsekvenser
 
-- Access is managed where the organisation already manages it.
-- A user who leaves a group loses the role at the next sync, and their session ends.
-- The root account must be protected with a strong password.
+- Behörigheter hanteras där organisationen redan hanterar dem.
+- En användare som lämnar en grupp förlorar rollen vid nästa synk, och sessionen avslutas.
+- Root-kontot måste skyddas med ett starkt lösenord.

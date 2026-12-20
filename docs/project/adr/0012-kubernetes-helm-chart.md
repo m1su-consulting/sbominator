@@ -1,17 +1,22 @@
-# ADR 0012: A Helm chart for Kubernetes, without a database
+# ADR 0012: Ett Helm-chart för Kubernetes, utan databas
 
-**Status:** Accepted (Helm without a bundled database, decided by the ordering party in step 3, 2026-12-20)
+**Status:** Antagen (Helm utan medföljande databas, beslutat av beställaren i steg 3, 2026-12-20)
 
-## Context
+## Sammanhang
 
-The system must run in Kubernetes (NFR-7), and the ordering party decided that the package bundles no database (03, section 6).
+Systemet ska köras i Kubernetes (NFR-7), och beställaren har beslutat att paketet inte har någon medföljande
+databas (03, avsnitt 6).
 
-## Decision
+## Beslut
 
-Publish a Helm chart in the repository (`deploy/helm/sbominator`) that installs: API, web and worker Deployments, a migration Job run as a pre-install and pre-upgrade hook, Services, an Ingress, and a ServiceAccount. Settings come from values, and secrets from existing Kubernetes Secrets. The chart is tested in CI on a temporary cluster (kind).
+Ett Helm-chart publiceras i repot (`deploy/helm/sbominator`) och installerar: Deployments för API, webb och
+worker, ett migrerings-Job som körs som pre-install- och pre-upgrade-hook, Services, en Ingress och ett
+ServiceAccount. Inställningar kommer från values, och hemligheter från befintliga Kubernetes Secrets. Chartet
+testas i CI på ett tillfälligt kluster (kind).
 
-## Consequences
+## Konsekvenser
 
-- The chart is versioned with the image.
-- The database is the organisation's: its URL comes from a Secret.
-- Backups are the database platform's responsibility (NFR-12). The docs show a `pg_dump` CronJob for those without one.
+- Chartet versioneras tillsammans med avbildningen.
+- Databasen är organisationens: dess URL kommer från ett Secret.
+- Säkerhetskopiering är databasplattformens ansvar (NFR-12). Dokumentationen visar ett CronJob med `pg_dump` för
+  den som saknar det.

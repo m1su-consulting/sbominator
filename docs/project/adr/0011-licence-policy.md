@@ -1,43 +1,46 @@
-# ADR 0011: Licence information and an optional licence policy
+# ADR 0011: Licensinformation och en valfri licenspolicy
 
-**Status:** Accepted (decided by the ordering party, 2026-12-20)
+**Status:** Antagen (beslutad av beställaren 2026-12-20)
 
-## Context
+## Sammanhang
 
-Licences must be shown (FR-60), and a policy of approved licences can be turned on (FR-61), for all projects or only for some (FR-64). It is off by default. SBOMs carry licences as SPDX IDs, SPDX expressions (`MIT OR Apache-2.0`) or free text.
+Licenser ska visas (FR-60), och en policy med godkända licenser kan slås på (FR-61), för alla projekt eller bara
+för vissa (FR-64). Den är avstängd som standard. SBOM:er anger licenser som SPDX-ID:n, SPDX-uttryck
+(`MIT OR Apache-2.0`) eller fritext.
 
-## Decision
+## Beslut
 
-- Read the licences per component from the SBOM and store them per version, with the SBOM as the source, and in
-  each submission's history snapshot. Projects link to versions as for dependencies, so the Licences page can show
-  which projects and packages use a licence, also with the policy off (FR-66).
-- Normalise them to SPDX expressions. A missing licence, or free text that can't be normalised, is shown as
-  the licence `unknown`.
-- **Approved means approved by someone.** This is the opposite of dependencies: with the policy on, a licence
-  nobody has approved is not approved, and blocks (FR-61). A dependency is let through until someone blocks it;
-  a licence is stopped until someone approves it.
-- A missing licence, or one that can't be read, gets the licence `unknown`. It is approved like any other
-  licence, and is not approved until someone does (FR-63).
-- The policy is a set of licence rules. Each rule approves a licence ID, or withdraws it, either for all
-  projects or for one project path and everything under it (`acme/tools/` covers `acme/tools/cli`) (FR-64).
-- For a project, the most specific rule for a licence wins: a rule for `acme/tools/` beats one for `acme/`,
-  which beats the rule for all projects. With no rule anywhere, the licence is not approved.
-- Every licence named in an expression is judged on its own, and each must be approved. This holds for `OR` as well as
-  `AND`: `MIT OR GPL-3.0` passes only if both MIT and GPL-3.0 are approved (decided by the ordering party, 2026-12-20).
-  The reason names each licence that is not approved.
-- A call without a project, such as `/check` without `project` or `/lookup`, uses only the rules for all
-  projects. `/check` accepts an optional `project` so a developer can check against their project's rules.
-- The rules are edited on the Licences page, listed by licence and project path, and exported with the other
-  decisions (FR-15). Before turning the policy on, that page shows every licence in use, how many packages and
-  projects use it, and whether it is approved (FR-65).
-- No dependency decision overrides the policy: an allowed package or version is still blocked if its licence is not
-  approved (FR-62, decided by the ordering party 2026-12-20). An exception, such as a separate agreement made by
-  legal, is made by approving the licence for the projects concerned.
-- Off by default (`SBOMINATOR_LICENCE_POLICY=false`).
+- Licenserna läses per komponent från SBOM:en och sparas per version, med SBOM:en som källa, och i varje
+  inskicknings historik. Projekt kopplas till versioner som för beroenden, så att licenssidan kan visa vilka projekt
+  och paket som använder en licens, även med policyn avstängd (FR-66).
+- De normaliseras till SPDX-uttryck.
+- **Godkänd betyder godkänd av någon.** Det är tvärtom mot beroenden: med policyn på är en licens som ingen har
+  godkänt inte godkänd, och blockerar (FR-61). Ett beroende släpps igenom tills någon blockerar det; en licens
+  stoppas tills någon godkänner den.
+- En saknad licens, eller en som inte går att läsa, får licensen `unknown`. Den godkänns som vilken licens som
+  helst, och är inte godkänd förrän någon godkänner den (FR-63).
+- Policyn är en mängd licensregler. Varje regel godkänner ett licens-ID, eller drar tillbaka det, antingen för
+  alla projekt eller för en projektsökväg och allt under den (`acme/tools/` täcker `acme/tools/cli`) (FR-64).
+- För ett projekt vinner den mest specifika regeln för en licens: en regel för `acme/tools/` går före en för
+  `acme/`, som går före regeln för alla projekt. Utan någon regel alls är licensen inte godkänd.
+- Varje licens som nämns i ett uttryck bedöms för sig, och var och en måste vara godkänd. Det gäller för `OR` lika
+  väl som `AND`: `MIT OR GPL-3.0` går igenom bara om både MIT och GPL-3.0 är godkända (beslutat av beställaren
+  2026-12-20). Skälet namnger varje licens som inte är godkänd.
+- Ett anrop utan projekt, som `/check` utan `project` eller `/lookup`, använder bara reglerna för alla projekt.
+  `/check` tar ett valfritt `project`, så att en utvecklare kan kontrollera mot sitt projekts regler.
+- Reglerna redigeras på licenssidan, listade per licens och projektsökväg, och exporteras med de andra besluten
+  (FR-15). Innan policyn slås på visar sidan varje licens som används, hur många paket och projekt som använder
+  den, och om den är godkänd (FR-65).
+- Inget beslut om beroenden går före policyn: ett tillåtet paket eller en tillåten version blockeras ändå om
+  licensen inte är godkänd (FR-62, beslutat av beställaren 2026-12-20). Ett undantag, till exempel ett särskilt
+  avtal som juristerna gjort, görs genom att godkänna licensen för de berörda projekten.
+- Avstängd som standard (`SBOMINATOR_LICENCE_POLICY=false`).
 
-## Consequences
+## Konsekvenser
 
-- Turning the policy on with no approved licences would block every build. The overview (FR-65) and a warning on the settings page prevent that.
-- A new database migration (licences per version, licence rules with an optional project path) and a new section on the Rules page.
-- The verdict for the same SBOM can differ between projects. The answer's reason names the rule, for example `licence GPL-3.0-only not approved for acme/shop`.
-- Shown everywhere a status is shown: UI, API and notices.
+- Att slå på policyn utan godkända licenser skulle blockera alla byggen. Översikten (FR-65) och en varning på
+  inställningssidan förhindrar det.
+- En ny databasmigrering (licenser per version, licensregler med valfri projektsökväg) och en ny licenssida.
+- Svaret för samma SBOM kan skilja mellan projekt. Skälet i svaret namnger regeln, till exempel
+  `licence GPL-3.0-only not approved for acme/shop`.
+- Visas överallt där en status visas: gränssnitt, API och notiser.

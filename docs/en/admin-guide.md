@@ -1,0 +1,123 @@
+# Administrator guide
+
+For the people with the **admin** role, who run SBOMinator: users and groups, API keys, notifications,
+vulnerability data and the health of the system. The admin role makes no decisions on dependencies or licences;
+that is the security and license roles' work, described in the [user guide](user-guide.md).
+
+Installing, configuring, upgrading and backing up are in [install.md](install.md). This guide covers what you do
+once the system runs, mostly on the **Admin** page.
+
+> **Roles in 0.9 and 1.0.** In 0.9 the roles are `owner` and `reporter`, and administrator is a separate flag
+> (**Make admin** on the Admin page). From 1.0 the roles are **admin**, **security**, **license** and **read**, and
+> can be combined. The upgrade turns owners into security, reporters into read, and keeps administrators.
+
+## 1. Getting in the first time
+
+The `root` account is created on the first start. It has every role, needs no group, and can always sign in with
+its password, also when password sign-in is turned off (unless `SBOMINATOR_ROOT_LOGIN=false`). Give it a password if none was set:
+
+```sh
+docker compose exec api python -m sbominator.cli set-password root     # single server
+kubectl exec deploy/sbominator-api -- python -m sbominator.cli set-password root   # Kubernetes (1.0)
+```
+
+Use `root` to set up single sign-on and group links, then sign in as yourself. Keep its password in your password
+vault.
+
+## 2. Users and roles
+
+### With single sign-on
+
+People's roles come from their groups in Keycloak, Active Directory or another OpenID Connect provider. Under
+**Admin → Single sign-on and group links**, link a group to a role, for example:
+
+| Group | Role |
+| --- | --- |
+| `sec-appsec` | security |
+| `arch-licensing` | license *(1.0)* |
+| `dev-all` | read |
+| `ops-sbominator` | admin |
+
+A person in several linked groups gets all their roles. A person in no linked group cannot sign in.
+
+With group sync turned on (Keycloak or LDAP/AD, see [sso.md](sso.md)), roles are updated in the background, and
+people who leave every linked group, or are disabled in the directory, are blocked and signed out. **Sync now**
+runs it at once. Without sync, roles are updated at each sign-in.
+
+### Local users
+
+Without single sign-on, add people under **Admin → Add user**. **Deactivate** stops a person from signing in. People change their own password under **Account**; reset a forgotten one with
+`python -m sbominator.cli set-password <user>`.
+
+## 3. API keys for builds
+
+Builds send SBOMs with an API key.
+
+1. Under **Admin → Create API key**, give it a name that says which build or team uses it.
+2. The key is shown **once**. Put it in the CI system's secret store, for example as `SBOMINATOR_API_KEY`.
+3. The list shows when each key was last used. **Revoke** a key that has leaked or is no longer used; builds using
+   it get `401` at once.
+
+An *admin-scoped* key can also import decisions through the API. Give those out sparingly.
+
+`/api/v1/check` needs no key by default, so developers can check from their own machines. It is limited to 60
+calls a minute per address (`SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE`). Turn on
+`SBOMINATOR_CHECK_REQUIRES_KEY=true` if the system can be reached from the internet.
+
+## 4. Notifications
+
+Under **Admin → Notifications**, add a rule per channel: Slack, Microsoft Teams, email or a signed webhook. A rule
+chooses which events it sends and can be limited to a project path, such as `acme/payments/`. Events can be
+sent at once or collected into a digest. **Test** sends a test message, **Pause** stops a rule for a while.
+
+Notices only ever go to the roles they concern: security events to security, licence events to license *(1.0)*.
+Each person can also turn on email to themselves under **Account**. Email needs SMTP settings, see
+[notifications.md](notifications.md).
+
+## 5. Vulnerability data
+
+**Admin → Vulnerability data** shows where the data comes from and whether blocking is on.
+
+- **OSV.dev** (default) needs internet access from the server.
+- **Local** (`SBOMINATOR_OSV_SOURCE=local`) works offline. A separate machine with internet downloads OSV data and
+  uploads it to Nexus or Artifactory; the server imports it with `osv-sync`, for example nightly. The page shows
+  the number of records per ecosystem and when they were imported, and warns when nothing has been imported.
+  See [vulnerability-data.md](vulnerability-data.md).
+
+Blocking on vulnerabilities is off by default. Turn it on with `SBOMINATOR_BLOCK_ON_SEVERITY` or
+`SBOMINATOR_BLOCK_ON_CVSS`, only if your organisation wants SBOMinator, rather than the build system, to stop
+builds for vulnerabilities.
+
+## 6. The licence policy (1.0)
+
+Licences are always read and shown. The policy that stops builds for licences that are not approved is off by
+default (`SBOMINATOR_LICENCE_POLICY`). Turning it on blocks every build whose licences nobody has approved, so
+agree with the license role first, and let them approve the licences in use on the **Licences** page before you
+turn it on. The page warns when the policy is on with licences in use that are not approved.
+
+## 7. Watching the system
+
+| What | Where |
+| --- | --- |
+| Is it up? | `GET /healthz` on the API and the web interface answers `{"ok": true, "version": "…"}` |
+| Queue of received SBOMs | **Admin → Processing**: received, waiting and failed jobs. A failed job has given up after 5 attempts; the worker log says why |
+| Group sync, vulnerability data, notifications | Their sections on **Admin** show the last run and any error |
+| Metrics *(1.0)* | Prometheus format: verdicts, latency, queue length |
+| Logs | `docker compose logs -f api web worker`, or `kubectl logs` |
+
+Builds pass when SBOMinator cannot be reached (the CI examples treat it as a skipped check), so an outage does
+not stop development, but builds go unchecked while it lasts. Alert on `/healthz`.
+
+## 8. Moving and keeping decisions
+
+**Admin → Export and import decisions** downloads every decision as a JSON file, and imports one. Use it to move
+decisions between installations, to keep them in git, or as an extra backup. An import creates or updates what it
+lists and leaves everything else unchanged.
+
+Backups of the whole database, restore, and upgrades are in [install.md](install.md), parts 9 and 10.
+
+## 9. When something is wrong
+
+Start with the logs and the **Admin** page, then the troubleshooting table in
+[install.md, part 12](install.md#12-troubleshooting). Report bugs with the *Bug report* form on GitHub, and
+security problems privately as [SECURITY.md](../../SECURITY.md) says.

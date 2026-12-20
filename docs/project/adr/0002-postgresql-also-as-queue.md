@@ -1,17 +1,21 @@
-# ADR 0002: PostgreSQL as the database and the job queue
+# ADR 0002: PostgreSQL som databas och jobbkö
 
-**Status:** Accepted
+**Status:** Antagen
 
-## Context
+## Sammanhang
 
-Decisions, the register, history and the audit log are relational and need transactions. Registration is moved to a worker ([0003](0003-read-only-verdict-and-worker.md)), which needs a queue. Operations should not need to run more than one stateful service.
+Beslut, register, historik och granskningslogg är relationella och kräver transaktioner. Registreringen flyttas
+till en worker ([0003](0003-read-only-verdict-and-worker.md)), som behöver en kö. Driften ska inte behöva drifta mer
+än en tjänst med tillstånd.
 
-## Decision
+## Beslut
 
-Use PostgreSQL (16 or later) for all data, and as the job queue: a table `ingest_jobs` read with `FOR UPDATE SKIP LOCKED` and woken by `LISTEN/NOTIFY`.
+PostgreSQL (16 eller senare) används för all data och som jobbkö: en tabell `ingest_jobs` som läses med
+`FOR UPDATE SKIP LOCKED` och väcks med `LISTEN/NOTIFY`.
 
-## Consequences
+## Konsekvenser
 
-- One stateful service to back up and monitor (NFR-12, NFR-14).
-- A job and its result are committed in the same transaction, so a job is done exactly once.
-- At very high volumes a dedicated queue could be needed. The load test shows about 5,900 dependencies per second per worker, far above the design target.
+- En tjänst med tillstånd att säkerhetskopiera och övervaka (NFR-12, NFR-14).
+- Ett jobb och dess resultat sparas i samma transaktion, så ett jobb utförs exakt en gång.
+- Vid mycket stora volymer kan en separat kö behövas. Lasttestet visar ungefär 5 900 beroenden per sekund och
+  worker, långt över designmålet.

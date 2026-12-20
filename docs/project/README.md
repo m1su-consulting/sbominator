@@ -1,15 +1,18 @@
-# Project documents
+# Projektdokument
 
-SBOMinator documented the way a commissioned project would be: each role delivers a document, and the ordering
-party approves it before the next step starts.
+*English: [docs/en/project/README.md](../en/project/README.md)*
 
-| Step | Role | Document | Status |
+SBOMinator dokumenterat som ett beställt projekt: varje roll levererar ett dokument, och beställaren godkänner det
+innan nästa steg börjar.
+
+| Steg | Roll | Dokument | Status |
 | --- | --- | --- | --- |
-| 1 | Ordering party | [Order](01-order.md) | Approved 2026-12-20 |
-| 2 | Requirements analyst | [Requirements specification](02-requirements.md) with acceptance criteria | Approved 2026-12-20 |
-| 3 | IT architect | [Solution architecture and security analysis](03-solution-architecture.md) | Approved 2026-12-20 |
-| 4 | Software architect | [System architecture](04-system-architecture.md), [decision records](adr/README.md), [API specification](openapi.json) | Approved 2026-12-20 |
-| 5 | Development and test | [Test plan](05-test-plan.md) traced to the requirements | Approved 2026-12-20 |
-| 6 | Documentation specialist | [Documentation plan](06-documentation.md), [user guide](../user-guide.md), [administrator guide](../admin-guide.md) | Draft for review |
-| 7 | Operations and maintenance | Handover and maintenance plan | Not started |
-| 8 | Ordering party | Acceptance, then version 1.0.0 | Not started |
+| 1 | Beställare | [Beställning](01-order.md) | Godkänd 2026-12-20 |
+| 2 | Kravställare | [Kravspecifikation](02-requirements.md) med acceptanskriterier | Godkänd 2026-12-20 |
+| 3 | IT-arkitekt | [Lösningsarkitektur och säkerhetsanalys](03-solution-architecture.md) | Godkänd 2026-12-20 |
+| 4 | Mjukvaruarkitekt | [Systemarkitektur](04-system-architecture.md), [beslutsposter](adr/README.md), [API-specifikation](openapi.json) | Godkänd 2026-12-20 |
+| 5 | Utveckling och test | [Testplan](05-test-plan.md) spårad mot kraven | Godkänd 2026-12-20 |
+| 6 | Dokumentationsspecialist | [Dokumentationsplan](06-documentation.md), [användarhandbok](../user-guide.md), [administratörshandbok](../admin-guide.md) | För granskning |
+| 7 | Senior utvecklare | Kodgranskning mot krav och arkitektur: prestanda, förvaltningsbarhet, fynd och rättningar | Ej påbörjad |
+| 8 | Drift och förvaltning | Överlämning och förvaltningsplan | Ej påbörjad |
+| 9 | Beställare | Acceptans, därefter version 1.0.0 | Ej påbörjad |

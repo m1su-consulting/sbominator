@@ -1,17 +1,20 @@
-# ADR 0003: A read-only verdict, with registration in a worker
+# ADR 0003: Ett svar som bara läser, med registrering i en worker
 
-**Status:** Accepted
+**Status:** Antagen
 
-## Context
+## Sammanhang
 
-The verdict must be fast (NFR-1). Unknown dependencies are allowed until someone blocks them (FR-3), so the verdict does not need them in the database first.
+Svaret måste vara snabbt (NFR-1). Okända beroenden tillåts tills någon blockerar dem (FR-3), så svaret behöver
+inte ha dem i databasen först.
 
-## Decision
+## Beslut
 
-`POST /api/v1/sbom` runs a handful of read-only queries, stores the parsed SBOM as one job and answers. A worker then registers packages, versions, the submission and its history, and looks up vulnerabilities.
+`POST /api/v1/sbom` kör ett fåtal frågor som bara läser, sparar den tolkade SBOM:en som ett jobb och svarar. En
+worker registrerar sedan paket, versioner, inskickningen och dess historik, och slår upp sårbarheter.
 
-## Consequences
+## Konsekvenser
 
-- The verdict does not wait for writes or for OSV (NFR-4). It takes about 10–70 ms.
-- The register is a few seconds behind the verdict. `?wait_for_vulnerabilities=true` waits when needed, for example in tests.
-- Workers scale on their own: `--scale worker=3` or more replicas.
+- Svaret väntar inte på skrivningar eller på OSV (NFR-4). Det tar ungefär 10–70 ms.
+- Registret ligger några sekunder efter svaret. `?wait_for_vulnerabilities=true` väntar när det behövs, till
+  exempel i tester.
+- Workers skalas för sig: `--scale worker=3` eller fler repliker.

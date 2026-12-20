@@ -1,17 +1,21 @@
-# ADR 0001: Python and FastAPI for the service
+# ADR 0001: Python och FastAPI för tjänsten
 
-**Status:** Accepted
+**Status:** Antagen
 
-## Context
+## Sammanhang
 
-The order asks for established technology that can be maintained with common skills (01, Constraints). The system parses SBOMs, compares versions in many ecosystems and serves an API and a simple UI.
+Beställningen kräver etablerad teknik som kan förvaltas med vanlig kompetens (01, Ramar). Systemet tolkar
+SBOM:er, jämför versioner i många ekosystem och tillhandahåller ett API och ett enkelt gränssnitt.
 
-## Decision
+## Beslut
 
-Write the service in Python (3.11 or later; the image uses 3.13) with FastAPI (API and UI), SQLAlchemy 2 (database access), Alembic (migrations) and Jinja templates (UI). Version ranges use `univers` and package URLs use `packageurl-python`, which already handle the ecosystems' version rules.
+Tjänsten skrivs i Python (3.11 eller senare; avbildningen använder 3.13) med FastAPI (API och gränssnitt),
+SQLAlchemy 2 (databasåtkomst), Alembic (migreringar) och Jinja-mallar (gränssnitt). Versionsintervall hanteras av
+`univers` och package URL:er av `packageurl-python`, som redan kan ekosystemens versionsregler.
 
-## Consequences
+## Konsekvenser
 
-- Python is widely known, and the libraries for purls and version ranges exist only at this quality in Python.
-- FastAPI gives an OpenAPI description of the API for free (the API specification, [openapi.json](../openapi.json)).
-- Raw speed is lower than in a compiled language. The verdict path is kept short instead ([0003](0003-read-only-verdict-and-worker.md)), and it meets NFR-1 and NFR-2.
+- Python är välkänt, och biblioteken för purl:er och versionsintervall finns bara i den här kvaliteten i Python.
+- FastAPI ger en OpenAPI-beskrivning av API:et på köpet (API-specifikationen, [openapi.json](../openapi.json)).
+- Rå hastighet är lägre än i ett kompilerat språk. Svarsvägen hålls i stället kort
+  ([0003](0003-read-only-verdict-and-worker.md)), och den uppfyller NFR-1 och NFR-2.

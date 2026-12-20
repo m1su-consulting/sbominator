@@ -1,35 +1,44 @@
-# ADR 0013: Four roles that can be combined
+# ADR 0013: Fyra roller som kan kombineras
 
-**Status:** Accepted (decided by the ordering party, 2026-12-20). Replaces the role part of [ADR 0008](0008-identity-and-group-links.md).
+**Status:** Antagen (beslutad av beställaren 2026-12-20). Ersätter rolldelen av
+[ADR 0008](0008-identity-and-group-links.md).
 
-## Context
+## Sammanhang
 
-Version 0.9 has two roles, owner and reporter, plus an admin flag. Licence decisions (FR-60 to FR-66) are usually made by architects or legal, not by the security staff who allow and block dependencies. One "owner" role cannot tell the two apart (01, Scope; FR-30).
+Version 0.9 har två roller, owner och reporter, plus en admin-flagga. Licensbeslut (FR-60 till FR-66) fattas
+oftast av arkitekter eller jurister, inte av säkerhetspersonalen som tillåter och blockerar beroenden. En enda
+owner-roll kan inte skilja dem åt (01, Omfattning; FR-30).
 
-## Decision
+## Beslut
 
-There are four roles:
+Det finns fyra roller:
 
-| Role | May |
+| Roll | Får |
 | --- | --- |
-| **security** | Allow and block dependencies, manage namespace and range rules, receive security notices |
-| **license** | Approve and forbid licences, globally or per project path, on the Licences page; receive licence notices |
-| **read** | Read everything, change nothing |
-| **admin** | Manage users, group links, API keys and settings. Makes no allow, block or licence decision |
+| **security** | Tillåta och blockera beroenden, hantera namespace- och intervallregler, få säkerhetsnotiser |
+| **license** | Godkänna och förbjuda licenser, globalt eller per projektsökväg, på licenssidan; få licensnotiser |
+| **read** | Läsa allt, ändra inget |
+| **admin** | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut om att tillåta, blockera eller godkänna licenser |
 
-- Each group link gives one role. A user gets every role that their groups are linked to, so a user in both the security and the license groups may do both.
-- Every signed-in user can read; read is the role for those who need nothing more.
-- Notices go to the roles they concern: dependency and vulnerability events to security, licence events to license, administrative events to admin.
-- The built-in `root` account has all four roles.
+- Varje gruppkoppling ger en roll. En användare får alla roller som hens grupper är kopplade till, så en användare
+  i både security- och license-gruppen får göra båda.
+- Alla inloggade användare kan läsa; read är rollen för den som inte behöver mer.
+- Notiser går till de roller de gäller: händelser om beroenden och sårbarheter till security, licenshändelser till
+  license, administrativa händelser till admin.
+- Det inbyggda `root`-kontot har alla fyra rollerna.
 
-## Migration
+## Migrering
 
-- A database migration turns owner into security, reporter into read, and the admin flag into the admin role. Group links are converted the same way.
-- `owner` and `reporter` are accepted as old names in group links, the CLI and the API until 2.0, and are logged as deprecated.
-- After the upgrade every user has the same rights as before (FR-35). The upgrade test in CI checks this.
+- En databasmigrering gör om owner till security, reporter till read, och admin-flaggan till admin-rollen.
+  Gruppkopplingar görs om på samma sätt.
+- `owner` och `reporter` accepteras som gamla namn i gruppkopplingar, kommandoraden och API:et fram till 2.0, och
+  loggas som föråldrade.
+- Efter uppgraderingen har varje användare samma rättigheter som förut (FR-35). Uppgraderingstestet i CI
+  kontrollerar det.
 
-## Consequences
+## Konsekvenser
 
-- Licence decisions can be given to people who are not security staff, without giving them dependency decisions.
-- Rights are checked per role, not by a rank, so code that asked "owner or better" must ask for the specific role.
-- The old names are part of the stability promise and can only be removed in 2.0.
+- Licensbeslut kan ges till personer som inte är säkerhetspersonal, utan att de får besluta om beroenden.
+- Rättigheter kontrolleras per roll, inte efter rang, så kod som frågade "owner eller bättre" måste fråga efter den
+  specifika rollen.
+- De gamla namnen ingår i stabilitetslöftet och kan bara tas bort i 2.0.

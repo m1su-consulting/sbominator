@@ -1,17 +1,19 @@
-# ADR 0007: Vulnerability data from OSV, also offline
+# ADR 0007: Sårbarhetsdata från OSV, även offline
 
-**Status:** Accepted
+**Status:** Antagen
 
-## Context
+## Sammanhang
 
-Vulnerabilities must be shown (FR-50) also without internet (NFR-9). Blocking on them is optional (FR-53).
+Sårbarheter måste visas (FR-50), även utan internet (NFR-9). Blockering på dem är valfri (FR-53).
 
-## Decision
+## Beslut
 
-Use OSV as the only source, either through its API or through a local copy imported from OSV's per-ecosystem zip files. A separate command (`osv-download`, `osv-upload`) copies the files to a Nexus or Artifactory raw repository from a machine with internet. It needs no database.
+OSV används som enda källa, antingen via dess API eller via en lokal kopia som importeras från OSV:s zip-filer per
+ekosystem. Ett separat kommando (`osv-download`, `osv-upload`) kopierar filerna till ett raw-repository i Nexus
+eller Artifactory från en dator med internet. Det behöver ingen databas.
 
-## Consequences
+## Konsekvenser
 
-- One source with all major ecosystems and CVSS scores.
-- The air-gapped flow needs one scheduled job on the outside.
-- Blocking on vulnerabilities is off by default. Many organisations do that in the build system.
+- En källa med alla stora ekosystem och CVSS-poäng.
+- Flödet utan internet kräver ett schemalagt jobb på utsidan.
+- Blockering på sårbarheter är avstängd som standard. Många organisationer gör det i byggsystemet.

@@ -1,152 +1,169 @@
-# 5. Test plan
+# SBOMinator – Testplan
 
-**Role:** Development and test · **Status:** Draft for review, 2026-12-20 · **Based on:** [02 Requirements](02-requirements.md), [04 System architecture](04-system-architecture.md)
-
-This plan says how each requirement is verified, links it to the tests that do it, and names the tests still
-missing for 1.0.0. The acceptance in step 8 uses the test report this plan describes.
-
-## 1. Test levels
-
-| Level | What it covers | Where it runs | When |
-| --- | --- | --- | --- |
-| Unit and integration | Parsing, decisions, API, UI, roles, notices, OSV, configuration. Real PostgreSQL, HTTP calls to Keycloak, LDAP, Nexus and OSV replaced by fakes | `pytest` in `tests/`, job *CI* | Every push and pull request |
-| Coverage | At least 90 % of the code is run by the tests | `pytest --cov`, job *CI* | Every push and pull request |
-| Schema | The migrations match the data model | `alembic check`, job *CI* | Every push and pull request |
-| API specification | `docs/project/openapi.json` matches the code | `tests/test_openapi_doc.py` | Every push and pull request |
-| Upgrade | An installation made with every release since 0.1.0 keeps its users, keys, decisions and history after upgrading | `scripts/upgrade_check.py`, job *Upgrade* | Pushes to main, and pull requests that touch migrations, models, the API or the CLI |
-| End to end | The whole stack with real Keycloak, Samba AD and Nexus: SSO roles, group sync, nested AD groups, disabled accounts, vulnerabilities through the Nexus mirror | `e2e/run.py`, job *End-to-end* | Pushes to main, pull requests that change code, and weekly |
-| Image | The image builds for amd64 and arm64, starts against PostgreSQL and gives a verdict | Smoke test, job *Docker image* | Every pull request, main and release tags |
-| Code scanning | Security problems in the code, with accepted findings listed in `.github/codeql/accepted-alerts.toml` | CodeQL, job *CodeQL* | Every pull request and weekly |
-| Load | Throughput and p99 latency of the verdict | `scripts/loadtest.py` | Before each minor release, and before 1.0.0 |
-| Manual | Installation by the docs, restore drill, keyboard and screen reader use | A person, following section 5 | Before 1.0.0 |
-
-## 2. Environments
-
-| Environment | Used for |
+| | |
 | --- | --- |
-| GitHub Actions, Ubuntu, PostgreSQL 16 service | Unit, integration, schema, upgrade, image |
-| GitHub Actions with Docker Compose (`demo/` plus `e2e/`) | End to end |
-| kind (Kubernetes in Docker) in GitHub Actions | Helm chart, once it exists (NFR-7, NFR-17) |
-| One Linux server, 4 vCPU, 8 GB, PostgreSQL on the same host | Load test (NFR-1 to NFR-3) |
-| A network with no internet access | Offline installation (NFR-9), before 1.0.0 |
+| Steg | 5 av 9 (utveckling och test) |
+| Status | Godkänd av beställaren 2026-12-20 |
+| Bygger på | [02 – Kravspecifikation](02-requirements.md), [04 – Systemarkitektur](04-system-architecture.md) |
+| Nästa | [06 – Dokumentation](06-documentation.md) |
 
-## 3. Entry and exit criteria
+*English: [docs/en/project/05-test-plan.md](../en/project/05-test-plan.md)*
 
-- **A pull request** may be merged when every job above that runs on pull requests is green.
-- **A release** may be made from main when every job, the upgrade and end-to-end jobs included, is green on that commit, and the CHANGELOG is updated.
-- **1.0.0** may be accepted (step 8) when:
-  - every *Must* requirement is met and verified by an automated test or a recorded manual test;
-  - every *Should* requirement is met, or the ordering party has accepted it as a known gap;
-  - no open bug of severity high or critical remains (section 6);
-  - the test report (section 7) is attached to the acceptance.
+Planen beskriver hur varje krav verifieras, kopplar det till testerna som gör det, och namnger de tester som
+fortfarande saknas till 1.0.0. Acceptansen i steg 9 använder testrapporten som planen beskriver.
 
-## 4. Traceability
+## 1. Testnivåer
 
-*Covered* means a test proves the acceptance criterion. *Gap* names the test to write; it is written together
-with the feature.
+| Nivå | Vad den täcker | Var den körs | När |
+| --- | --- | --- | --- |
+| Enhet och integration | Tolkning, beslut, API, gränssnitt, roller, notiser, OSV, konfiguration. Riktig PostgreSQL; HTTP-anrop till Keycloak, LDAP, Nexus och OSV ersatta med attrapper | `pytest` i `tests/`, jobbet *CI* | Varje push och pull request |
+| Täckning | Minst 90 % av koden körs av testerna | `pytest --cov`, jobbet *CI* | Varje push och pull request |
+| Schema | Migreringarna stämmer med datamodellen | `alembic check`, jobbet *CI* | Varje push och pull request |
+| API-specifikation | `docs/project/openapi.json` stämmer med koden | `tests/test_openapi_doc.py` | Varje push och pull request |
+| Uppgradering | En installation gjord med varje release sedan 0.1.0 behåller användare, nycklar, beslut och historik efter uppgradering | `scripts/upgrade_check.py`, jobbet *Upgrade* | Push till main, och pull requests som rör migreringar, modeller, API eller kommandorad |
+| End-to-end | Hela stacken med riktiga Keycloak, Samba AD och Nexus: SSO-roller, gruppsynk, nästlade AD-grupper, inaktiverade konton, sårbarheter via Nexus-spegeln | `e2e/run.py`, jobbet *End-to-end* | Push till main, pull requests som ändrar kod, och varje vecka |
+| Avbildning | Avbildningen byggs för amd64 och arm64, startar mot PostgreSQL och ger ett svar | Röktest, jobbet *Docker image* | Varje pull request, main och release-taggar |
+| Kodskanning | Säkerhetsproblem i koden, med accepterade fynd listade i `.github/codeql/accepted-alerts.toml` | CodeQL, jobbet *CodeQL* | Varje pull request och varje vecka |
+| Last | Genomströmning och p99-svarstid för svaret | `scripts/loadtest.py` | Före varje mindre release, och före 1.0.0 |
+| Manuell | Installation enligt dokumentationen, installation utan internet, återläsningsövning | En person, enligt avsnitt 5 | Före 1.0.0 |
 
-### Functional requirements
+## 2. Miljöer
 
-| Req | Verified by | State |
+| Miljö | Används för |
+| --- | --- |
+| GitHub Actions, Ubuntu, PostgreSQL 16 som tjänst | Enhet, integration, schema, uppgradering, avbildning |
+| GitHub Actions med Docker Compose (`demo/` och `e2e/`) | End-to-end |
+| kind (Kubernetes i Docker) i GitHub Actions | Helm-chartet, när det finns (NFR-7, NFR-17) |
+| En Linuxserver, 4 vCPU, 8 GB, PostgreSQL på samma värd | Lasttest (NFR-1 till NFR-3) |
+| Ett nät utan internetåtkomst | Installation utan internet (NFR-9), före 1.0.0 |
+
+## 3. Kriterier för start och avslut
+
+- **En pull request** får slås ihop när varje jobb ovan som körs på pull requests är grönt.
+- **En release** får göras från main när varje jobb, även uppgraderings- och end-to-end-jobben, är grönt på den
+  committen, och CHANGELOG är uppdaterad.
+- **1.0.0** får accepteras (steg 9) när:
+  - varje *Ska*-krav är uppfyllt och verifierat av ett automatiskt test eller ett dokumenterat manuellt test;
+  - varje *Bör*-krav är uppfyllt, eller beställaren har accepterat det som en känd lucka;
+  - inga öppna buggar med allvarlighetsgrad hög eller kritisk finns kvar (avsnitt 6);
+  - testrapporten (avsnitt 7) bifogas acceptansen.
+
+## 4. Spårbarhet
+
+*Täckt* betyder att ett test visar acceptanskriteriet. *Lucka* namnger testet som ska skrivas; det skrivs
+tillsammans med funktionen.
+
+### Funktionella krav
+
+| Krav | Verifieras av | Läge |
 | --- | --- | --- |
-| FR-1 | `test_parse`: `test_cyclonedx_json_flattens_nested_and_skips_root`, `test_cyclonedx_xml_and_pypi_normalisation`, `test_spdx_json`, `test_rejects_garbage`, `test_rejects_xml_entity_expansion` | Covered |
-| FR-1a | Gap: `test_spdx_tag_value` with a tag-value file from the SPDX examples | Gap |
-| FR-2 | `test_api`: `test_submit_registers_new_as_allowed`, `test_blocked_package_and_version_override`, `test_multipart_upload_and_bad_input`; image smoke test | Covered |
-| FR-3 | `test_unverified_until_someone_allows`, `test_submit_registers_new_as_allowed` | Covered |
-| FR-4 | `test_check_stores_nothing`, `test_check_without_a_key`, `test_check_can_require_a_key`, `test_anonymous_checks_are_rate_limited`, `test_check_only_stores_no_events` | Covered |
-| FR-5 | `test_policy_api::test_lookup_and_list` | Covered |
-| FR-6 | `test_ingest`: `test_verdict_first_then_worker_registers`, `test_older_sbom_processed_late_does_not_replace_newer`, `test_failed_job_is_retried_with_backoff` | Covered |
-| FR-10 | `test_blocked_package_and_version_override`, `test_owner_bulk_block_and_audit` | Covered |
-| FR-11 | `test_ranges` (all), `test_exact_version_rule_beats_range`, `test_version_ranges_from_the_rules_page` | Covered |
-| FR-12 | `test_namespaces`: `test_namespace_block_applies_to_known_and_unknown`, `test_most_specific_and_package_decision_win`; `test_block_a_package_before_it_is_seen_and_remove_rules` | Covered |
-| FR-13 | `test_inhouse` (all) | Covered |
-| FR-14 | `test_owner_bulk_block_and_audit`, `test_decisions_and_admin_changes_come_from_the_audit_log` | Covered |
-| FR-15 | `test_export_import_roundtrip`, `test_ui_import`, `test_in_house_in_export_import`, `test_namespaces_in_export_import`, `test_ranges_in_export_import` | Covered |
-| FR-20 | `test_live_filter_returns_only_the_results`, `test_reporter_can_view_and_filter_but_not_decide`, `test_namespace_block_shows_on_every_package_under_it` | Covered |
-| FR-21 | `test_rules_page` (all) | Covered |
-| FR-22 | `test_rules_form_suggests_what_is_in_the_database`, `test_only_owners_get_rule_suggestions` | Covered |
-| FR-23 | `test_project_pages_and_filters`, `test_history` (all) | Covered |
-| FR-30 | Today: `test_highest_role_wins_and_admin_is_separate`, `test_admin_without_owner_cannot_decide`, `test_reporters_see_rules_but_cannot_change_them`. Gap: `test_roles_combine_across_group_links`, `test_license_role_alone_cannot_decide_dependencies`, `test_read_role_gets_403_on_every_change` (walks every write route) | Gap |
-| FR-31 | `test_sso` (sign-in, groups, Keycloak, LDAP, AD); end to end `test_sso_roles`, `test_keycloak_group_sync`, `test_active_directory` | Covered |
-| FR-32 | `test_admin_manages_group_links`, `test_admin_group_link_and_bootstrap_admin_groups` | Covered |
-| FR-33 | `test_init_creates_root_once_without_a_password`, `test_root_signs_in_without_groups_even_with_local_login_off`, `test_root_cannot_be_deactivated_or_demoted` | Covered |
-| FR-34 | `test_requires_api_key`, `test_owner_creates_api_key_shown_once`, `test_admin_users_and_keys`, `test_create_user_and_key` | Covered |
-| FR-35 | Gap: the upgrade job seeds owners, reporters, admins and group links on 0.9.x and checks each has the same rights after the migration; `test_old_role_names_are_accepted` | Gap |
-| FR-40 | `test_notify`: `test_new_dependencies_once_per_package`, `test_project_becoming_blocked`, `test_new_vulnerability_on_a_version_in_use`, `test_decisions_and_admin_changes_come_from_the_audit_log`. Gap: licence events go to the license role | Partly |
-| FR-41 | `test_webhook_is_signed_and_batched`, `test_slack_and_teams_messages`, `test_email_to_a_list`, `test_rule_filters`, `test_failures_are_retried_later_without_losing_events` | Covered |
-| FR-42 | `test_reporters_get_no_notifications`, `test_owner_who_loses_the_role_stops_getting_email`. Gap: `test_notices_follow_role` (security gets dependency events, license gets licence events, read gets none) | Partly |
-| FR-50 | `test_osv` (all), `test_cvss` (all) | Covered |
-| FR-51 | `test_osv_local` (import, offline scan, sync); end to end `test_vulnerabilities_from_nexus` | Covered |
-| FR-52 | `test_download_to_a_folder_then_upload`, `test_mirror_to_nexus_and_sync_from_it`, `test_download_from_mirror_with_credentials` | Covered |
-| FR-53 | `test_block_on_cvss_is_off_by_default_and_can_be_turned_on`, `test_block_on_severity_and_override` | Covered |
-| FR-60 | Gap: `test_licences_read_from_cyclonedx_and_spdx` (ID, expression, free text) | Gap |
-| FR-61 | Gap: `test_licence_policy_off_changes_nothing`, `test_unapproved_licence_blocks_and_reason_names_it`, `test_each_licence_in_an_or_expression_must_be_approved` | Gap |
-| FR-62 | Gap: `test_allowed_package_with_unapproved_licence_is_blocked`, also for an allowed exact version | Gap |
-| FR-63 | Gap: `test_missing_licence_is_unknown`, `test_unknown_licence_can_be_approved_per_project` | Gap |
-| FR-64 | Gap: `test_most_specific_licence_rule_wins`, `test_check_with_project_uses_its_licence_rules` | Gap |
-| FR-65 | Gap: `test_licence_overview_counts_packages_and_projects` | Gap |
-| FR-66 | Gap: `test_projects_using_a_licence`, `test_filter_dependencies_by_licence`, `test_history_shows_when_a_licence_appeared` | Gap |
+| FR-1 | `test_parse`: `test_cyclonedx_json_flattens_nested_and_skips_root`, `test_cyclonedx_xml_and_pypi_normalisation`, `test_spdx_json`, `test_rejects_garbage`, `test_rejects_xml_entity_expansion` | Täckt |
+| FR-1a | Lucka: `test_spdx_tag_value` med en tag-value-fil från SPDX-exemplen | Lucka |
+| FR-2 | `test_api`: `test_submit_registers_new_as_allowed`, `test_blocked_package_and_version_override`, `test_multipart_upload_and_bad_input`; röktest av avbildningen | Täckt |
+| FR-3 | `test_unverified_until_someone_allows`, `test_submit_registers_new_as_allowed` | Täckt |
+| FR-4 | `test_check_stores_nothing`, `test_check_without_a_key`, `test_check_can_require_a_key`, `test_anonymous_checks_are_rate_limited`, `test_check_only_stores_no_events` | Täckt |
+| FR-5 | `test_policy_api::test_lookup_and_list` | Täckt |
+| FR-6 | `test_ingest`: `test_verdict_first_then_worker_registers`, `test_older_sbom_processed_late_does_not_replace_newer`, `test_failed_job_is_retried_with_backoff` | Täckt |
+| FR-10 | `test_blocked_package_and_version_override`, `test_owner_bulk_block_and_audit` | Täckt |
+| FR-11 | `test_ranges` (alla), `test_exact_version_rule_beats_range`, `test_version_ranges_from_the_rules_page` | Täckt |
+| FR-12 | `test_namespaces`: `test_namespace_block_applies_to_known_and_unknown`, `test_most_specific_and_package_decision_win`; `test_block_a_package_before_it_is_seen_and_remove_rules` | Täckt |
+| FR-13 | `test_inhouse` (alla) | Täckt |
+| FR-14 | `test_owner_bulk_block_and_audit`, `test_decisions_and_admin_changes_come_from_the_audit_log` | Täckt |
+| FR-15 | `test_export_import_roundtrip`, `test_ui_import`, `test_in_house_in_export_import`, `test_namespaces_in_export_import`, `test_ranges_in_export_import` | Täckt |
+| FR-20 | `test_live_filter_returns_only_the_results`, `test_reporter_can_view_and_filter_but_not_decide`, `test_namespace_block_shows_on_every_package_under_it` | Täckt |
+| FR-21 | `test_rules_page` (alla) | Täckt |
+| FR-22 | `test_rules_form_suggests_what_is_in_the_database`, `test_only_owners_get_rule_suggestions` | Täckt |
+| FR-23 | `test_project_pages_and_filters`, `test_history` (alla) | Täckt |
+| FR-30 | I dag: `test_highest_role_wins_and_admin_is_separate`, `test_admin_without_owner_cannot_decide`, `test_reporters_see_rules_but_cannot_change_them`. Lucka: `test_roles_combine_across_group_links`, `test_license_role_alone_cannot_decide_dependencies`, `test_read_role_gets_403_on_every_change` (går igenom varje skrivande route) | Lucka |
+| FR-31 | `test_sso` (inloggning, grupper, Keycloak, LDAP, AD); end-to-end `test_sso_roles`, `test_keycloak_group_sync`, `test_active_directory` | Täckt |
+| FR-32 | `test_admin_manages_group_links`, `test_admin_group_link_and_bootstrap_admin_groups` | Täckt |
+| FR-33 | `test_init_creates_root_once_without_a_password`, `test_root_signs_in_without_groups_even_with_local_login_off`, `test_root_cannot_be_deactivated_or_demoted` | Täckt |
+| FR-34 | `test_requires_api_key`, `test_owner_creates_api_key_shown_once`, `test_admin_users_and_keys`, `test_create_user_and_key` | Täckt |
+| FR-35 | Lucka: uppgraderingsjobbet lägger in owners, reporters, admins och gruppkopplingar på 0.9.x och kontrollerar att alla har samma rättigheter efter migreringen; `test_old_role_names_are_accepted` | Lucka |
+| FR-40 | `test_notify`: `test_new_dependencies_once_per_package`, `test_project_becoming_blocked`, `test_new_vulnerability_on_a_version_in_use`, `test_decisions_and_admin_changes_come_from_the_audit_log`. Lucka: licenshändelser går till license-rollen | Delvis |
+| FR-41 | `test_webhook_is_signed_and_batched`, `test_slack_and_teams_messages`, `test_email_to_a_list`, `test_rule_filters`, `test_failures_are_retried_later_without_losing_events` | Täckt |
+| FR-42 | `test_reporters_get_no_notifications`, `test_owner_who_loses_the_role_stops_getting_email`. Lucka: `test_notices_follow_role` (security får beroendehändelser, license får licenshändelser, read får inga) | Delvis |
+| FR-50 | `test_osv` (alla), `test_cvss` (alla) | Täckt |
+| FR-51 | `test_osv_local` (import, skanning offline, synk); end-to-end `test_vulnerabilities_from_nexus` | Täckt |
+| FR-52 | `test_download_to_a_folder_then_upload`, `test_mirror_to_nexus_and_sync_from_it`, `test_download_from_mirror_with_credentials` | Täckt |
+| FR-53 | `test_block_on_cvss_is_off_by_default_and_can_be_turned_on`, `test_block_on_severity_and_override` | Täckt |
+| FR-60 | Lucka: `test_licences_read_from_cyclonedx_and_spdx` (ID, uttryck, fritext) | Lucka |
+| FR-61 | Lucka: `test_licence_policy_off_changes_nothing`, `test_unapproved_licence_blocks_and_reason_names_it`, `test_each_licence_in_an_or_expression_must_be_approved` | Lucka |
+| FR-62 | Lucka: `test_allowed_package_with_unapproved_licence_is_blocked`, även för en tillåten exakt version | Lucka |
+| FR-63 | Lucka: `test_missing_licence_is_unknown`, `test_unknown_licence_can_be_approved_per_project` | Lucka |
+| FR-64 | Lucka: `test_most_specific_licence_rule_wins`, `test_check_with_project_uses_its_licence_rules` | Lucka |
+| FR-65 | Lucka: `test_licence_overview_counts_packages_and_projects` | Lucka |
+| FR-66 | Lucka: `test_projects_using_a_licence`, `test_filter_dependencies_by_licence`, `test_history_shows_when_a_licence_appeared` | Lucka |
 
-### Non-functional requirements
+### Icke-funktionella krav
 
-| Req | Verified by | State |
+| Krav | Verifieras av | Läge |
 | --- | --- | --- |
-| NFR-1 | Load test: p99 220 ms at 300 dependencies (0.9.0). Repeat before 1.0.0, with `--max-p99-ms 500` | Covered, to repeat |
-| NFR-2 | Load test: 137 SBOMs per second on 4 vCPU (0.9.0). Repeat before 1.0.0 | Covered, to repeat |
-| NFR-3 | Gap: `scripts/loadtest.py --seed-size design` fills the database to the design target (02, section 1), then runs the NFR-1 test | Gap |
-| NFR-4 | `test_verdict_first_then_worker_registers`, `test_background_scan_after_submit_and_report` | Covered |
-| NFR-5 | `test_api_and_web_run_separately`. Gap: end to end with two API containers, one stopped during a load run, no errors | Partly |
-| NFR-6 | Gap: `tests/test_ci_examples.py` runs each example script against a server that times out, refuses, answers 503 and answers blocked; only blocked fails | Gap |
-| NFR-7 | Single server: image smoke test, end to end. Gap: Helm chart installed on kind in CI, then the smoke test against it | Partly |
-| NFR-8 | Image job builds amd64 and arm64 and starts the arm64 image under QEMU | Covered |
-| NFR-9 | `test_import_and_offline_scan`, end to end through Nexus. Manual: installation in a network with no internet (section 5) | Covered, manual to do |
-| NFR-10 | `test_security` (all), `test_csrf_required`, `test_redirects_stay_on_this_site`, `test_login_never_redirects_off_site`, `test_bad_tokens_are_rejected`; CodeQL green; security review of 0.9.0 | Covered |
-| NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`. Gap: `test_logs_hold_no_secrets` (captures every log line of a full run and searches for keys, passwords and tokens) | Partly |
-| NFR-12 | Gap: CI job that backs up a filled database, restores it into a new one and runs the upgrade check. Manual restore drill on both environments, timed against RTO 4 h | Gap |
-| NFR-13 | Upgrade job from every release since 0.1.0; `alembic check` | Covered |
-| NFR-14 | `/healthz` in `test_api_and_web_run_separately`. Gap: `test_metrics_endpoint` (Prometheus format, verdict counts and latency, queue length) | Partly |
-| NFR-15 | Upgrade job (public interfaces only), `test_api_specification_is_up_to_date`, `test_example_file_is_valid_and_complete` | Covered |
-| NFR-16 | After 1.0.0. Then: UC-3, UC-4 and UC-7 by keyboard only, with a screen reader; contrast check with axe | Later |
-| NFR-17 | Manual: a person follows the docs on a clean server and on kind/k3s | Manual to do |
-| NFR-18 | LICENSE and NOTICE in the repository. Gap: licence check of dependencies in CI (`pip-licenses`, fails on licences not compatible with Apache-2.0) | Partly |
-| NFR-19 | Review: issue templates and a CONTRIBUTING file exist (SECURITY.md exists; the other two do not yet) | To do |
+| NFR-1 | Lasttest: p99 220 ms vid 300 beroenden (0.9.0). Upprepas före 1.0.0, med `--max-p99-ms 500` | Täckt, upprepas |
+| NFR-2 | Lasttest: 137 SBOM:er per sekund på 4 vCPU (0.9.0). Upprepas före 1.0.0 | Täckt, upprepas |
+| NFR-3 | Lucka: `scripts/loadtest.py --seed-size design` fyller databasen till designmålet (02, avsnitt 1) och kör sedan NFR-1-testet | Lucka |
+| NFR-4 | `test_verdict_first_then_worker_registers`, `test_background_scan_after_submit_and_report` | Täckt |
+| NFR-5 | `test_api_and_web_run_separately`. Lucka: end-to-end med två API-containrar, där en stoppas under en lastkörning, utan fel | Delvis |
+| NFR-6 | Lucka: `tests/test_ci_examples.py` kör varje exempelskript mot en server som får timeout, vägrar anslutning, svarar 503 och svarar blocked; bara blocked fäller | Lucka |
+| NFR-7 | Single server: image smoke test, end to end. Lucka: Helm-chartet installeras på kind i CI, sedan röktestet mot det | Delvis |
+| NFR-8 | Avbildningsjobbet bygger amd64 och arm64 och startar arm64-avbildningen under QEMU | Täckt |
+| NFR-9 | `test_import_and_offline_scan`, end-to-end via Nexus. Manuellt: installation i ett nät utan internet (avsnitt 5) | Täckt, manuellt återstår |
+| NFR-10 | `test_security` (alla), `test_csrf_required`, `test_redirects_stay_on_this_site`, `test_login_never_redirects_off_site`, `test_bad_tokens_are_rejected`; CodeQL grönt; säkerhetsgranskning av 0.9.0 | Täckt |
+| NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`. Lucka: `test_logs_hold_no_secrets` (fångar varje loggrad i en hel körning och söker efter nycklar, lösenord och tokens) | Delvis |
+| NFR-12 | Lucka: CI-jobb som säkerhetskopierar en fylld databas, läser tillbaka den i en ny och kör uppgraderingskontrollen. Manuell återläsningsövning i båda miljöerna, tidtagen mot RTO 4 h | Lucka |
+| NFR-13 | Uppgraderingsjobb från varje release sedan 0.1.0; `alembic check` | Täckt |
+| NFR-14 | `/healthz` i `test_api_and_web_run_separately`. Lucka: `test_metrics_endpoint` (Prometheus-format, antal svar och svarstid, köns längd) | Delvis |
+| NFR-15 | Uppgraderingsjobbet (bara publika gränssnitt), `test_api_specification_is_up_to_date`, `test_example_file_is_valid_and_complete` | Täckt |
+| NFR-16 | Efter 1.0.0. Då: UC-3, UC-4 och UC-7 med enbart tangentbord, med skärmläsare; kontrastkontroll med axe | Senare |
+| NFR-17 | Manuellt: en person följer dokumentationen på en ren server och på kind/k3s | Manuellt återstår |
+| NFR-18 | LICENSE och NOTICE i repot. Lucka: licenskontroll av beroenden i CI (`pip-licenses`, fallerar på licenser som inte är förenliga med Apache-2.0) | Delvis |
+| NFR-19 | Granskning: ärendemallar och en CONTRIBUTING-fil finns (SECURITY.md finns; de andra två kommer i PR 46) | Återstår |
 
-## 5. Manual tests before 1.0.0
+## 5. Manuella tester före 1.0.0
 
-Each is recorded in the test report with date, version, who ran it and the result.
+Varje test dokumenteras i testrapporten med datum, version, vem som körde det och resultatet.
 
-1. **Single server installation.** A clean Ubuntu LTS server, following [install.md](../install.md) word for word, both with the bundled and an external database. Done when the first SBOM gets a verdict.
-2. **Kubernetes installation.** A clean kind or k3s cluster with an external PostgreSQL, following the Helm instructions. Same goal.
-3. **Offline installation.** A network with no internet. Images and OSV data come from an internal registry and Nexus. Done when a verdict and a vulnerability show.
-4. **Restore drill.** On each environment: take the nightly backup, delete the database, restore, and time it. Done when it takes under 4 hours and nothing is lost but changes since the backup.
-5. **SSO against the organisation's own Keycloak or AD**, if available, with the admin role linking real groups.
+1. **Installation på en enskild server.** En ren Ubuntu LTS-server, enligt [install.md](../install.md) ord för
+   ord, både med den medföljande och med en extern databas. Klart när den första SBOM:en får ett svar.
+2. **Installation i Kubernetes.** Ett rent kind- eller k3s-kluster med en extern PostgreSQL, enligt
+   Helm-instruktionerna. Samma mål.
+3. **Installation utan internet.** Ett nät utan internet. Avbildningar och OSV-data kommer från ett internt
+   register och Nexus. Klart när ett svar och en sårbarhet visas.
+4. **Återläsningsövning.** I båda miljöerna: ta nattens säkerhetskopia, radera databasen, läs tillbaka och ta tid.
+   Klart när det tar under 4 timmar och inget annat förlorats än ändringar sedan säkerhetskopian.
+5. **SSO mot organisationens egen Keycloak eller AD**, om sådan finns, där admin-rollen kopplar riktiga grupper.
 
-## 6. Bugs
+## 6. Buggar
 
-- Bugs are GitHub issues, labelled with a severity: *critical* (wrong verdict, data loss, security hole), *high* (a main task fails, no workaround), *medium* (a workaround exists), *low* (cosmetic).
-- A security hole is reported privately through GitHub's vulnerability reporting, as SECURITY.md says.
-- Every fixed bug gets a test that fails without the fix.
-- Critical and high bugs stop a release. Medium and low bugs may be released if listed in the release notes.
+- Buggar är ärenden på GitHub, märkta med en allvarlighetsgrad: *kritisk* (fel svar, dataförlust, säkerhetshål),
+  *hög* (en huvuduppgift fungerar inte, ingen väg runt), *medel* (det finns en väg runt), *låg* (kosmetisk).
+- Ett säkerhetshål rapporteras privat via GitHubs sårbarhetsrapportering, som SECURITY.md säger.
+- Varje rättad bugg får ett test som fallerar utan rättningen.
+- Kritiska buggar och buggar med hög allvarlighetsgrad stoppar en release. Buggar med medel eller låg allvarlighetsgrad får släppas
+  om de listas i release notes.
 
-## 7. Test report
+## 7. Testrapport
 
-For the acceptance (step 8) a report is written in `docs/project/test-report-1.0.0.md`. It holds:
+Inför acceptansen (steg 9) skrivs en rapport i `docs/project/test-report-1.0.0.md`. Den innehåller:
 
-- the commit and version tested, and links to the green CI runs;
-- this traceability table with every *Gap* turned into *Covered*, or accepted as a known gap by the ordering party;
-- the load test figures;
-- the results of the manual tests in section 5;
-- open bugs with their severity.
+- vilken commit och version som testats, och länkar till de gröna CI-körningarna;
+- spårbarhetstabellen ovan, där varje *Lucka* har blivit *Täckt* eller accepterats som känd lucka av beställaren;
+- siffrorna från lasttestet;
+- resultaten av de manuella testerna i avsnitt 5;
+- öppna buggar med deras allvarlighetsgrad.
 
-## 8. Summary of gaps
+## 8. Sammanfattning av luckorna
 
-New automated tests for 1.0.0, written together with the features they test:
+Nya automatiska tester till 1.0.0, som skrivs tillsammans med funktionerna de testar:
 
-- **Licences:** FR-60 to FR-66, 15 tests.
-- **Roles:** FR-30, FR-35 and FR-42, a role walk over every write route and a role check in the upgrade job.
-- **Operations:** NFR-6 (CI examples fail open), NFR-11 (no secrets in logs), NFR-12 (backup and restore job), NFR-14 (metrics).
-- **Kubernetes:** NFR-7 (Helm on kind in CI).
-- **Load and capacity:** NFR-3 (design-size database), NFR-5 (two API instances; the login throttle and the anonymous /check limit are kept per process today and must be shared through the database).
-- **Other:** FR-1a (SPDX tag-value), NFR-18 (dependency licence check).
+- **Licenser:** FR-60 till FR-66, 15 tester.
+- **Roller:** FR-30, FR-35 och FR-42, en genomgång av varje skrivande route per roll och en rollkontroll i
+  uppgraderingsjobbet.
+- **Drift:** NFR-6 (CI-exemplen släpper igenom), NFR-11 (inga hemligheter i loggar), NFR-12 (jobb för
+  säkerhetskopiering och återläsning), NFR-14 (mätvärden).
+- **Kubernetes:** NFR-7 (Helm på kind i CI).
+- **Last och kapacitet:** NFR-3 (databas i designmålets storlek), NFR-5 (två API-instanser; inloggningsspärren och
+  gränsen för anonyma /check räknas i dag per process och måste delas via databasen).
+- **Övrigt:** FR-1a (SPDX tag-value), NFR-18 (licenskontroll av beroenden).
 
-Manual tests: section 5, items 1 to 5.
+Manuella tester: avsnitt 5, punkt 1 till 5.
