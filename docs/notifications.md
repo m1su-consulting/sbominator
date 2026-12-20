@@ -1,36 +1,39 @@
-# Notifications
+# Notiser
 
-SBOMinator tells **owners** when something needs their attention. Reporters get no notifications.
+*English: [docs/en/notifications.md](en/notifications.md)*
 
-## What can be sent
+SBOMinator meddelar **owners** när något behöver deras uppmärksamhet. Reporters får inga notiser. Från version 1.0
+går notiser till rollerna de gäller: security får händelser om beroenden och sårbarheter, license får
+licenshändelser.
 
-| Event | When |
-|-------|------|
-| New dependencies | An SBOM contains packages nobody has seen before and no rule covers them. One notice per SBOM lists them. |
-| SBOM blocked | A project's SBOM goes from allowed to blocked. Nothing more is sent while it stays blocked. |
-| Vulnerabilities | A version used by a project (in its latest SBOM) gets a new known vulnerability. Filter by severity. |
-| Decisions | Someone allows or blocks a package, version, version range or namespace (also by policy import). |
-| Administration | Users, administrator rights, group sync blocks, API keys, group links and notification rules. Only for shared channels set up by an administrator. |
+## Vad som kan skickas
 
-Events that happen together, like 30 new dependencies in one SBOM or a scan that finds several
-vulnerabilities, go out as one message. Choose **every 15 minutes**, **hourly** or **daily** to collect
-events into a summary. The worker sends the messages. Nothing is sent on the API's verdict path, so the API
-stays fast.
+| Händelse | När |
+|----------|-----|
+| Nya beroenden | En SBOM innehåller paket som ingen sett förut och som ingen regel täcker. En notis per SBOM listar dem. |
+| SBOM blockerad | Ett projekts SBOM går från allowed till blocked. Inget mer skickas så länge den förblir blockerad. |
+| Sårbarheter | En version som ett projekt använder (i sin senaste SBOM) får en ny känd sårbarhet. Filtrera på allvarlighetsgrad. |
+| Beslut | Någon tillåter eller blockerar ett paket, en version, ett versionsintervall eller ett namespace (även via import av policy). |
+| Administration | Användare, administratörsrättigheter, spärrar från gruppsynk, API-nycklar, gruppkopplingar och notisregler. Bara för gemensamma kanaler som en administratör har satt upp. |
 
-## Shared channels (Admin page)
+Händelser som sker samtidigt, som 30 nya beroenden i en SBOM eller en skanning som hittar flera sårbarheter, skickas
+som ett meddelande. Välj **every 15 minutes**, **hourly** eller **daily** för att samla händelser i en
+sammanställning. Workern skickar meddelandena. Inget skickas på API:ets svarsväg, så API:et förblir snabbt.
 
-Administrators add rules under **Admin → Notifications**. A rule has a channel, which events it sends, and,
-optionally, which projects it covers (`acme/payments` covers `acme/payments/*`), the lowest vulnerability
-severity, and how often it sends. Use **Test** to send a sample message.
+## Gemensamma kanaler (sidan Admin)
 
-| Channel | Address |
-|---------|---------|
-| Slack | An [incoming webhook](https://api.slack.com/messaging/webhooks) URL (`https://hooks.slack.com/services/...`). |
-| Microsoft Teams | A Workflows webhook URL. In the channel: **... → Workflows → "Post to a channel when a webhook request is received"**. Messages are Adaptive Cards. |
-| Email | One or more addresses, separated by commas. Needs SMTP (below). |
-| Webhook | Any HTTPS URL. SBOMinator POSTs JSON (below) and signs it. |
+Administratörer lägger till regler under **Admin → Notifications**. En regel har en kanal, vilka händelser den
+skickar, och valfritt vilka projekt den täcker (`acme/payments` täcker `acme/payments/*`), lägsta allvarlighetsgrad
+för sårbarheter, och hur ofta den skickar. Använd **Test** för att skicka ett exempelmeddelande.
 
-### Webhook format
+| Kanal | Adress |
+|-------|--------|
+| Slack | En URL till en [incoming webhook](https://api.slack.com/messaging/webhooks) (`https://hooks.slack.com/services/...`). |
+| Microsoft Teams | En webhook-URL från Workflows. I kanalen: **... → Workflows → "Post to a channel when a webhook request is received"**. Meddelandena är Adaptive Cards. |
+| E-post | En eller flera adresser, separerade med kommatecken. Kräver SMTP (nedan). |
+| Webhook | Valfri HTTPS-URL. SBOMinator skickar JSON med POST (nedan) och signerar den. |
+
+### Webhook-format
 
 ```json
 {
@@ -45,33 +48,33 @@ severity, and how often it sends. Use **Test** to send a sample message.
 }
 ```
 
-`kind` is one of `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision` and `admin`. Each request
-carries `X-SBOMinator-Event` (the kinds in it) and `X-SBOMinator-Signature: sha256=<hex>`: the HMAC-SHA256 of
-the raw body with the rule's signing secret. The secret is shown once, when the rule is created. Check the
-signature with a constant-time compare before you trust the body.
+`kind` är en av `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision` och `admin`. Varje anrop har
+`X-SBOMinator-Event` (händelsetyperna i det) och `X-SBOMinator-Signature: sha256=<hex>`: HMAC-SHA256 av den råa
+bodyn med regelns signeringshemlighet. Hemligheten visas en gång, när regeln skapas. Kontrollera signaturen med en
+jämförelse i konstant tid innan du litar på bodyn.
 
-## Owners' own email (Account page)
+## Owners egen e-post (sidan Account)
 
-Owners can turn on email for themselves under **Account → Email notifications**, with the same filters.
-SSO users get mail at the address their identity provider sends; local users enter one. If someone stops
-being an owner, their notifications stop.
+Owners kan slå på e-post för sig själva under **Account → Email notifications**, med samma filter. SSO-användare
+får e-post till adressen som deras identitetsleverantör skickar; lokala användare anger en. Om någon slutar vara
+owner upphör deras notiser.
 
-## Delivery
+## Leverans
 
-* A failed delivery is retried later (after 2, 4, 8 ... up to 60 minutes) without losing or repeating
-  events. The error is shown next to the rule.
-* Paused rules start again from "now" when they are resumed.
-* Events are kept for `SBOMINATOR_NOTIFICATION_RETENTION_DAYS` (30).
+* En misslyckad leverans försöks igen senare (efter 2, 4, 8 ... upp till 60 minuter) utan att händelser förloras
+  eller upprepas. Felet visas bredvid regeln.
+* Pausade regler börjar om från "nu" när de återupptas.
+* Händelser sparas i `SBOMINATOR_NOTIFICATION_RETENTION_DAYS` dagar (30).
 
-## Settings
+## Inställningar
 
-| Variable | Default | |
-|----------|---------|---|
-| `SBOMINATOR_PUBLIC_URL` | empty | The address people open SBOMinator at, for links in messages. |
-| `SBOMINATOR_SMTP_HOST` / `_PORT` | empty / 587 | Mail server for email notifications. |
-| `SBOMINATOR_SMTP_USERNAME` / `_PASSWORD` | empty | Leave empty for a relay without sign-in. Put the password in a secret. |
-| `SBOMINATOR_SMTP_FROM` | the username | e.g. `SBOMinator <sbominator@example.com>`. |
-| `SBOMINATOR_SMTP_SECURITY` | `starttls` | `starttls`, `ssl` (port 465) or `none`. |
+| Variabel | Standard | |
+|----------|----------|---|
+| `SBOMINATOR_PUBLIC_URL` | tom | Adressen där man öppnar SBOMinator, för länkar i meddelanden. |
+| `SBOMINATOR_SMTP_HOST` / `_PORT` | tom / 587 | E-postserver för e-postnotiser. |
+| `SBOMINATOR_SMTP_USERNAME` / `_PASSWORD` | tom | Lämna tomt för en relä utan inloggning. Lägg lösenordet i en hemlighet. |
+| `SBOMINATOR_SMTP_FROM` | användarnamnet | t.ex. `SBOMinator <sbominator@example.com>`. |
+| `SBOMINATOR_SMTP_SECURITY` | `starttls` | `starttls`, `ssl` (port 465) eller `none`. |
 | `SBOMINATOR_NOTIFICATION_RETENTION_DAYS` | 30 | |
 
-In `config.toml` they are `public_url` and `[smtp] host`, `port`, and so on.
+I `config.toml` heter de `public_url` och `[smtp] host`, `port` och så vidare.
