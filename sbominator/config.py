@@ -141,6 +141,11 @@ class Settings(BaseSettings):
     # Block versions with a known vulnerability whose CVSS base score is at least this (0.1-10.0), e.g. 9.0.
     # Empty = off. Can be combined with block_on_severity: either one blocks.
     block_on_cvss: float | None = None
+    # POST /api/v1/check without an API key, e.g. for developers checking an SBOM from their own machine.
+    # It stores nothing. Set to true to require a key, as for every other endpoint.
+    check_requires_key: bool = False
+    # Calls to /check without a key, per minute and IP address (per process). 0 = no limit.
+    anonymous_check_per_minute: int = 60
     # PEM file with internal CAs to trust for every outgoing connection (SSO, Keycloak, LDAP, OSV mirror,
     # webhooks, email), in addition to the public ones.
     ca_bundle: str = ""

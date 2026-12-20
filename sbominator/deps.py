@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from sbominator.config import get_settings
 from sbominator.db import get_session
 from sbominator.models import ApiKey, KeyScope, Role, User
 import secrets
@@ -65,6 +66,32 @@ def api_client(
     if user is not None:
         return user
     raise HTTPException(401, "API key required (Authorization: Bearer <key> or X-API-Key)")
+
+
+_anonymous_checks = None
+
+
+def check_client(
+    request: Request,
+    session: DB,
+    user: Annotated[User | None, Depends(current_user_optional)],
+    authorization: Annotated[str | None, Header()] = None,
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> ApiKey | User | None:
+    """/check: a key or a browser session as usual, or nobody at all unless SBOMINATOR_CHECK_REQUIRES_KEY.
+    A wrong key is still refused; callers without one are rate limited per IP address."""
+    global _anonymous_checks
+    settings = get_settings()
+    if x_api_key or authorization or user is not None or settings.check_requires_key:
+        return api_client(session, user, authorization, x_api_key)
+    from sbominator.throttle import RateLimit
+
+    if _anonymous_checks is None or _anonymous_checks.limit != settings.anonymous_check_per_minute:
+        _anonymous_checks = RateLimit(settings.anonymous_check_per_minute)
+    if not _anonymous_checks.allow(request.client.host if request.client else "?"):
+        raise HTTPException(429, "Too many checks without an API key; try again in a minute or use a key",
+                            headers={"Retry-After": "60"})
+    return None
 
 
 def admin_api_key(client: Annotated[ApiKey | User, Depends(api_client)]) -> ApiKey:
