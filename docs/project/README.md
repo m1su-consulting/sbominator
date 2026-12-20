@@ -13,6 +13,6 @@ innan nästa steg börjar.
 | 4 | Mjukvaruarkitekt | [Systemarkitektur](04-system-architecture.md), [beslutsposter](adr/README.md), [API-specifikation](openapi.json) | Godkänd 2026-12-20 |
 | 5 | Utveckling och test | [Testplan](05-test-plan.md) spårad mot kraven | Godkänd 2026-12-20 |
 | 6 | Dokumentationsspecialist | [Dokumentationsplan](06-documentation.md), [användarhandbok](../user-guide.md), [administratörshandbok](../admin-guide.md) | För granskning |
-| 7 | Senior utvecklare | Kodgranskning mot krav och arkitektur: prestanda, förvaltningsbarhet, fynd och rättningar | Ej påbörjad |
+| 7 | Senior utvecklare | [Kodgranskning](07-code-review.md) mot krav och arkitektur: prestanda, förvaltningsbarhet, fynd och rättningar | För granskning |
 | 8 | Drift och förvaltning | Överlämning och förvaltningsplan | Ej påbörjad |
 | 9 | Beställare | Acceptans, därefter version 1.0.0 | Ej påbörjad |
