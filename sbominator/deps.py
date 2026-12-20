@@ -75,15 +75,14 @@ def check_client(
     request: Request,
     session: DB,
     user: Annotated[User | None, Depends(current_user_optional)],
-    authorization: Annotated[str | None, Header()] = None,
-    x_api_key: Annotated[str | None, Header()] = None,
 ) -> ApiKey | User | None:
     """/check: a key or a browser session as usual, or nobody at all unless SBOMINATOR_CHECK_REQUIRES_KEY.
     A wrong key is still refused; callers without one are rate limited per IP address."""
     global _anonymous_checks
     settings = get_settings()
-    if x_api_key or authorization or user is not None or settings.check_requires_key:
-        return api_client(session, user, authorization, x_api_key)
+    has_key = "x-api-key" in request.headers or "authorization" in request.headers
+    if has_key or user is not None or settings.check_requires_key:
+        return api_client(session, user, request.headers.get("authorization"), request.headers.get("x-api-key"))
     from sbominator.throttle import RateLimit
 
     if _anonymous_checks is None or _anonymous_checks.limit != settings.anonymous_check_per_minute:
