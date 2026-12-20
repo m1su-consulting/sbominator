@@ -50,6 +50,8 @@ class Role(str, enum.Enum):
 #: Role names from before 1.0, still accepted in group links, the command line and the API until 2.0 (FR-35).
 OLD_ROLE_NAMES = {"owner": Role.security, "reporter": Role.read}
 
+_DEPRECATED = {old: f"Role name '{old}' is deprecated and will stop working in 2.0; use '{new.value}'"
+               for old, new in OLD_ROLE_NAMES.items()}
 _log = logging.getLogger(__name__)
 
 
@@ -57,8 +59,7 @@ def parse_role(name: str) -> Role:
     """A role by name, also by its pre-1.0 name (logged as deprecated). Raises ValueError for anything else."""
     key = (name or "").strip().lower()
     if key in OLD_ROLE_NAMES:
-        _log.warning("Role name %r is deprecated and will stop working in 2.0; use %r", key,
-                     OLD_ROLE_NAMES[key].value)
+        _log.warning(_DEPRECATED[key])  # a fixed text: nothing from the caller goes into the log
         return OLD_ROLE_NAMES[key]
     return Role(key)
 
