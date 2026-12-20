@@ -8,12 +8,16 @@ import logging
 import signal
 import threading
 import time
+import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import psycopg
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from sbominator.config import get_settings
-from sbominator.db import session_scope
+from sbominator.db import get_engine, session_scope
 from sbominator.services import ingest
 
 log = logging.getLogger("sbominator.worker")
@@ -48,6 +52,23 @@ def _wait(conn: psycopg.Connection | None, seconds: float, stop: threading.Event
         return None
 
 
+@contextmanager
+def only_one(name: str) -> Iterator[bool]:
+    """Run a periodic job in one worker at a time: yields True to the worker that got the job, False to the rest.
+
+    A Postgres advisory lock on its own autocommit connection, so it is never left behind in the pool
+    and is released at once if the worker dies.
+    """
+    key = zlib.crc32(f"sbominator:{name}".encode())  # the same number in every process
+    with get_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        got = bool(conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": key}))
+        try:
+            yield got
+        finally:
+            if got:
+                conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": key})
+
+
 def run(stop: threading.Event | None = None) -> None:
     settings = get_settings()
     stop = stop or threading.Event()
@@ -64,13 +85,17 @@ def run(stop: threading.Event | None = None) -> None:
                 if settings.osv_enabled and time.monotonic() >= next_scan:
                     from sbominator.services.osv import scan
 
-                    scan(session)  # versions whose data is older than SBOMINATOR_OSV_MAX_AGE_HOURS
+                    with only_one("osv-scan") as mine:
+                        if mine:
+                            scan(session)  # versions whose data is older than SBOMINATOR_OSV_MAX_AGE_HOURS
                     next_scan = time.monotonic() + settings.worker_scan_interval_minutes * 60
                 if settings.group_sync and time.monotonic() >= next_group_sync:
                     from sbominator.services.groupsync import sync_all
 
                     next_group_sync = time.monotonic() + settings.group_sync_interval_minutes * 60
-                    sync_all(session)  # roles from Keycloak/AD; blocks people who left every linked group
+                    with only_one("group-sync") as mine:
+                        if mine:
+                            sync_all(session)  # roles from Keycloak/AD; blocks people who left every linked group
                 if time.monotonic() >= next_notify:
                     from sbominator.services import notify
 
@@ -78,10 +103,12 @@ def run(stop: threading.Event | None = None) -> None:
                     notify.dispatch(session)  # webhooks, Slack, Teams, email
                     if time.monotonic() >= next_prune:
                         next_prune = time.monotonic() + 3600
-                        notify.prune(session)
-                        from sbominator.services.evaluate import prune_history
+                        with only_one("prune") as mine:
+                            if mine:
+                                notify.prune(session)
+                                from sbominator.services.evaluate import prune_history
 
-                        prune_history(session)  # SBOMINATOR_HISTORY_RETENTION_DAYS
+                                prune_history(session)  # SBOMINATOR_HISTORY_RETENTION_DAYS
         except Exception:  # noqa: BLE001 - e.g. the database restarting; try again shortly
             log.exception("Worker loop failed")
             handled = 0

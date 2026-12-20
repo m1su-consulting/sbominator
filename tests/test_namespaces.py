@@ -1,9 +1,8 @@
-import json
 
 import pytest
 from sqlalchemy import select
 
-from sbominator.models import KeyScope, Package, Role, Status
+from sbominator.models import KeyScope, Package, Role
 from sbominator.security import create_api_key
 from sbominator.services.namespaces import covers, normalise_prefix
 from tests.conftest import fixture, login, make_user

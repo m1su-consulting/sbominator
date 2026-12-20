@@ -418,7 +418,8 @@ class ProjectDependency(Base):
     )
     first_seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
     last_seen_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
-    last_submission_id: Mapped[int] = mapped_column(ForeignKey("sbom_submissions.id", ondelete="CASCADE"))
+    last_submission_id: Mapped[int] = mapped_column(ForeignKey("sbom_submissions.id", ondelete="CASCADE"),
+                                                    index=True)
 
     project: Mapped[Project] = relationship()
     version: Mapped[PackageVersion] = relationship()
