@@ -458,7 +458,7 @@ def _set_package_status(session: Session, user: User, pkg: Package, status: Stat
 @router.post("/packages/review", dependencies=[CSRF])
 def bulk_review(
     request: Request, session: DB, user: Owner,
-    action: Annotated[str, Form()], ids: Annotated[list[int], Form()] = [], note: Annotated[str, Form()] = "",
+    action: Annotated[str, Form()], ids: Annotated[list[int] | None, Form()] = None, note: Annotated[str, Form()] = "",
     return_to: Annotated[str, Form()] = "/packages",
 ):
     if action not in ("allowed", "blocked"):
