@@ -91,6 +91,8 @@ jobs:
           kubectl -n "$NS" exec $API -- python -m sbominator.cli create-user ci-security --role security \
             --password ci-password-1234
           KEY=$(kubectl -n "$NS" exec $API -- python -m sbominator.cli create-api-key ci | tail -1)
+          echo "::add-mask::$KEY"
+          echo "KEY=$KEY" >> "$GITHUB_ENV"
           kubectl -n "$NS" exec $API -- env KEY="$KEY" python -c '
           import json, os, time, urllib.request
           bom = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6",
@@ -111,15 +113,18 @@ jobs:
 
       - name: "NFR-5: one API pod stops under load, no request fails"
         run: |
-          kubectl -n "$NS" run load --image=sbominator:ci --image-pull-policy=Never --restart=Never --command -- python -c '
-          import json, time, urllib.request
+          kubectl -n "$NS" run load --image=sbominator:ci --image-pull-policy=Never --restart=Never \
+            --env="KEY=$KEY" --command -- python -c '
+          import json, os, time, urllib.request
           bom = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6",
                             "components": [{"name": "lodash", "purl": "pkg:npm/lodash@4.17.21"}]}).encode()
           ok = failed = 0
           end = time.time() + 45
           while time.time() < end:
               try:
-                  req = urllib.request.Request("http://sbominator-api/api/v1/check?project=ci/helm", data=bom)
+                  # with a key, so the limit on anonymous checks (60 a minute) does not apply
+                  req = urllib.request.Request("http://sbominator-api/api/v1/check?project=ci/helm", data=bom,
+                                               headers={"Authorization": "Bearer " + os.environ["KEY"]})
                   json.load(urllib.request.urlopen(req, timeout=10))["verdict"]
                   ok += 1
               except Exception as e:
@@ -129,7 +134,7 @@ jobs:
           print(f"ok={ok} failed={failed}")
           raise SystemExit(1 if failed or ok < 100 else 0)
           '
-          kubectl -n "$NS" wait --for=condition=Ready pod/load --timeout=60s
+          kubectl -n "$NS" wait --for=jsonpath='{.status.phase}'=Running pod/load --timeout=60s
           sleep 10
           victim=$(kubectl -n "$NS" get pods -l app.kubernetes.io/component=api -o name | head -1)
           echo "Stopping $victim"
