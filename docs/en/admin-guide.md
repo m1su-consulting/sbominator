@@ -28,6 +28,8 @@ vault.
 
 ## 2. Users and roles
 
+![Admin: adding users with roles, creating API keys and linking groups to roles](../images/admin.png)
+
 ### With single sign-on
 
 People's roles come from their groups in Keycloak, Active Directory or another OpenID Connect provider. Under

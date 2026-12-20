@@ -58,6 +58,9 @@ håller den korrekt. Beställningen kräver dokumentation för båda miljöerna,
   dokumentationen i samma pull request och lägger till en rad i CHANGELOG (CONTRIBUTING.md säger det).
 - **Versionsmärkt:** en funktion som inte är släppt än märks med versionen den kommer i, till exempel *(1.0)*.
   Märkningen tas bort i releasen som för in den.
+- **Skärmbilder:** README och handböckerna har skärmbilder i `docs/images/`, som båda språken delar eftersom
+  gränssnittet är på engelska. De tas med demodatan (`scripts/demo_data.py`) i 1280 punkters bredd och dubbel
+  upplösning. En pull request som ändrar en sida märkbart tar om bilden av den.
 - **Inga hemligheter:** exemplen använder `example.com`, `acme` och platshållare för nycklar (`sbom_...`).
 
 ## 4. Release notes

@@ -58,6 +58,9 @@ Linux server (01, Constraints; NFR-17).
   same pull request, and adds a line to the CHANGELOG (CONTRIBUTING.md says so).
 - **Version-marked:** a feature not yet released is marked with the version it comes in, such as *(1.0)*. The
   marks are removed in the release that brings it.
+- **Screenshots:** the README and the guides have screenshots in `docs/images/`, shared by both languages since
+  the UI is in English. They are taken with the demo data (`scripts/demo_data.py`) at 1280 points wide and double
+  resolution. A pull request that changes a page noticeably retakes its picture.
 - **No secrets:** examples use `example.com`, `acme` and placeholder keys (`sbom_...`).
 
 ## 4. Release notes

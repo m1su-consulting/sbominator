@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- Screenshots in the README, the user guide and the administrator guide (`docs/images/`).
+- The demo data gives packages real licences, so the Licences page has something to show.
+
 ## [1.0.0-rc1] - 2026-12-20
 
 Release candidate for 1.0.0: everything planned for 1.0 except the last checks (load test against a full-size

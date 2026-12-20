@@ -48,6 +48,8 @@ En person kan ha flera roller, till exempel både security och license.
 | **History** | Varje beslut och administrativ ändring: vem, när och varför |
 | **Licences** | Licenser som används, vilka projekt och paket som använder dem, licensreglerna och vilka projekt policyn blockerar (eller skulle blockera) |
 
+![Dependencies: alla paket med typ, licens och status, filter och markering för beslut om flera på en gång](images/packages.png)
+
 ## 4. Besluta om beroenden (security)
 
 ### Vad som kan beslutas
@@ -72,6 +74,8 @@ bygge säger vilken regel som avgjorde, så att en utvecklare kan se varför ett
 För att besluta om många på en gång, kryssa i dem i listan på **Dependencies** och välj **Allow selected** eller
 **Block selected**.
 
+![Ett paket: beslutet, ett blockerat versionsintervall, projekten som använder det och versionerna med licens och sårbarheter](images/package.png)
+
 ### Lägga till en regel innan ett paket har setts
 
 På **Rules**, under *Block or allow*:
@@ -83,6 +87,8 @@ På **Rules**, under *Block or allow*:
 
 Regler tas bort på samma sida. På en paketsida kan du också lägga till versionsintervall och tillåta eller
 blockera en enskild version.
+
+![Rules: formuläret för att blockera eller tillåta, namespace-regler och paketbeslut](images/rules.png)
 
 ### Egen kod
 
@@ -110,6 +116,8 @@ Licenser läses från varje SBOM och sparas som beroenden, oavsett om licenspoli
 **Licenspolicyn** är avstängd som standard. Titta på översikten på **Licences** innan den slås på: varje licens som
 används, hur många paket och projekt som använder den, och vilka byggen som skulle blockeras.
 
+![Licences: med policyn avstängd visas vilka projekt som skulle blockeras, och varje licens som används](images/licenses.png)
+
 Med policyn på fungerar licenser tvärtom mot beroenden:
 
 - **En licens är godkänd först när någon har godkänt den.** En licens som ingen har godkänt stoppar bygget.
@@ -132,6 +140,10 @@ commit och en länk till pipelinen. Öppna en för att se beroendena vid tillfä
 före den på samma gren.
 
 **History** listar varje beslut och administrativ ändring med vem, när och skälet.
+
+![Ett projekt: beroendena i den senaste SBOM:en med status och sårbarheter](images/project.png)
+
+![En SBOM i historiken: vad som ändrats sedan föregående SBOM på samma gren, och beroendena vid tillfället](images/submission.png)
 
 ## 8. Notiser
 
