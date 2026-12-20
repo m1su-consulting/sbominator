@@ -41,12 +41,14 @@
 
 <div class="card flush">
   <h2>SBOM history</h2>
-  <p class="muted" style="padding:0 20px">Counts and verdict as they were when each SBOM arrived.</p>
+  <p class="muted" style="padding:0 20px">Each SBOM as it was when it arrived. Open one to see every dependency and what changed since the one before.</p>
   <table>
-    <thead><tr><th>Received</th><th>Format</th><th class="num">Deps</th><th class="num">New</th><th class="num">Blocked</th><th>Verdict</th></tr></thead>
+    <thead><tr><th>Received</th><th>Branch</th><th>Commit</th><th class="num">Deps</th><th class="num">New</th><th class="num">Blocked</th><th>Verdict</th></tr></thead>
     <tbody>
     {% for x in submissions %}
-      <tr><td class="muted">{{ x.received_at|dt }}</td><td class="muted">{{ x.format }} {{ x.spec_version }}</td>
+      <tr><td><a href="/projects/{{ project.id }}/submissions/{{ x.id }}">{{ x.received_at|dt }}</a></td>
+          <td class="mono">{{ x.ref }}</td>
+          <td class="mono">{% if x.pipeline_url %}<a href="{{ x.pipeline_url }}" target="_blank" rel="noopener noreferrer" title="Open the CI job">{{ x.commit_sha[:10] or 'pipeline' }}</a>{% else %}{{ x.commit_sha[:10] }}{% endif %}</td>
           <td class="num">{{ x.component_count }}</td><td class="num">{{ x.new_count or '' }}</td>
           <td class="num">{{ x.blocked_count or '' }}</td><td>{{ status(x.verdict) }}</td></tr>
     {% endfor %}

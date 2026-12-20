@@ -74,6 +74,8 @@ def _ago(dt: datetime | None) -> str:
 templates.env.filters["ago"] = _ago
 templates.env.globals["version"] = __version__
 templates.env.filters["purl"] = lambda k: unquote(k or "")
+templates.env.filters["purl_type"] = lambda p: (p or "").removeprefix("pkg:").split("/", 1)[0]
+templates.env.filters["purl_name"] = lambda p: unquote((p or "").removeprefix("pkg:").split("/", 1)[-1])
 templates.env.filters["dt"] = lambda d: d.strftime("%Y-%m-%d %H:%M") if d else ""
 
 
@@ -628,6 +630,21 @@ def project_detail(
     stats = _live_project_stats(session, [project.id]).get(project.id, {"total": 0, "blocked": 0, "new": 0})
     return render(request, "project.html", user, project=project, deps=deps, submissions=submissions, stats=stats,
                   status=status, new=new, q=q, vulnerable=vulnerable)
+
+
+@router.get("/projects/{project_id}/submissions/{submission_id}")
+def submission_detail(request: Request, session: DB, user: CurrentUser, project_id: int, submission_id: int,
+                      status: str = ""):
+    from sbominator.services import history
+
+    sub = session.get(SbomSubmission, submission_id, options=[selectinload(SbomSubmission.project)])
+    if sub is None or sub.project_id != project_id:
+        raise HTTPException(404)
+    deps = history.snapshot(session, sub)
+    changes = history.changes(session, sub, deps)
+    shown = [d for d in deps if d.status == status] if status in ("allowed", "blocked", UNVERIFIED) else deps
+    return render(request, "submission.html", user, sub=sub, project=sub.project, deps=shown, total=len(deps),
+                  changes=changes, status=status)
 
 
 # ------------------------------------------------------------------ audit

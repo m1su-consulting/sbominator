@@ -84,7 +84,7 @@ external database later.
 ### Step 1: Get the files
 
 ```sh
-git clone --depth 1 --branch v0.9.1 https://github.com/m1su-consulting/sbominator.git
+git clone --depth 1 --branch v0.9.2 https://github.com/m1su-consulting/sbominator.git
 cd sbominator
 ```
 
@@ -423,7 +423,7 @@ docker compose exec worker python -m sbominator.cli osv-sync
 
    ```sh
    docker run --rm -e SBOMINATOR_OSV_UPLOAD_USERNAME=... -e SBOMINATOR_OSV_UPLOAD_PASSWORD=... \
-     ghcr.io/m1su-consulting/sbominator:0.9.1 \
+     ghcr.io/m1su-consulting/sbominator:0.9.2 \
      python -m sbominator.cli osv-mirror Maven npm PyPI Go --to https://nexus.example.com/repository/osv/
    ```
 
@@ -458,30 +458,11 @@ Each pipeline needs an API key (**Admin → Create API key**, scope "Submit and 
 variable in the CI system, generate an SBOM in the build, and send it. The project path groups the
 dependencies in SBOMinator. Use something stable such as the repository path.
 
-**GitHub Actions**
-
-```yaml
-- name: Check dependencies
-  run: |
-    verdict=$(curl -sSf -X POST "https://sbominator.example.com/api/v1/sbom?project=${GITHUB_REPOSITORY}" \
-      -H "X-API-Key: ${{ secrets.SBOMINATOR_KEY }}" --data-binary @bom.json | jq -r .verdict)
-    echo "SBOMinator verdict: $verdict"
-    test "$verdict" = allowed
-```
-
-**GitLab CI**
-
-```yaml
-sbominator:
-  script:
-    - verdict=$(curl -sSf -X POST "https://sbominator.example.com/api/v1/sbom?project=${CI_PROJECT_PATH}"
-        -H "X-API-Key: ${SBOMINATOR_KEY}" --data-binary @bom.json | jq -r .verdict)
-    - echo "SBOMinator verdict: $verdict"
-    - test "$verdict" = allowed
-```
-
-`POST /api/v1/check` gives the same verdict without storing anything, e.g. for merge requests. All endpoints
-are in the [README](../README.md#api) and at `https://<host>/docs`.
+Complete examples for **GitHub Actions, GitLab CI and Jenkins**, how to build the SBOM with Maven, Gradle, npm
+or Syft, and every API call with its answer, are in the README under [CI pipelines](../README.md#ci-pipelines)
+and [API](../README.md#api). The same jobs are in [examples/](../examples/). In short: send the SBOM to
+`/api/v1/sbom?project=<path>` from the main branch, to `/api/v1/check` (nothing stored) from merge requests,
+and fail the job when `verdict` is `blocked`.
 
 ---
 
@@ -496,7 +477,7 @@ You can skip versions: CI upgrades every release since 0.1.0 straight to the new
 3. Get the new version and restart:
 
    ```sh
-   git fetch --tags && git checkout v0.9.1         # the compose files of the new version
+   git fetch --tags && git checkout v0.9.2         # the compose files of the new version
    # if you pinned SBOMINATOR_IMAGE in .env, change the version there too
    docker compose pull
    docker compose up -d
@@ -579,7 +560,7 @@ docker run -d -p 8000:8000 \
   -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:PASSWORD@dbhost:5432/sbominator \
   -e SBOMINATOR_SECRET_KEY=$(openssl rand -base64 48) \
   -e SBOMINATOR_INITIAL_ROOT_PASSWORD=change-me-right-away \
-  ghcr.io/m1su-consulting/sbominator:0.9.1
+  ghcr.io/m1su-consulting/sbominator:0.9.2
 ```
 
 Put an HTTPS proxy in front of it: sign-in needs HTTPS (or `SBOMINATOR_DEV_MODE=true` for a local test only).

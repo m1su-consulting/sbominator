@@ -17,14 +17,15 @@ from sbominator.models import (
     Origin,
     Package,
     PackageVersion,
+    Project,
     ProjectDependency,
     SbomSubmission,
     Status,
     User,
 )
 from sbominator.services.osv import scan, scan_versions_by_id
-from sbominator.services import ingest
-from sbominator.services.evaluate import check, normalise_project_path, submit
+from sbominator.services import history, ingest
+from sbominator.services.evaluate import check, clean_meta, normalise_project_path, record_snapshot, submit
 from sbominator.services.namespaces import new_clause
 from sbominator.services.policy import PolicyDocument, export_policy, import_policy, package_rule
 from sbominator.services.sbom import ParsedSbom, SbomError, dependency_from_purl, parse_sbom
@@ -86,21 +87,21 @@ async def check_sbom(request: Request, client: Client):
     return await run_in_threadpool(_check, raw)
 
 
-def _verdict_then_queue(raw: bytes, path: str, key_id: int | None) -> Response:
+def _verdict_then_queue(raw: bytes, path: str, key_id: int | None, meta: dict) -> Response:
     """The fast path: the same read-only evaluation as /check, then one INSERT into the ingest queue."""
     parsed = _parse(raw)
     with session_scope() as session:
         report = check(session, parsed)
-        report.job_id = ingest.enqueue(session, parsed, path, key_id)
+        report.job_id = ingest.enqueue(session, parsed, path, key_id, meta)
     report.project = path
     return _json(report)
 
 
 def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabilities: bool,
-                   background: BackgroundTasks) -> Response:
+                   background: BackgroundTasks, meta: dict) -> Response:
     parsed = _parse(raw)
     with session_scope() as session:
-        report = submit(session, parsed, path, api_key_id=key_id)
+        report = submit(session, parsed, path, api_key_id=key_id, meta=meta)
         version_ids = list(session.scalars(select(ProjectDependency.version_id).where(
             ProjectDependency.last_submission_id == report.submission_id)))
         if not get_settings().osv_enabled or not version_ids:
@@ -118,6 +119,7 @@ def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabi
         again.project, again.submission_id = report.project, report.submission_id
         sub = session.get(SbomSubmission, report.submission_id)
         sub.verdict, sub.blocked_count, sub.new_count = Status(again.verdict), again.blocked, again.new
+        record_snapshot(session, sub.id, again.dependencies)
         session.commit()
         return _json(again)
 
@@ -132,16 +134,20 @@ async def submit_sbom(
         description="Register the SBOM and look up vulnerabilities before answering, so the verdict includes "
                     "them. Slower. Otherwise the verdict comes straight away and a worker registers the SBOM "
                     "and looks up vulnerabilities right after.")] = False,
+    ref: Annotated[str, Query(description="Branch or tag the SBOM was built from, e.g. main", max_length=255)] = "",
+    commit: Annotated[str, Query(description="Commit the SBOM was built from", max_length=64)] = "",
+    pipeline_url: Annotated[str, Query(description="Link to the CI job (http or https)", max_length=1000)] = "",
 ):
     try:
         path = normalise_project_path(project)
+        meta = clean_meta(ref, commit, pipeline_url)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     raw = await _read_sbom(request)
     key_id = client.id
     if get_settings().ingest == "queue" and not wait_for_vulnerabilities:
-        return await run_in_threadpool(_verdict_then_queue, raw, path, key_id)
-    return await run_in_threadpool(_submit_inline, raw, path, key_id, wait_for_vulnerabilities, background)
+        return await run_in_threadpool(_verdict_then_queue, raw, path, key_id, meta)
+    return await run_in_threadpool(_submit_inline, raw, path, key_id, wait_for_vulnerabilities, background, meta)
 
 
 # ---------------------------------------------------------------------- the list itself
@@ -192,6 +198,46 @@ def list_packages(
             for p in pkgs
         ],
     }
+
+
+@router.get("/submissions", summary="SBOM history of a project, newest first")
+def list_submissions(
+    session: DB, client: Client,
+    project: Annotated[str, Query(description="Project path, e.g. acme/payments/api", max_length=500)],
+    ref: Annotated[str, Query(description="Only SBOMs from this branch or tag", max_length=255)] = "",
+    limit: Annotated[int, Query(ge=1, le=1000)] = 100, offset: Annotated[int, Query(ge=0)] = 0,
+):
+    try:
+        path = normalise_project_path(project)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    proj = session.scalar(select(Project).where(Project.path == path))
+    if proj is None:
+        raise HTTPException(404, "No such project")
+    stmt = select(SbomSubmission).where(SbomSubmission.project_id == proj.id)
+    if ref:
+        stmt = stmt.where(SbomSubmission.ref == ref)
+    total = session.scalar(select(func.count()).select_from(stmt.subquery()))
+    subs = session.scalars(stmt.order_by(SbomSubmission.received_at.desc(), SbomSubmission.id.desc())
+                           .offset(offset).limit(limit)).all()
+    return _json({"total": total, "limit": limit, "offset": offset,
+                  "submissions": [history.as_json(s, path) for s in subs]})
+
+
+@router.get("/submissions/{submission_id}", summary="One SBOM as it was: the result per dependency, and what changed")
+def get_submission(session: DB, client: Client, submission_id: int):
+    sub = session.get(SbomSubmission, submission_id, options=[selectinload(SbomSubmission.project)])
+    if sub is None:
+        raise HTTPException(404, "No such submission")
+    deps = history.snapshot(session, sub)
+    ch = history.changes(session, sub, deps)
+    return _json({**history.as_json(sub, sub.project.path),
+                  "dependencies": [history.dep_json(d) for d in deps],
+                  "changes": {"previous_id": ch.previous.id if ch.previous else None,
+                              "added": [history.dep_json(d) for d in ch.added],
+                              "removed": [history.dep_json(d) for d in ch.removed],
+                              "status_changed": [{"purl": b.purl, "before": a.status, "now": b.status,
+                                                  "reason": b.reason} for a, b in ch.changed]}})
 
 
 @router.get("/policy", summary="Export all decisions as JSON")

@@ -198,6 +198,9 @@ class Settings(BaseSettings):
     smtp_from: str = ""  # e.g. SBOMinator <sbominator@example.com>
     smtp_security: str = "starttls"  # starttls | ssl | none
     notification_retention_days: int = 30
+    # Forget the per-dependency history of SBOMs older than this many days (the summary rows stay).
+    # Empty = keep it forever.
+    history_retention_days: int | None = None
 
     @property
     def oidc_enabled(self) -> bool:

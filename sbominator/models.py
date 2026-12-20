@@ -385,8 +385,26 @@ class SbomSubmission(Base):
     blocked_count: Mapped[int] = mapped_column(Integer, default=0)
     verdict: Mapped[Status] = mapped_column(_enum(Status, "status"))
     api_key_id: Mapped[int | None] = mapped_column(ForeignKey("api_keys.id", ondelete="SET NULL"))
+    # where it came from, as the pipeline said (all optional)
+    ref: Mapped[str] = mapped_column(String(255), default="")  # branch or tag, e.g. main
+    commit_sha: Mapped[str] = mapped_column(String(64), default="")
+    pipeline_url: Mapped[str] = mapped_column(String(1000), default="")
 
     project: Mapped[Project] = relationship(foreign_keys=[project_id])
+
+
+class SubmissionDependency(Base):
+    """The result for one dependency of an SBOM, as it was when the SBOM arrived (the history snapshot)."""
+
+    __tablename__ = "submission_dependencies"
+
+    submission_id: Mapped[int] = mapped_column(ForeignKey("sbom_submissions.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    purl: Mapped[str] = mapped_column(String(2000), primary_key=True, index=True)
+    status: Mapped[str] = mapped_column(String(20))  # allowed | blocked | unverified
+    reason: Mapped[str] = mapped_column(Text, default="")
+    new: Mapped[bool] = mapped_column(Boolean, default=False)
+    vulnerabilities: Mapped[list] = mapped_column(JSON, default=list)  # [{"id", "severity", "cvss_score"}]
 
 
 class ProjectDependency(Base):

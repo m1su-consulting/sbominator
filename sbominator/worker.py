@@ -79,6 +79,9 @@ def run(stop: threading.Event | None = None) -> None:
                     if time.monotonic() >= next_prune:
                         next_prune = time.monotonic() + 3600
                         notify.prune(session)
+                        from sbominator.services.evaluate import prune_history
+
+                        prune_history(session)  # SBOMINATOR_HISTORY_RETENTION_DAYS
         except Exception:  # noqa: BLE001 - e.g. the database restarting; try again shortly
             log.exception("Worker loop failed")
             handled = 0
