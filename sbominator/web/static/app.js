@@ -89,3 +89,47 @@ document.querySelectorAll("form.rule-form").forEach((form) => {
   syncVersionsField(form);
   form.addEventListener("change", () => syncVersionsField(form));
 });
+
+// Rules page: suggest namespaces or packages already in the database while typing.
+document.querySelectorAll("form.rule-form input[data-suggest]").forEach((input) => {
+  const form = input.form;
+  const list = document.getElementById(input.getAttribute("list"));
+  let timer = null;
+  let seq = 0;
+  const fill = (items) => {
+    list.replaceChildren(
+      ...items.map((s) => {
+        const o = document.createElement("option");
+        o.value = s.value;
+        if (s.label) o.label = s.label;
+        return o;
+      }),
+    );
+  };
+  const run = async () => {
+    const q = input.value.trim();
+    const mine = ++seq;
+    if (!q) return fill([]);
+    const params = new URLSearchParams({
+      type: form.querySelector("[name=type]").value,
+      scope: (form.querySelector("input[name=scope]:checked") || {}).value || "package",
+      q,
+    });
+    try {
+      const resp = await fetch(input.getAttribute("data-suggest") + "?" + params, { credentials: "same-origin" });
+      if (resp.ok && mine === seq) fill(await resp.json());
+    } catch (err) {
+      /* suggestions are a convenience; typing still works without them */
+    }
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, 150);
+  });
+  form.addEventListener("change", (e) => {
+    if (e.target !== input) {
+      fill([]);
+      if (input.value.trim()) run();
+    }
+  });
+});

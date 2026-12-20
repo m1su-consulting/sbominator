@@ -1068,6 +1068,16 @@ def rules_page(request: Request, session: DB, user: CurrentUser):
                   ranges=ranges, covered=covered, types=types)
 
 
+@router.get("/rules/suggest")
+def rules_suggest(session: DB, user: Owner, type: str = "", scope: str = "package", q: str = ""):
+    """Suggestions for the Rules form: namespaces or packages already seen, as JSON."""
+    from fastapi.responses import JSONResponse
+
+    if scope not in ("namespace", "package") or len(q) > 200:
+        raise HTTPException(400, "Unknown scope")
+    return JSONResponse(ns.suggest(session, type.strip().lower(), scope, q))
+
+
 @router.post("/rules", dependencies=[CSRF])
 def rules_add(
     request: Request, session: DB, user: Owner,
