@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Steg | 6 av 9 (dokumentationsspecialist) |
-| Status | Utkast för beställarens granskning |
+| Status | Godkänd av beställaren 2026-12-20 |
 | Bygger på | [01 – Beställning](01-order.md), [02 – Kravspecifikation](02-requirements.md), [05 – Testplan](05-test-plan.md) |
 | Nästa | 07 – Kodgranskning |
 

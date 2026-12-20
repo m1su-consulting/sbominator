@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | Step | 6 of 9 (documentation specialist) |
-| Status | Draft for the ordering party's review |
+| Status | Approved by the ordering party, 2026-12-20 |
 | Based on | [01 – Order](01-order.md), [02 – Requirements](02-requirements.md), [05 – Test plan](05-test-plan.md) |
 | Next | 07 – Code review |
 

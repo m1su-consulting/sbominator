@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Step | 7 of 9 (senior developer) |
-| Status | Draft for the ordering party's review |
+| Status | Approved by the ordering party, 2026-12-20 |
 | Builds on | [02 – Requirements](02-requirements.md), [03 – Solution architecture](03-solution-architecture.md), [04 – System architecture](04-system-architecture.md), [05 – Test plan](05-test-plan.md) |
 | Reviewed version | `main` at 0.9.4 (commit 2d6e530), about 5,700 lines in `sbominator/` |
 | Next | 08 – Operations handover |

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Steg | 7 av 9 (senior utvecklare) |
-| Status | Utkast för beställarens granskning |
+| Status | Godkänd av beställaren 2026-12-20 |
 | Bygger på | [02 – Kravspecifikation](02-requirements.md), [03 – Lösningsarkitektur](03-solution-architecture.md), [04 – Systemarkitektur](04-system-architecture.md), [05 – Testplan](05-test-plan.md) |
 | Granskad version | `main` vid 0.9.4 (commit 2d6e530), cirka 5 700 rader i `sbominator/` |
 | Nästa | 08 – Driftöverlämning |
