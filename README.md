@@ -511,6 +511,11 @@ To release:
 The tag builds and tests the image, publishes `ghcr.io/m1su-consulting/sbominator:<version>` and creates or updates the
 GitHub release with the changelog section. The workflow fails if the tag and `__version__` differ.
 
+## Project documents
+
+[docs/project](docs/project/README.md) holds the project documented as a commissioned project, one document per
+role: the order, requirements, architecture, test plan, guides and handover.
+
 ## License
 
 Copyright 2026 M1SU Consulting. Licensed under the Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
