@@ -1,5 +1,7 @@
 # SBOMinator – Documentation
 
+*Svenska: [06-documentation.md](../../project/06-documentation.md)*
+
 | | |
 | --- | --- |
 | Step | 6 of 9 (documentation specialist) |

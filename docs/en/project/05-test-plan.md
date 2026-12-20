@@ -1,5 +1,7 @@
 # SBOMinator – Test plan
 
+*Svenska: [05-test-plan.md](../../project/05-test-plan.md)*
+
 | | |
 | --- | --- |
 | Step | 5 of 9 (development and test) |

@@ -1,5 +1,7 @@
 # SBOMinator – Requirements specification
 
+*Svenska: [02-requirements.md](../../project/02-requirements.md)*
+
 | | |
 | --- | --- |
 | Step | 2 of 9 (requirements analyst) |

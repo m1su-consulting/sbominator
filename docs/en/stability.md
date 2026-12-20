@@ -1,5 +1,7 @@
 # Stability and upgrades
 
+*Svenska: [stability.md](../stability.md)*
+
 From version 1.0.0, SBOMinator follows [Semantic Versioning](https://semver.org/) strictly. This page says what
 that covers, so you know what you can build on (CI pipelines, scripts, webhook receivers, configuration) and
 what may change.

@@ -1,5 +1,7 @@
 # SBOMinator – Solution architecture and security analysis
 
+*Svenska: [03-solution-architecture.md](../../project/03-solution-architecture.md)*
+
 | | |
 | --- | --- |
 | Step | 3 of 9 (IT architect) |

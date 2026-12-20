@@ -1,5 +1,7 @@
 # Single sign-on and group sync
 
+*Svenska: [sso.md](../sso.md)*
+
 SBOMinator signs people in with OpenID Connect and gives them roles from their groups. It works the way
 GitLab's LDAP and OIDC group sync does:
 

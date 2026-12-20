@@ -1,5 +1,7 @@
 # SBOMinator – Order
 
+*Svenska: [01-order.md](../../project/01-order.md)*
+
 | | |
 | --- | --- |
 | Step | 1 of 9 (ordering party) |

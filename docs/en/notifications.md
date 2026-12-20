@@ -1,5 +1,7 @@
 # Notifications
 
+*Svenska: [notifications.md](../notifications.md)*
+
 SBOMinator tells **owners** when something needs their attention. Reporters get no notifications.
 
 ## What can be sent

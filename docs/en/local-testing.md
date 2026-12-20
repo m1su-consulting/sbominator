@@ -1,5 +1,7 @@
 # Testing SBOMinator locally
 
+*Svenska: [local-testing.md](../local-testing.md)*
+
 How to try SBOMinator on your own computer, try out a branch or pull request before it is merged, and run the
 automated tests. For installing it on a server, see [install.md](install.md).
 

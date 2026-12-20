@@ -1,144 +1,147 @@
-# User guide
+# Användarhandbok
 
-For the people who use SBOMinator day to day: security staff who allow and block dependencies, licence
-reviewers who approve licences, and everyone who only reads. Installing and running the system is in
-[install.md](install.md); managing users, keys and settings is in the [administrator guide](admin-guide.md).
+*English: [docs/en/user-guide.md](en/user-guide.md)*
 
-> **Roles in 0.9 and 1.0.** This guide uses the role names of 1.0: **security**, **license**, **read** and
-> **admin**. In 0.9 the security role is called `owner` and the read role `reporter`, and there is no license
-> role yet. Sections marked *1.0* describe features that come with version 1.0.0.
+För dem som använder SBOMinator i vardagen: säkerhetspersonal som tillåter och blockerar beroenden, licensgranskare
+som godkänner licenser, och alla som bara läser. Installation och drift finns i [install.md](install.md);
+hantering av användare, nycklar och inställningar finns i [administratörshandboken](admin-guide.md).
 
-## 1. What SBOMinator does
+> **Roller i 0.9 och 1.0.** Handboken använder rollnamnen från 1.0: **security**, **license**, **read** och
+> **admin**. I 0.9 heter security-rollen `owner` och read-rollen `reporter`, och det finns ingen license-roll än.
+> Avsnitt märkta *1.0* beskriver funktioner som kommer med version 1.0.0. Gränssnittet är på engelska, så
+> knappar och sidor anges med sina engelska namn.
 
-Every build sends a list of its dependencies, an SBOM, to SBOMinator and gets a verdict back: **allowed** or
-**blocked**. You decide what is allowed. Everything you have not decided on is let through, but shown as
-**unverified** and marked **new**, so you can see what has come in and decide in your own time.
+## 1. Vad SBOMinator gör
 
-A dependency is identified by its *purl*, for example `pkg:npm/lodash@4.17.21` or
-`pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1`. The UI shows names without the `pkg:` prefix.
+Varje bygge skickar en lista över sina beroenden, en SBOM, till SBOMinator och får ett svar tillbaka: **allowed**
+eller **blocked**. Du bestämmer vad som är tillåtet. Allt du inte har beslutat om släpps igenom, men visas som
+**unverified** och markeras som **new**, så att du ser vad som kommit in och kan besluta i din egen takt.
 
-## 2. Signing in
+Ett beroende identifieras av sin *purl*, till exempel `pkg:npm/lodash@4.17.21` eller
+`pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1`. Gränssnittet visar namnen utan prefixet `pkg:`.
 
-Open SBOMinator in a browser. With single sign-on, choose **Sign in with SSO** and sign in as you do elsewhere in
-your organisation. What you may do depends on your groups. If you are told you have no access, ask an
-administrator to link one of your groups to a role.
+## 2. Logga in
 
-Local accounts sign in with the user name and password form. Change your password under **Account**.
+Öppna SBOMinator i en webbläsare. Med single sign-on, välj **Sign in with SSO** och logga in som du gör på andra
+ställen i organisationen. Vad du får göra beror på dina grupper. Om du får veta att du saknar behörighet, be en
+administratör koppla en av dina grupper till en roll.
 
-| Role | May |
+Lokala konton loggar in med formuläret för användarnamn och lösenord. Byt lösenord under **Account**.
+
+| Roll | Får |
 | --- | --- |
-| read | See everything: dependencies, projects, rules, history |
-| security | Also allow and block dependencies, and receive security notices |
-| license *(1.0)* | Also approve licences, and receive licence notices |
-| admin | Manage users, keys and settings; see the [administrator guide](admin-guide.md) |
+| read | Se allt: beroenden, projekt, regler, historik |
+| security | Dessutom tillåta och blockera beroenden, och få säkerhetsnotiser |
+| license *(1.0)* | Dessutom godkänna licenser, och få licensnotiser |
+| admin | Hantera användare, nycklar och inställningar; se [administratörshandboken](admin-guide.md) |
 
-A person can have several roles, for example both security and license.
+En person kan ha flera roller, till exempel både security och license.
 
-## 3. The pages
+## 3. Sidorna
 
-| Page | What it shows |
+| Sida | Vad den visar |
 | --- | --- |
-| **Overview** | The newest unreviewed dependencies, projects that use blocked dependencies, known vulnerabilities in use and the latest SBOMs |
-| **Dependencies** | Every package, with type, status, whether it is new and where it comes from. Filter by text, project, type, status, origin and *new*; the list updates as you type |
-| **Namespaces** | A tree per ecosystem (maven groups, npm scopes, Go paths) with counts of new and blocked packages at each level |
-| **Rules** | Every rule in one place: namespace rules, package decisions and version rules, and a form to add one |
-| **Projects** | Every project that has sent an SBOM, its current dependencies and its SBOM history |
-| **History** | Every decision and administrative change: who, when and why |
-| **Licences** *(1.0)* | Licences in use, which projects and packages use them, and the licence policy |
+| **Overview** | De senaste ogranskade beroendena, projekt som använder blockerade beroenden, kända sårbarheter som används och de senaste SBOM:erna |
+| **Dependencies** | Alla paket, med typ, status, om de är nya och var de kommer ifrån. Filtrera på text, projekt, typ, status, ursprung och *new*; listan uppdateras medan du skriver |
+| **Namespaces** | Ett träd per ekosystem (maven-grupper, npm-scopes, Go-sökvägar) med antal nya och blockerade paket på varje nivå |
+| **Rules** | Alla regler på ett ställe: namespace-regler, paketbeslut och versionsregler, och ett formulär för att lägga till en |
+| **Projects** | Alla projekt som skickat en SBOM, deras aktuella beroenden och deras SBOM-historik |
+| **History** | Varje beslut och administrativ ändring: vem, när och varför |
+| **Licences** *(1.0)* | Licenser som används, vilka projekt och paket som använder dem, och licenspolicyn |
 
-## 4. Deciding on dependencies (security role)
+## 4. Besluta om beroenden (security)
 
-### What can be decided
+### Vad som kan beslutas
 
-- A **package** (`npm lodash`): applies to every version.
-- A **version** (`lodash 4.17.20`): overrides the package's decision for that version only.
-- A **version range** (`<2.17.1`, or `>=2.0.0|<2.17.1`): every version in the range. Versions are compared the way
-  each ecosystem orders them.
-- A **namespace** (`org.springframework`, `@acme`): everything under it, also packages never seen before.
-  `org.springframework` covers `org.springframework.boot` but not `org.springframeworkx`.
+- Ett **paket** (`npm lodash`): gäller alla versioner.
+- En **version** (`lodash 4.17.20`): går före paketets beslut för just den versionen.
+- Ett **versionsintervall** (`<2.17.1`, eller `>=2.0.0|<2.17.1`): alla versioner i intervallet. Versioner jämförs
+  så som varje ekosystem ordnar dem.
+- Ett **namespace** (`org.springframework`, `@acme`): allt under det, även paket som aldrig setts.
+  `org.springframework` täcker `org.springframework.boot` men inte `org.springframeworkx`.
 
-When several rules apply, the most specific one wins: an exact version, then a version range (a blocking range
-wins over an allowing one), then the package, then the most specific namespace. Every answer to a build says
-which rule decided, so a developer can see why a build was stopped.
+När flera regler gäller vinner den mest specifika: exakt version, sedan versionsintervall (ett blockerande
+intervall vinner över ett tillåtande), sedan paketet, sedan det mest specifika namespacet. Varje svar till ett
+bygge säger vilken regel som avgjorde, så att en utvecklare kan se varför ett bygge stoppades.
 
-### Reviewing what is new
+### Granska det som är nytt
 
-1. On **Overview**, open *Newest unreviewed*, or on **Dependencies** tick *new*.
-2. Open a package to see its versions, known vulnerabilities, the projects that use it and its history.
-3. Choose **Approve** or **Block**, with a reason. The reason is shown to everyone and in build results.
+1. På **Overview**, öppna *Newest unreviewed*, eller kryssa i *new* på **Dependencies**.
+2. Öppna ett paket för att se dess versioner, kända sårbarheter, projekten som använder det och dess historik.
+3. Välj **Approve** eller **Block**, med ett skäl. Skälet visas för alla och i byggens resultat.
 
-To decide on many at once, tick them in the **Dependencies** list and choose **Allow selected** or
+För att besluta om många på en gång, kryssa i dem i listan på **Dependencies** och välj **Allow selected** eller
 **Block selected**.
 
-### Adding a rule before a package is seen
+### Lägga till en regel innan ett paket har setts
 
-On **Rules**, under *Block or allow*:
+På **Rules**, under *Block or allow*:
 
-1. Choose the type (maven, npm, pypi, ...) and whether it is a namespace or a package.
-2. Start typing the name. SBOMinator suggests namespaces and packages it already knows.
-3. Optionally give versions, for example `<2.17.1`. Leave it empty for all versions.
-4. Give a reason, and choose **Block** or **Allow**.
+1. Välj typ (maven, npm, pypi, ...) och om det gäller ett namespace eller ett paket.
+2. Börja skriva namnet. SBOMinator föreslår namespaces och paket som redan finns.
+3. Ange versioner om du vill, till exempel `<2.17.1`. Lämna tomt för alla versioner.
+4. Skriv ett skäl, och välj **Block** eller **Allow**.
 
-Rules are removed from the same page. On a package page you can also add version ranges and allow or block a
-single version.
+Regler tas bort på samma sida. På en paketsida kan du också lägga till versionsintervall och tillåta eller
+blockera en enskild version.
 
-### In-house code
+### Egen kod
 
-Mark your own organisation's namespaces as in-house on the **Namespaces** page (**Mark … as in-house**). In-house
-packages are not shown as new, and the *origin* filter tells them apart from third-party packages.
+Markera din organisations egna namespaces som egna på sidan **Namespaces** (**Mark … as in-house**). Egna paket
+visas inte som nya, och filtret för ursprung skiljer dem från paket från tredje part.
 
-## 5. Vulnerabilities
+## 5. Sårbarheter
 
-Known vulnerabilities from OSV are shown on each version, with severity and CVSS score, and summed up on
-**Overview**. By default they are only shown: SBOMinator does not stop builds because of them. An administrator
-can turn on blocking from a severity or CVSS score. When it is on, the security role can still allow a specific
-vulnerable version with a version rule on the package page.
+Kända sårbarheter från OSV visas på varje version, med allvarlighetsgrad och CVSS-poäng, och sammanfattas på
+**Overview**. Som standard visas de bara: SBOMinator stoppar inga byggen på grund av dem. En administratör kan slå
+på blockering från en viss allvarlighetsgrad eller CVSS-poäng. När den är på kan security-rollen ändå tillåta en
+viss sårbar version med en versionsregel på paketsidan.
 
-## 6. Licences (license role, 1.0)
+## 6. Licenser (license, 1.0)
 
-Licences are read from each SBOM and stored like dependencies, whether the licence policy is on or not.
+Licenser läses från varje SBOM och sparas som beroenden, oavsett om licenspolicyn är på eller inte.
 
-- On **Licences**, search for a licence to see every project and package that uses it, and when it first
-  appeared in each project. The **Dependencies** list can be filtered by licence.
-- A dependency with no licence, or one that can't be read, gets the licence `unknown`.
+- På **Licences**, sök på en licens för att se alla projekt och paket som använder den, och när den först dök upp i
+  varje projekt. Listan på **Dependencies** kan filtreras på licens.
+- Ett beroende utan licens, eller med en licens som inte går att läsa, får licensen `unknown`.
 
-The **licence policy** is off by default. Before turning it on, look at the overview on the **Licences** page:
-every licence in use, how many packages and projects use it, and which builds would be blocked.
+**Licenspolicyn** är avstängd som standard. Titta på översikten på **Licences** innan den slås på: varje licens som
+används, hur många paket och projekt som använder den, och vilka byggen som skulle blockeras.
 
-With the policy on, licences work the opposite way to dependencies:
+Med policyn på fungerar licenser tvärtom mot beroenden:
 
-- **A licence is approved only when someone has approved it.** A licence nobody has approved stops the build.
-- Approve a licence **for all projects**, or **for a project path** and everything under it (`acme/tools/` covers
-  `acme/tools/cli`). The most specific rule wins, so a licence approved for all can be withdrawn for one path.
-- Each licence in an expression is judged on its own. `MIT OR GPL-3.0` passes only if both are approved.
-- `unknown` is approved like any other licence.
-- No dependency decision overrides the policy: an allowed package with a licence that is not approved is still
-  blocked. If legal has made a separate agreement, approve the licence for the projects it covers.
+- **En licens är godkänd först när någon har godkänt den.** En licens som ingen har godkänt stoppar bygget.
+- Godkänn en licens **för alla projekt**, eller **för en projektsökväg** och allt under den (`acme/tools/` täcker
+  `acme/tools/cli`). Den mest specifika regeln vinner, så en licens som är godkänd för alla kan dras tillbaka för
+  en sökväg.
+- Varje licens i ett uttryck bedöms för sig. `MIT OR GPL-3.0` går igenom bara om båda är godkända.
+- `unknown` godkänns som vilken licens som helst.
+- Inget beslut om beroenden går före policyn: ett tillåtet paket med en licens som inte är godkänd blockeras ändå.
+  Har juristerna gjort ett särskilt avtal, godkänn licensen för de projekt avtalet gäller.
 
-## 7. Projects and history
+## 7. Projekt och historik
 
-A **project** is the path a build sends with its SBOM, for example `acme/payments/api`. Its page shows the
-dependencies of its latest SBOM, filterable like the Dependencies list, and its SBOM history: each SBOM with its
-branch, commit and a link to the pipeline. Open one to see its dependencies at the time and what changed since the
-SBOM before it on the same branch.
+Ett **projekt** är sökvägen ett bygge skickar med sin SBOM, till exempel `acme/payments/api`. Projektsidan visar
+beroendena i den senaste SBOM:en, filtrerbara som listan på Dependencies, och SBOM-historiken: varje SBOM med gren,
+commit och en länk till pipelinen. Öppna en för att se beroendena vid tillfället och vad som ändrats sedan SBOM:en
+före den på samma gren.
 
-**History** lists every decision and administrative change with who, when and the reason.
+**History** listar varje beslut och administrativ ändring med vem, när och skälet.
 
-## 8. Notifications
+## 8. Notiser
 
-Security staff are told about new dependencies, projects that become blocked, new vulnerabilities and decisions;
-licence reviewers *(1.0)* about licence events. Notices go to the channels an administrator has set up (Slack,
-Teams, email or webhook). You can also get them yourself by email: under **Account**, *Email notifications*.
-The read role gets no notices.
+Säkerhetspersonalen får veta om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut;
+licensgranskarna *(1.0)* om licenshändelser. Notiserna går till de kanaler en administratör har satt upp (Slack,
+Teams, e-post eller webhook). Du kan också få dem själv via e-post: under **Account**, *Email notifications*.
+Read-rollen får inga notiser.
 
-## 9. Checking from your own machine
+## 9. Kontrollera från din egen dator
 
-Developers can check a project's dependencies before pushing, without an API key:
+Utvecklare kan kontrollera ett projekts beroenden innan de pushar, utan API-nyckel:
 
 ```sh
 curl -s -X POST --data-binary @bom.json "https://sbominator.example.com/api/v1/check" | jq
 ```
 
-The answer lists each dependency with its status and the reason, and stores nothing. The
-[README](../README.md#api) shows every API call, and how to call SBOMinator from GitHub Actions, GitLab CI and
-Jenkins.
+Svaret listar varje beroende med status och skäl, och inget sparas. [README](../README.md#api) visar varje
+API-anrop, och hur SBOMinator anropas från GitHub Actions, GitLab CI och Jenkins.

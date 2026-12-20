@@ -1,5 +1,7 @@
 # SBOMinator – System architecture and API specification
 
+*Svenska: [04-system-architecture.md](../../project/04-system-architecture.md)*
+
 | | |
 | --- | --- |
 | Step | 4 of 9 (software architect) |

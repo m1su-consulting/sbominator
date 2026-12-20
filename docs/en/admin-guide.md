@@ -1,5 +1,7 @@
 # Administrator guide
 
+*Svenska: [admin-guide.md](../admin-guide.md)*
+
 For the people with the **admin** role, who run SBOMinator: users and groups, API keys, notifications,
 vulnerability data and the health of the system. The admin role makes no decisions on dependencies or licences;
 that is the security and license roles' work, described in the [user guide](user-guide.md).

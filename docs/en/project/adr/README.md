@@ -1,5 +1,7 @@
 # Architecture decision records
 
+*Svenska: [README.md](../../../project/adr/README.md)*
+
 Each record explains one architectural choice: the situation, the decision and what follows from it. A record is never edited after it is accepted; a new record replaces it instead.
 
 | ADR | Decision | Status |

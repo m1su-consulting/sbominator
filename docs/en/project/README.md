@@ -1,5 +1,7 @@
 # Project documents
 
+*Svenska: [README.md](../../project/README.md)*
+
 SBOMinator documented the way a commissioned project would be: each role delivers a document, and the ordering
 party approves it before the next step starts.
 

@@ -1,5 +1,7 @@
 # Architecture and performance
 
+*Svenska: [architecture.md](../architecture.md)*
+
 SBOMinator runs as four kinds of processes from **one image**. The CI verdict path is kept short and
 read-only; everything that writes happens afterwards in a worker.
 

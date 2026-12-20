@@ -1,5 +1,7 @@
 # Installing SBOMinator
 
+*Svenska: [install.md](../install.md)*
+
 This guide takes you from an empty server to a running SBOMinator that your CI pipelines can send SBOMs
 to. Do part 1 first. Every section after it is optional: read the ones you need.
 

@@ -1,5 +1,7 @@
 # User guide
 
+*Svenska: [user-guide.md](../user-guide.md)*
+
 For the people who use SBOMinator day to day: security staff who allow and block dependencies, licence
 reviewers who approve licences, and everyone who only reads. Installing and running the system is in
 [install.md](install.md); managing users, keys and settings is in the [administrator guide](admin-guide.md).
