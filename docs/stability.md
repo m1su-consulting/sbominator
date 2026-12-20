@@ -1,103 +1,106 @@
-# Stability and upgrades
+# Stabilitet och uppgraderingar
 
-From version 1.0.0, SBOMinator follows [Semantic Versioning](https://semver.org/) strictly. This page says what
-that covers, so you know what you can build on (CI pipelines, scripts, webhook receivers, configuration) and
-what may change.
+*English: [docs/en/stability.md](en/stability.md)*
 
-## The short version
+Från version 1.0.0 följer SBOMinator [semantisk versionering](https://semver.org/) strikt. Den här sidan säger vad
+det omfattar, så att du vet vad du kan bygga på (CI-pipelines, skript, webhook-mottagare, konfiguration) och vad
+som kan ändras.
 
-| Version change | Example | What it means for you |
-|----------------|---------|-----------------------|
-| Patch | 1.0.0 → 1.0.1 | Fixes only. Upgrade without reading anything. |
-| Minor | 1.0.x → 1.1.0 | New features. Everything that worked keeps working. Read the changelog for new options. |
-| Major | 1.x → 2.0.0 | Something public changes or goes away. The changelog says what and how to move. |
+## Kortversionen
 
-Every upgrade is: change the image tag, `docker compose pull && docker compose up -d`. Database migrations run
-by themselves. You can skip versions: going from any 1.x to any later 1.x in one step is supported and tested.
+| Versionsändring | Exempel | Vad det betyder för dig |
+|-----------------|---------|-------------------------|
+| Patch | 1.0.0 → 1.0.1 | Bara rättningar. Uppgradera utan att läsa något. |
+| Mindre (minor) | 1.0.x → 1.1.0 | Nya funktioner. Allt som fungerade fortsätter fungera. Läs CHANGELOG för nya alternativ. |
+| Större (major) | 1.x → 2.0.0 | Något publikt ändras eller försvinner. CHANGELOG säger vad och hur du flyttar. |
 
-## What is public (stable within a major version)
+Varje uppgradering är: byt avbildningens tagg, `docker compose pull && docker compose up -d`. Databasmigreringar
+körs av sig själva. Du kan hoppa över versioner: att gå från valfri 1.x till valfri senare 1.x i ett steg stöds och
+testas.
 
-### The API under `/api/v1`
+## Vad som är publikt (stabilt inom en huvudversion)
 
-The endpoints, their parameters, and the fields in their answers:
+### API:et under `/api/v1`
+
+Endpoints, deras parametrar och fälten i deras svar:
 
 | Endpoint | |
 |----------|---|
-| `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and register it for the project. |
-| `POST /api/v1/check` | Verdict for an SBOM, nothing stored. |
-| `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. |
-| `GET /api/v1/packages` | Packages and their decisions. |
-| `GET /api/v1/submissions`, `GET /api/v1/submissions/<id>` | SBOM history of a project, and one SBOM as it was. |
-| `GET /api/v1/policy`, `POST /api/v1/policy` | Export and import of decisions. |
+| `POST /api/v1/sbom?project=<sökväg>` | Svar för en SBOM, och registrering för projektet. |
+| `POST /api/v1/check` | Svar för en SBOM, inget sparas. |
+| `GET /api/v1/lookup?purl=<purl>` | Svar för en paketversion. |
+| `GET /api/v1/packages` | Paket och deras beslut. |
+| `GET /api/v1/submissions`, `GET /api/v1/submissions/<id>` | Ett projekts SBOM-historik, och en SBOM som den var. |
+| `GET /api/v1/policy`, `POST /api/v1/policy` | Export och import av beslut. |
 
-Within 1.x:
+Inom 1.x:
 
-* Fields are never removed or renamed, and never change type or meaning. `verdict` stays `allowed` or
-  `blocked`, a dependency's `status` stays `allowed`, `blocked` or `unverified` (passes, but nobody has
-  decided on it yet), and the HTTP status codes stay the same.
-* **New fields may be added** to answers, and new optional parameters to requests. Write clients that ignore
-  fields they don't know.
-* New values may appear in fields that describe something open-ended (`origin`, `reason`, vulnerability
-  `severity` levels from OSV), but not in `verdict` or `status`.
-* `X-API-Key` stays the way to authenticate.
+* Fält tas aldrig bort eller byter namn, och byter aldrig typ eller betydelse. `verdict` förblir `allowed` eller
+  `blocked`, ett beroendes `status` förblir `allowed`, `blocked` eller `unverified` (släpps igenom, men ingen har
+  beslutat om det än), och HTTP-statuskoderna förblir desamma.
+* **Nya fält kan läggas till** i svar, och nya valfria parametrar i anrop. Skriv klienter som ignorerar fält de inte
+  känner till.
+* Nya värden kan dyka upp i fält som beskriver något öppet (`origin`, `reason`, sårbarheters `severity` från OSV),
+  men inte i `verdict` eller `status`.
+* `X-API-Key` förblir sättet att autentisera.
 
-A breaking change gets a new prefix (`/api/v2`), and `/api/v1` keeps working for at least one more major
-version.
+En bakåtinkompatibel ändring får ett nytt prefix (`/api/v2`), och `/api/v1` fortsätter fungera i minst en
+huvudversion till.
 
-The machine-readable description is at `/openapi.json`. The interactive pages (`/docs`) are a convenience,
-not part of the promise.
+Den maskinläsbara beskrivningen finns på `/openapi.json` och i [API-specifikationen](project/openapi.json). De
+interaktiva sidorna (`/docs`) är en bekvämlighet, inte en del av löftet.
 
-### Settings
+### Inställningar
 
-* Every documented setting keeps its name, meaning and default: environment variables `SBOMINATOR_*`, the
-  same names in `config.toml` (including the table names), and secret files in `/run/secrets`.
-* The order in which they apply (environment, `.env`, secret files, `config.toml`, default) stays.
-* A new setting always defaults to the old behaviour.
-* A setting that is going away is **deprecated** first: it keeps working for the rest of the major version and
-  a warning is logged at start.
+* Varje dokumenterad inställning behåller sitt namn, sin betydelse och sitt standardvärde: miljövariablerna
+  `SBOMINATOR_*`, samma namn i `config.toml` (även tabellnamnen), och hemlighetsfiler i `/run/secrets`.
+* Ordningen de gäller i (miljö, `.env`, hemlighetsfiler, `config.toml`, standard) förblir densamma.
+* En ny inställning har alltid det gamla beteendet som standard.
+* En inställning som ska bort **markeras som föråldrad** först: den fortsätter fungera resten av huvudversionen, och
+  en varning loggas vid start.
 
-### Command line
+### Kommandorad
 
-The commands of `python -m sbominator.cli` (`init`, `create-user`, `set-password`, `create-api-key`,
-`group-sync`, `scan-vulns`, `osv-import`, `osv-sync`, `osv-mirror`, `osv-download`, `osv-upload`), their options and their exit codes (0 is
-success). Their human-readable output may change; don't parse it.
+Kommandona i `python -m sbominator.cli` (`init`, `create-user`, `set-password`, `create-api-key`, `group-sync`,
+`scan-vulns`, `osv-import`, `osv-sync`, `osv-mirror`, `osv-download`, `osv-upload`), deras flaggor och deras
+slutkoder (0 är lyckat). Utdata för människor kan ändras; tolka den inte maskinellt.
 
 ### Webhooks
 
-The JSON body of webhook notifications (`source`, `title`, `url`, `events` with `id`, `kind`, `project`,
-`severity`, `created_at`, `text` and the event's own fields), the headers `X-SBOMinator-Event` and
-`X-SBOMinator-Signature` (HMAC-SHA256 of the body), and the event kinds `new_dependencies`, `sbom_blocked`,
-`vulnerability`, `decision` and `admin`. New kinds and new fields may be added. Slack, Teams and email messages
-are for people and may change wording and layout.
+JSON-bodyn i webhook-notiser (`source`, `title`, `url`, `events` med `id`, `kind`, `project`, `severity`,
+`created_at`, `text` och händelsens egna fält), headrarna `X-SBOMinator-Event` och `X-SBOMinator-Signature`
+(HMAC-SHA256 av bodyn), och händelsetyperna `new_dependencies`, `sbom_blocked`, `vulnerability`, `decision` och
+`admin`. Nya typer och nya fält kan läggas till. Meddelanden i Slack, Teams och e-post är till för människor och kan
+ändra formulering och utseende.
 
-### Container image and Compose files
+### Containeravbildning och Compose-filer
 
-* The image `ghcr.io/m1su-consulting/sbominator` with tags `X.Y.Z` (never moved after release), `latest` (the
-  newest release) and `edge` (the main branch, not for production).
-* It runs as a non-root user (uid 10001), listens on port 8000, and reads `/etc/sbominator/config.toml` and
-  `/run/secrets`.
-* The service names in `docker-compose.yml` (`proxy`, `api`, `web`, `worker`, `migrate`) and
-  `docker-compose.db.yml` (`db`), and the volumes, so your override files keep working.
+* Avbildningen `ghcr.io/m1su-consulting/sbominator` med taggarna `X.Y.Z` (flyttas aldrig efter release), `latest`
+  (den senaste releasen) och `edge` (huvudgrenen, inte för produktion).
+* Den körs som en användare utan root-rättigheter (uid 10001), lyssnar på port 8000, och läser
+  `/etc/sbominator/config.toml` och `/run/secrets`.
+* Tjänstnamnen i `docker-compose.yml` (`proxy`, `api`, `web`, `worker`, `migrate`) och `docker-compose.db.yml`
+  (`db`), och volymerna, så att dina override-filer fortsätter fungera.
 
-### Your data
+### Dina data
 
-* The database is upgraded by migrations that run at start, without manual steps, and never lose decisions,
-  history, users or API keys.
-* Downgrading is not supported. Take a backup before a major upgrade (see the installation guide, part 10).
+* Databasen uppgraderas av migreringar som körs vid start, utan manuella steg, och förlorar aldrig beslut,
+  historik, användare eller API-nycklar.
+* Nedgradering stöds inte. Ta en säkerhetskopia före en större uppgradering (se installationsguiden, del 10).
 
-## What is not public
+## Vad som inte är publikt
 
-These may change in any release:
+Detta kan ändras i vilken release som helst:
 
-* The web interface: page layout, URLs of pages (apart from `/login`), wording.
-* The database schema. Use the API or `GET /api/v1/policy` instead of reading tables; anything reading the
-  tables directly may break on any upgrade.
-* Python modules and functions inside the image. SBOMinator is an application, not a library.
-* Log messages and the text output of the command line.
-* The files in `demo/` and `examples/`.
+* Webbgränssnittet: sidornas layout, sidornas URL:er (utom `/login`), formuleringar.
+* Databasschemat. Använd API:et eller `GET /api/v1/policy` i stället för att läsa tabeller; allt som läser
+  tabellerna direkt kan gå sönder vid vilken uppgradering som helst.
+* Python-moduler och -funktioner i avbildningen. SBOMinator är en applikation, inte ett bibliotek.
+* Loggmeddelanden och kommandoradens textutdata.
+* Filerna i `demo/` och `examples/`.
 
-## Supported versions
+## Versioner som stöds
 
-The newest minor version of the current major version gets fixes. Security fixes also go to the newest minor
-version of the previous major version for 6 months after a new major version is released. See
-[SECURITY.md](../SECURITY.md) for reporting a vulnerability.
+Den senaste mindre versionen av den aktuella huvudversionen får rättningar. Säkerhetsrättningar går också till den
+senaste mindre versionen av föregående huvudversion i 6 månader efter att en ny huvudversion släppts. Se
+[SECURITY.md](../SECURITY.md) för att rapportera en sårbarhet.

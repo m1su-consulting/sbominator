@@ -1,107 +1,116 @@
 # SBOMinator
 
-Developed by **M1SU Consulting**.
+Utvecklat av **M1SU Consulting**. *English: [docs/en/README.md](docs/en/README.md)*
 
-Allow/block-list management of dependencies for security teams, fed by SBOMs.
+Hantering av tillåtna och blockerade beroenden för säkerhetsteam, utifrån SBOM:er.
 
-- CI pipelines send CycloneDX (JSON or XML) or SPDX (JSON) SBOMs to an API and get a verdict back in
-  milliseconds: `allowed` or `blocked`. Ready-made jobs for [GitHub Actions, GitLab CI and Jenkins](#ci-pipelines).
-- **Unknown dependencies pass until someone blocks them.** Until an owner has decided, their status is
-  `unverified` and they are highlighted as *new*.
-- Owners allow and block in a web UI: per package, per version, per version range (`<2.17.1`) or per namespace
-  (maven `org.springframework`, npm `@acme`), on the **Rules** page or straight from the dependency list.
-- Known vulnerabilities from [OSV.dev](https://osv.dev) are shown with severity and CVSS score. They are only
-  reported unless you turn blocking on. Works without internet too, through an internal mirror such as Nexus.
-- In-house and third-party dependencies are told apart, per namespace in the **Namespaces** tree.
-- Single sign-on with roles from Keycloak or Active Directory groups, notifications to Slack, Teams, email or
-  webhooks, and a full history of every decision.
+- CI-pipelines skickar SBOM:er i CycloneDX (JSON eller XML) eller SPDX (JSON) till ett API och får svar på några
+  millisekunder: `allowed` eller `blocked`. Färdiga jobb för [GitHub Actions, GitLab CI och Jenkins](#ci-pipelines).
+- **Okända beroenden släpps igenom tills någon blockerar dem.** Tills någon har beslutat är deras status
+  `unverified`, och de markeras som *nya*.
+- Säkerhetspersonalen tillåter och blockerar i ett webbgränssnitt: per paket, per version, per versionsintervall
+  (`<2.17.1`) eller per namespace (maven `org.springframework`, npm `@acme`), på sidan **Rules** eller direkt från
+  beroendelistan.
+- Kända sårbarheter från [OSV.dev](https://osv.dev) visas med allvarlighetsgrad och CVSS-poäng. De rapporteras bara,
+  om du inte slår på blockering. Fungerar även utan internet, via en intern spegel som Nexus.
+- Egenutvecklade beroenden och beroenden från tredje part hålls isär, per namespace i trädet **Namespaces**.
+- Single sign-on med roller från grupper i Keycloak eller Active Directory, notiser till Slack, Teams, e-post eller
+  webhooks, och en fullständig historik över varje beslut.
 
-## Roles
+**Handböcker:** [användarhandbok](docs/user-guide.md) för säkerhetspersonal och läsare,
+[administratörshandbok](docs/admin-guide.md), och [installation](docs/install.md) för driften.
 
-| Role / right  | Can |
-|---------------|-----|
-| `owner`       | Everything a reporter can, plus approve/block packages, versions and namespaces. |
-| `reporter`    | View and filter dependencies, projects and history. |
-| administrator | Manage users, group links, API keys and settings. Separate from the role: an administrator who is a reporter makes no decisions. The `root` account created on first start is always one. |
+## Roller
 
-People can sign in with **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Their role comes
-from their groups through *group links* that administrators set up on the Admin page, as in GitLab. Groups
-can be synced from **Keycloak** or **Active Directory** (nested groups included), and people who leave the
-groups are blocked. See [docs/sso.md](docs/sso.md).
+| Roll / rättighet | Får |
+|------------------|-----|
+| `owner`          | Allt som en reporter får, och dessutom godkänna/blockera paket, versioner och namespaces. |
+| `reporter`       | Se och filtrera beroenden, projekt och historik. |
+| administratör    | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Skild från rollen: en administratör som är reporter fattar inga beslut. `root`-kontot som skapas vid första start är alltid administratör. |
 
-Owners get **notifications** about new dependencies, projects that become blocked, new vulnerabilities and
-decisions. They go to Slack, Microsoft Teams, email or a signed webhook, and each owner can also get them by
-email. See [docs/notifications.md](docs/notifications.md).
+Från version 1.0 blir rollerna **security** (i dag owner), **license** (godkänner licenser), **read** (i dag
+reporter) och **admin**, och de kan kombineras. Se [användarhandboken](docs/user-guide.md).
+
+Användare kan logga in med **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Rollen kommer från
+deras grupper, via *gruppkopplingar* som administratörer sätter upp på sidan Admin, som i GitLab. Grupper kan
+synkas från **Keycloak** eller **Active Directory** (även nästlade grupper), och den som lämnar grupperna spärras.
+Se [docs/sso.md](docs/sso.md).
+
+Owners får **notiser** om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut. De går till
+Slack, Microsoft Teams, e-post eller en signerad webhook, och varje owner kan också få dem via e-post. Se
+[docs/notifications.md](docs/notifications.md).
 
 ## API
 
-Every call except `/check` needs an API key. Create one on the **Admin** page under **Create API key** and send it as `Authorization: Bearer <key>`
-(or `X-API-Key: <key>`). Keys have a scope: `submit` (send and check SBOMs, read the lists; for CI) or `admin`
-(also import decisions). A signed-in browser may read through the API, but sending an SBOM always needs a key.
+Varje anrop utom `/check` kräver en API-nyckel. Skapa en på sidan **Admin** under **Create API key** och skicka den
+som `Authorization: Bearer <nyckel>` (eller `X-API-Key: <nyckel>`). Nycklar har en behörighet: `submit` (skicka och
+kontrollera SBOM:er, läsa listorna; för CI) eller `admin` (även importera beslut). En inloggad webbläsare får läsa
+via API:et, men att skicka en SBOM kräver alltid en nyckel.
 
-| Endpoint | What it does |
-|----------|--------------|
-| `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and registers it as the project's current dependencies and in its history. The project (e.g. `acme/payments/api`) is created on first use. Optional: `ref` (branch or tag), `commit`, `pipeline_url` (link to the CI job), `wait_for_vulnerabilities=true`. |
-| `POST /api/v1/check` | Verdict for an SBOM. **Nothing is stored.** Works **without an API key**, so developers can check from their own machine (limited to `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` per IP address; `SBOMINATOR_CHECK_REQUIRES_KEY=true` turns this off). |
-| `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. Nothing is stored. |
-| `GET /api/v1/packages` | Packages and their status. Filters: `status` (`allowed`, `blocked`, `unverified`), `origin`, `new`, `q`, `limit`, `offset`. |
-| `GET /api/v1/submissions?project=<path>` | The project's SBOM history, newest first: time, verdict, counts, branch, commit, CI link. Filters: `ref`, `limit`, `offset`. |
-| `GET /api/v1/submissions/<id>` | One SBOM as it was: the result per dependency at the time, and what was added, removed or changed status since the SBOM before (of the same branch). |
-| `GET /api/v1/policy` | Exports all decisions as JSON. `?include_unreviewed=true` adds the rest. |
-| `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin** key. `?dry_run=true` only reports what would change. |
+| Endpoint | Vad den gör |
+|----------|-------------|
+| `POST /api/v1/sbom?project=<sökväg>` | Svar för en SBOM, som också registreras som projektets aktuella beroenden och i dess historik. Projektet (t.ex. `acme/payments/api`) skapas första gången. Valfritt: `ref` (gren eller tagg), `commit`, `pipeline_url` (länk till CI-jobbet), `wait_for_vulnerabilities=true`. |
+| `POST /api/v1/check` | Svar för en SBOM. **Inget sparas.** Fungerar **utan API-nyckel**, så att utvecklare kan kontrollera från sin egen dator (begränsat till `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` per IP-adress; `SBOMINATOR_CHECK_REQUIRES_KEY=true` stänger av det). |
+| `GET /api/v1/lookup?purl=<purl>` | Svar för en paketversion. Inget sparas. |
+| `GET /api/v1/packages` | Paket och deras status. Filter: `status` (`allowed`, `blocked`, `unverified`), `origin`, `new`, `q`, `limit`, `offset`. |
+| `GET /api/v1/submissions?project=<sökväg>` | Projektets SBOM-historik, nyast först: tid, svar, antal, gren, commit, CI-länk. Filter: `ref`, `limit`, `offset`. |
+| `GET /api/v1/submissions/<id>` | En SBOM som den var: resultatet per beroende vid tillfället, och vad som lagts till, tagits bort eller bytt status sedan föregående SBOM (från samma gren). |
+| `GET /api/v1/policy` | Exporterar alla beslut som JSON. `?include_unreviewed=true` tar med resten. |
+| `POST /api/v1/policy` | Importerar beslut i exportformatet. Kräver en **admin**-nyckel. `?dry_run=true` rapporterar bara vad som skulle ändras. |
 
-The SBOM is CycloneDX (JSON or XML) or SPDX (JSON), sent as the raw request body or as a multipart field named
-`file`. The full description is at `https://<host>/docs` and `https://<host>/openapi.json`.
+SBOM:en är CycloneDX (JSON eller XML) eller SPDX (JSON), skickad som rå request-body eller som ett multipart-fält
+med namnet `file`. Den fullständiga beskrivningen finns på `https://<värd>/docs` och `https://<värd>/openapi.json`,
+och i [API-specifikationen](docs/project/openapi.json).
 
-### Examples
+### Exempel
 
 ```sh
 export SBOMINATOR_URL=https://sbominator.example.com
-export SBOMINATOR_API_KEY=sbom_...        # from Admin → Create API key
+export SBOMINATOR_API_KEY=sbom_...        # från Admin → Create API key
 
-# Send an SBOM for a project (the usual call from CI on the main branch), saying where it came from
+# Skicka en SBOM för ett projekt (det vanliga anropet från CI på huvudgrenen), med var den kom från
 curl -sS --fail-with-body -X POST \
   "$SBOMINATOR_URL/api/v1/sbom?project=acme/payments/api&ref=main&commit=4f2a9c1&pipeline_url=https://ci.example.com/jobs/812" \
   -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
   -H "Content-Type: application/json" \
   --data-binary @bom.json
 
-# The same, waiting until vulnerabilities have been looked up (slower; for a first run or a nightly job)
+# Samma sak, men vänta tills sårbarheterna slagits upp (långsammare; för en första körning eller ett nattligt jobb)
 curl -sS --fail-with-body -X POST \
   "$SBOMINATOR_URL/api/v1/sbom?project=acme/payments/api&wait_for_vulnerabilities=true" \
   -H "Authorization: Bearer $SBOMINATOR_API_KEY" --data-binary @bom.json
 
-# Only check, store nothing (e.g. in merge requests); as a file upload this time
+# Bara kontrollera, spara inget (t.ex. i merge requests); den här gången som filuppladdning
 curl -sS --fail-with-body -X POST "$SBOMINATOR_URL/api/v1/check" \
   -H "Authorization: Bearer $SBOMINATOR_API_KEY" -F file=@bom.xml
 
-# A developer checking their own project, no key needed: which dependencies are blocked or unverified?
+# En utvecklare kontrollerar sitt eget projekt, utan nyckel: vilka beroenden är blockerade eller overifierade?
 mvn -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
 curl -sS -X POST "$SBOMINATOR_URL/api/v1/check" --data-binary @target/bom.json \
   | jq -r '.verdict, (.dependencies[] | select(.status != "allowed") | "\(.status)\t\(.purl)\t\(.reason)")'
 
-# One package version
+# En paketversion
 curl -sS -G "$SBOMINATOR_URL/api/v1/lookup" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
   --data-urlencode "purl=pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"
 
-# History: the project's SBOMs from main, then one of them with every dependency and what changed
+# Historik: projektets SBOM:er från main, sedan en av dem med varje beroende och vad som ändrats
 curl -sS -G "$SBOMINATOR_URL/api/v1/submissions" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
   -d project=acme/payments/api -d ref=main -d limit=20
 curl -sS "$SBOMINATOR_URL/api/v1/submissions/812" -H "Authorization: Bearer $SBOMINATOR_API_KEY"
 
-# Packages nobody has decided on yet
+# Paket som ingen har beslutat om än
 curl -sS -G "$SBOMINATOR_URL/api/v1/packages" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
   -d status=unverified -d limit=100
 
-# Export all decisions; import them elsewhere with an admin-scoped key, first as a dry run
+# Exportera alla beslut; importera dem någon annanstans med en admin-nyckel, först som provkörning
 curl -sS "$SBOMINATOR_URL/api/v1/policy" -H "Authorization: Bearer $SBOMINATOR_API_KEY" -o policy.json
 curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization: Bearer $SBOMINATOR_ADMIN_KEY" \
   -H "Content-Type: application/json" --data-binary @policy.json
 ```
 
-### The answer
+### Svaret
 
-`/sbom` and `/check` answer like this (shortened):
+`/sbom` och `/check` svarar så här (förkortat):
 
 ```json
 {
@@ -128,42 +137,44 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
 }
 ```
 
-- `verdict` is `blocked` if any dependency is blocked, otherwise `allowed`. **This is what a pipeline acts on.**
-  The HTTP status is 200 either way.
-- `status` per dependency:
-  - `blocked`: blocked by a decision, a rule, or (only if turned on) a vulnerability.
-  - `allowed`: someone allowed it, the package, the version or a rule covering it.
-  - `unverified`: nobody has decided on it yet. It passes, but nobody has looked at it.
-- `new`: nobody has decided on the package or a namespace above it. `first_seen`: never seen before this SBOM.
-- `reason` says which rule decided; `note` is the owner's note on it.
-- `vulnerabilities`: known vulnerabilities from OSV.dev, worst first. They are only reported unless blocking is
-  turned on (see [Vulnerabilities](#vulnerabilities)).
-- `job_id`: the SBOM is registered by a worker right after the answer. With `wait_for_vulnerabilities=true` it is
-  registered first, and `submission_id` is set instead. `/check` sets neither, and `project` is `null`.
-- `/lookup` answers with a single entry of `dependencies`.
-- Errors: `401` missing or wrong key, `429` too many checks without a key (wait a minute or use a key), `403` key without the needed scope, `413` SBOM too large
-  (`SBOMINATOR_MAX_SBOM_BYTES`), `422` unreadable SBOM or bad parameter. The body is `{"detail": "..."}`.
+- `verdict` är `blocked` om något beroende är blockerat, annars `allowed`. **Det är detta en pipeline agerar på.**
+  HTTP-statusen är 200 i båda fallen.
+- `status` per beroende:
+  - `blocked`: blockerat av ett beslut, en regel, eller (bara om det är påslaget) en sårbarhet.
+  - `allowed`: någon har tillåtit det, paketet, versionen eller en regel som täcker det.
+  - `unverified`: ingen har beslutat om det än. Det släpps igenom, men ingen har tittat på det.
+- `new`: ingen har beslutat om paketet eller ett namespace ovanför det. `first_seen`: aldrig sett före den här
+  SBOM:en.
+- `reason` säger vilken regel som avgjorde; `note` är säkerhetspersonalens anteckning om den.
+- `vulnerabilities`: kända sårbarheter från OSV.dev, den värsta först. De rapporteras bara, om inte blockering är
+  påslagen (se [Sårbarheter](#sårbarheter)).
+- `job_id`: SBOM:en registreras av en worker direkt efter svaret. Med `wait_for_vulnerabilities=true` registreras
+  den först, och `submission_id` sätts i stället. `/check` sätter ingen av dem, och `project` är `null`.
+- `/lookup` svarar med en enda post i `dependencies`.
+- Fel: `401` saknad eller felaktig nyckel, `429` för många kontroller utan nyckel (vänta en minut eller använd en
+  nyckel), `403` nyckel utan rätt behörighet, `413` för stor SBOM (`SBOMINATOR_MAX_SBOM_BYTES`), `422` oläslig SBOM
+  eller felaktig parameter. Body är `{"detail": "..."}`.
 
-## CI pipelines
+## CI-pipelines
 
-A pipeline does three things: build an SBOM, send it, and fail if the verdict is `blocked`. Send it to
-`/api/v1/sbom?project=<path>` from the main branch, so SBOMinator knows what the project uses, and to
-`/api/v1/check` from merge requests and pull requests, so they are checked without being registered. Use a stable
-project path, such as the repository path. Pass `ref`, `commit` and `pipeline_url` too: they show up in the
-project's history, next to what the project used at that moment.
+En pipeline gör tre saker: tar fram en SBOM, skickar den, och fallerar om svaret är `blocked`. Skicka till
+`/api/v1/sbom?project=<sökväg>` från huvudgrenen, så att SBOMinator vet vad projektet använder, och till
+`/api/v1/check` från merge requests och pull requests, så att de kontrolleras utan att registreras. Använd en
+stabil projektsökväg, till exempel repots sökväg. Skicka också med `ref`, `commit` och `pipeline_url`: de syns i
+projektets historik, bredvid vad projektet använde vid tillfället.
 
-Store the API key as a secret in the CI system (scope `submit`). The examples need `curl` and `jq`.
+Spara API-nyckeln som en hemlighet i CI-systemet (behörighet `submit`). Exemplen behöver `curl` och `jq`.
 
-**Building the SBOM.** The build tool knows the dependencies best:
+**Att ta fram SBOM:en.** Byggverktyget känner beroendena bäst:
 
-| Build | Command | SBOM file |
-|-------|---------|-----------|
+| Bygge | Kommando | SBOM-fil |
+|-------|----------|----------|
 | Maven | `mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom` | `target/bom.json` |
-| Gradle | Apply the plugin, `plugins { id("org.cyclonedx.bom") version "3.6.1" }`, then `./gradlew cyclonedxBom` | `build/reports/cyclonedx/bom.json` |
+| Gradle | Lägg till pluginen, `plugins { id("org.cyclonedx.bom") version "3.6.1" }`, sedan `./gradlew cyclonedxBom` | `build/reports/cyclonedx/bom.json` |
 | npm | `npm sbom --sbom-format cyclonedx > bom.json` (npm 9+) | `bom.json` |
-| Anything else | [Syft](https://github.com/anchore/syft): `syft scan dir:. -o cyclonedx-json=bom.json` | `bom.json` |
+| Allt annat | [Syft](https://github.com/anchore/syft): `syft scan dir:. -o cyclonedx-json=bom.json` | `bom.json` |
 
-**The check itself** is the same everywhere:
+**Själva kontrollen** är densamma överallt:
 
 ```sh
 curl -sS --fail-with-body -X POST "$ENDPOINT" \
@@ -174,13 +185,13 @@ jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"'
 test "$(jq -r .verdict sbominator.json)" = allowed
 ```
 
-`--fail-with-body` makes a wrong key or a broken SBOM fail the job too. To let the build pass while
-SBOMinator is down, use `|| exit 0` after the `curl` line, at your own risk.
+`--fail-with-body` gör att en felaktig nyckel eller en trasig SBOM också fäller jobbet. För att släppa igenom
+bygget när SBOMinator ligger nere, lägg till `|| exit 0` efter `curl`-raden, på egen risk.
 
 ### GitHub Actions
 
-`.github/workflows/sbominator.yml` (also in [examples/](examples/github-actions-sbom-gate.yml)). Add the secret
-`SBOMINATOR_API_KEY` and the variable `SBOMINATOR_URL` under **Settings → Secrets and variables → Actions**.
+`.github/workflows/sbominator.yml` (finns också i [examples/](examples/github-actions-sbom-gate.yml)). Lägg till
+hemligheten `SBOMINATOR_API_KEY` och variabeln `SBOMINATOR_URL` under **Settings → Secrets and variables → Actions**.
 
 ```yaml
 name: SBOMinator
@@ -221,13 +232,13 @@ jobs:
           test "$(jq -r .verdict sbominator.json)" = allowed
 ```
 
-For a project without Maven, replace the two Java steps with
-`- uses: anchore/sbom-action@v0` (`with: {format: cyclonedx-json, output-file: target/bom.json, upload-artifact: false}`).
+För ett projekt utan Maven, byt ut de två Java-stegen mot `- uses: anchore/sbom-action@v0`
+(`with: {format: cyclonedx-json, output-file: target/bom.json, upload-artifact: false}`).
 
 ### GitLab CI
 
-In `.gitlab-ci.yml` (also in [examples/](examples/gitlab-ci.yml)). Add `SBOMINATOR_URL` and `SBOMINATOR_API_KEY`
-under **Settings → CI/CD → Variables**, the key masked and protected.
+I `.gitlab-ci.yml` (finns också i [examples/](examples/gitlab-ci.yml)). Lägg till `SBOMINATOR_URL` och
+`SBOMINATOR_API_KEY` under **Settings → CI/CD → Variables**, nyckeln maskerad och skyddad.
 
 ```yaml
 stages: [build, verify]
@@ -273,8 +284,8 @@ sbominator:
 
 ### Jenkins
 
-A `Jenkinsfile` for a multibranch pipeline (also in [examples/](examples/Jenkinsfile)). Add the key as a
-**Secret text** credential with the ID `sbominator-api-key`. The agent needs Maven, `curl` and `jq`.
+En `Jenkinsfile` för en multibranch-pipeline (finns också i [examples/](examples/Jenkinsfile)). Lägg till nyckeln
+som en **Secret text**-credential med ID:t `sbominator-api-key`. Agenten behöver Maven, `curl` och `jq`.
 
 ```groovy
 pipeline {
@@ -317,70 +328,74 @@ pipeline {
 }
 ```
 
-`CHANGE_ID` is set for pull requests in a multibranch pipeline, so they only check. In a plain pipeline job,
-leave out the `if` and always send to `/sbom`. Inside `'''` Groovy turns `\\(` into `\(`, which is what `jq`
-needs.
+`CHANGE_ID` är satt för pull requests i en multibranch-pipeline, så de bara kontrolleras. I ett vanligt
+pipeline-jobb, ta bort `if`-satsen och skicka alltid till `/sbom`. Inom `'''` gör Groovy om `\\(` till `\(`,
+vilket är vad `jq` behöver.
 
-## Vulnerabilities
+## Sårbarheter
 
-Every package version is looked up on [OSV.dev](https://osv.dev) (GitHub advisories, PyPA, Go, RustSec and more),
-in the background after each SBOM, and refreshed when older than 24 hours. Known vulnerabilities, with severity
-and CVSS base score (`cvss_score`, `cvss_vector`: the newest CVSS version in the record, 4.0 before 3.x before
-2.0), show up in API responses (`vulnerabilities` per dependency), on the overview ("Known vulnerabilities in use"), on
-project pages (filter "Only vulnerable") and per version on the package page.
+Varje paketversion slås upp på [OSV.dev](https://osv.dev) (GitHub advisories, PyPA, Go, RustSec med flera), i
+bakgrunden efter varje SBOM, och uppdateras när uppgifterna är äldre än 24 timmar. Kända sårbarheter, med
+allvarlighetsgrad och CVSS-baspoäng (`cvss_score`, `cvss_vector`: den nyaste CVSS-versionen i posten, 4.0 före 3.x
+före 2.0), syns i API-svaren (`vulnerabilities` per beroende), på översikten ("Known vulnerabilities in use"), på
+projektsidorna (filtret "Only vulnerable") och per version på paketsidan.
 
-- By default vulnerabilities are **only reported**, never blocked on. To turn blocking on, set
-  `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
-  CVSS base score such as `9.0`, to **block** versions with a vulnerability at or above it (either one blocks). An owner can still accept the risk for one exact version with a version rule.
-- `POST /api/v1/sbom?project=…&wait_for_vulnerabilities=true` looks them up before answering, so a CI gate sees
-  them on the very first run.
-- `python -m sbominator.cli scan-vulns` refreshes everything (e.g. nightly from cron); `--all` re-checks every version.
-- By default the server needs outbound HTTPS to `api.osv.dev` (requests time out after
-  `SBOMINATOR_OSV_TIMEOUT_SECONDS`). Turn lookups off with `SBOMINATOR_OSV_ENABLED=false`.
+- Som standard **rapporteras** sårbarheter bara, de blockerar aldrig. För att slå på blockering, sätt
+  `SBOMINATOR_BLOCK_ON_SEVERITY` till `LOW`, `MODERATE`, `HIGH` eller `CRITICAL`, och/eller
+  `SBOMINATOR_BLOCK_ON_CVSS` till en CVSS-baspoäng som `9.0`, för att **blockera** versioner med en sårbarhet på
+  eller över den nivån (vilken som helst av dem blockerar). Säkerhetspersonalen kan ändå acceptera risken för en
+  exakt version med en versionsregel.
+- `POST /api/v1/sbom?project=…&wait_for_vulnerabilities=true` slår upp dem innan svaret, så att en CI-grind ser dem
+  redan vid första körningen.
+- `python -m sbominator.cli scan-vulns` uppdaterar allt (t.ex. varje natt från cron); `--all` kontrollerar om
+  varje version.
+- Som standard behöver servern utgående HTTPS till `api.osv.dev` (anropen avbryts efter
+  `SBOMINATOR_OSV_TIMEOUT_SECONDS`). Stäng av uppslagningar med `SBOMINATOR_OSV_ENABLED=false`.
 
-### Offline / airgapped, through Nexus or Artifactory
+### Utan internet, via Nexus eller Artifactory
 
-With `SBOMINATOR_OSV_SOURCE=local` SBOMinator imports OSV's database (one zip per ecosystem) and matches
-versions locally, with no network access and no dependency on api.osv.dev. The command line tool moves the
-zips:
+Med `SBOMINATOR_OSV_SOURCE=local` importerar SBOMinator OSV:s databas (en zip-fil per ekosystem) och matchar
+versioner lokalt, utan nätverksåtkomst och utan beroende av api.osv.dev. Kommandoradsverktyget flyttar
+zip-filerna:
 
 ```sh
-# On a machine with internet access (needs no database): download from OSV and upload to your repository
+# På en dator med internetåtkomst (behöver ingen databas): hämta från OSV och ladda upp till ert repository
 export SBOMINATOR_OSV_UPLOAD_URL=https://nexus.example.com/repository/osv/   # Nexus raw / Artifactory generic
 export SBOMINATOR_OSV_UPLOAD_USERNAME=osv-uploader SBOMINATOR_OSV_UPLOAD_PASSWORD=...
 python -m sbominator.cli osv-mirror Maven npm PyPI Go
-#   or in two steps, carrying the files in between:
-#   osv-download Maven npm PyPI Go --dir ./osv   and later   osv-upload ./osv/*.zip
+#   eller i två steg, med filerna överförda däremellan:
+#   osv-download Maven npm PyPI Go --dir ./osv   och senare   osv-upload ./osv/*.zip
 
-# On the SBOMinator server: download from your repository and import
+# På SBOMinator-servern: hämta från ert repository och importera
 export SBOMINATOR_OSV_SOURCE=local
 export SBOMINATOR_OSV_DOWNLOAD_URL=https://nexus.example.com/repository/osv/
 python -m sbominator.cli osv-sync
 ```
 
-Without a repository at all: `osv-download ... --dir ./osv` outside, carry the files in, `osv-import osv/*.zip`.
-**[docs/vulnerability-data.md](docs/vulnerability-data.md)** has the full guide: setting up the Nexus or
-Artifactory repository and its rights, every command and setting, running it with Docker, and internal CAs.
+Helt utan repository: `osv-download ... --dir ./osv` på utsidan, för in filerna, `osv-import osv/*.zip`.
+**[docs/vulnerability-data.md](docs/vulnerability-data.md)** har hela guiden: att sätta upp repositoryt i Nexus
+eller Artifactory och dess rättigheter, varje kommando och inställning, körning med Docker, och interna CA:er.
 
-## How decisions work
+## Så fungerar beslut
 
-- A **package** is a purl without version (`pkg:npm/lodash`). Approving or blocking applies to all versions.
-- A **namespace rule** allows or blocks everything under part of a purl path, e.g. maven `org.springframework`
-  (which also covers `org.springframework.boot`, but not `org.springframeworkx`). maven groupIds are split on dots,
-  other ecosystems on slashes (npm scopes such as `@angular`, Go paths such as `github.com/acme`). Browse and set
-  them under **Namespaces**, a tree per ecosystem with counts of new and blocked packages at each level. The most
-  specific namespace rule wins, it also applies to packages never seen before, and packages covered by one are
-  not shown as new.
-- A **version range** allows or blocks every version in it, e.g. `<2.17.1` or `>=2.0.0, <2.17.1`. Versions are
-  compared the way each ecosystem orders them (npm semver, PEP 440 for PyPI, Maven, and so on, via
-  [univers](https://github.com/aboutcode-org/univers)), and ranges are stored in purl
-  [vers](https://github.com/package-url/purl-spec/blob/main/VERSION-RANGE-SPEC.rst) notation.
-- A **version** can override its package (`Block this version` / `Allow this version`) on the package page.
-- Precedence: exact version rule, then a known vulnerability at or above `SBOMINATOR_BLOCK_ON_SEVERITY` or `SBOMINATOR_BLOCK_ON_CVSS`, then range rules (a blocking range wins over an allowing one), then the
-  package's own decision, then the most specific namespace rule, then the default (allowed).
-- Every decision is logged with who, when and the note, under **History**.
-- Decisions can be exported and imported as JSON (`sbominator-policy` format) under **Admin** or through the API,
-  for backups, migrating from another tool or keeping the list in git:
+- Ett **paket** är en purl utan version (`pkg:npm/lodash`). Att godkänna eller blockera gäller alla versioner.
+- En **namespace-regel** tillåter eller blockerar allt under en del av en purl-sökväg, t.ex. maven
+  `org.springframework` (som också täcker `org.springframework.boot`, men inte `org.springframeworkx`). Maven-
+  groupId:n delas på punkter, andra ekosystem på snedstreck (npm-scopes som `@angular`, Go-sökvägar som
+  `github.com/acme`). Bläddra och sätt dem under **Namespaces**, ett träd per ekosystem med antal nya och
+  blockerade paket på varje nivå. Den mest specifika namespace-regeln vinner, den gäller även paket som aldrig setts,
+  och paket som täcks av en regel visas inte som nya.
+- Ett **versionsintervall** tillåter eller blockerar varje version i det, t.ex. `<2.17.1` eller `>=2.0.0, <2.17.1`.
+  Versioner jämförs så som varje ekosystem ordnar dem (npm semver, PEP 440 för PyPI, Maven och så vidare, via
+  [univers](https://github.com/aboutcode-org/univers)), och intervallen sparas i purl-notationen
+  [vers](https://github.com/package-url/purl-spec/blob/main/VERSION-RANGE-SPEC.rst).
+- En **version** kan gå före sitt paket (`Block this version` / `Allow this version`) på paketsidan.
+- Företräde: regel för exakt version, sedan en känd sårbarhet på eller över `SBOMINATOR_BLOCK_ON_SEVERITY` eller
+  `SBOMINATOR_BLOCK_ON_CVSS`, sedan intervallregler (ett blockerande intervall vinner över ett tillåtande), sedan
+  paketets eget beslut, sedan den mest specifika namespace-regeln, sedan standardvärdet (tillåtet).
+- Varje beslut loggas med vem, när och anteckningen, under **History**.
+- Beslut kan exporteras och importeras som JSON (formatet `sbominator-policy`) under **Admin** eller via API:et, för
+  säkerhetskopior, flytt från ett annat verktyg eller för att hålla listan i git:
 
   ```json
   {"format": "sbominator-policy", "version": 1,
@@ -393,133 +408,141 @@ Artifactory repository and its rights, every command and setting, running it wit
   ]}
   ```
 
-  Importing creates or updates the listed packages and leaves all others unchanged.
-- purls are normalised per the purl spec (e.g. lower-cased npm/PyPI names, PyPI `_`/`.` → `-`).
-  Components without a purl become `pkg:generic/<name>@<version>`.
+  En import skapar eller uppdaterar de listade paketen och lämnar alla andra orörda.
+- Purl:er normaliseras enligt purl-specifikationen (t.ex. npm- och PyPI-namn med gemener, PyPI `_`/`.` → `-`).
+  Komponenter utan purl blir `pkg:generic/<namn>@<version>`.
 
-## Running
+## Köra
 
-**See [docs/install.md](docs/install.md) for step-by-step installation**: a quick start with Docker Compose,
-an internal or external PostgreSQL, HTTPS, single sign-on, notifications, vulnerability data without
-internet, CI pipelines, upgrades and backups. To try it on your own computer or test a branch, see
-[docs/local-testing.md](docs/local-testing.md). For a full demo with single sign-on (Keycloak) and a Nexus
-vulnerability mirror on one machine, see [demo/](demo/README.md).
+**Se [docs/install.md](docs/install.md) för installation steg för steg**: snabbstart med Docker Compose, intern
+eller extern PostgreSQL, HTTPS, single sign-on, notiser, sårbarhetsdata utan internet, CI-pipelines,
+uppgraderingar och säkerhetskopior. För att prova på din egen dator eller testa en gren, se
+[docs/local-testing.md](docs/local-testing.md). För en fullständig demo med single sign-on (Keycloak) och en
+Nexus-spegel för sårbarheter på en dator, se [demo/](demo/README.md).
 
-The short version, with the database in a container:
+Kortversionen, med databasen i en container:
 
 ```sh
 git clone --depth 1 --branch v0.9.4 https://github.com/m1su-consulting/sbominator.git && cd sbominator
-cp deploy/compose.env.example .env     # fill in SBOMINATOR_SECRET_KEY, SBOMINATOR_SITE, POSTGRES_PASSWORD, ...
+cp deploy/compose.env.example .env     # fyll i SBOMINATOR_SECRET_KEY, SBOMINATOR_SITE, POSTGRES_PASSWORD, ...
 docker compose up -d
 ```
 
-Images are published as `ghcr.io/m1su-consulting/sbominator:<version>` (`latest` is the newest release,
-`edge` follows `main`). The first start creates a **root** account (owner and administrator) that can always
-sign in. See the guide.
+Avbildningar publiceras som `ghcr.io/m1su-consulting/sbominator:<version>` (`latest` är den senaste releasen,
+`edge` följer `main`). Första starten skapar ett **root**-konto (owner och administratör) som alltid kan logga in.
+Se guiden.
 
-Locally (Python 3.11+, PostgreSQL 14+):
+Lokalt (Python 3.11+, PostgreSQL 14+):
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
-cp .env.example .env            # adjust database URL; for local use set SBOMINATOR_DEV_MODE=true
+cp .env.example .env            # justera databasens URL; sätt SBOMINATOR_DEV_MODE=true för lokal användning
 alembic upgrade head
-python -m sbominator.cli init     # creates root
+python -m sbominator.cli init     # skapar root
 python -m sbominator.cli set-password root
-python -m sbominator.cli create-api-key "local testing"          # add --scope admin to allow imports
+python -m sbominator.cli create-api-key "local testing"          # lägg till --scope admin för att tillåta import
 uvicorn sbominator.main:app --reload
 ```
 
-`python scripts/demo_data.py` fills an empty dev database with demo users (`owner`/`owner-demo-1234`,
-`reporter`/`reporter-demo-1234`), an API key and a few projects.
+`python scripts/demo_data.py` fyller en tom utvecklingsdatabas med demoanvändare (`owner`/`owner-demo-1234`,
+`reporter`/`reporter-demo-1234`), en API-nyckel och några projekt.
 
-### Configuration
+### Konfiguration
 
-Set things as environment variables, in a config file, or both. For each setting the first of these wins:
+Inställningar sätts som miljövariabler, i en konfigurationsfil, eller båda. För varje inställning vinner den
+första av dessa:
 
-1. the environment variable `SBOMINATOR_<NAME>` (an empty variable counts as not set)
-2. `.env` in the working directory
-3. a secret file named `SBOMINATOR_<NAME>` in `/run/secrets` (Docker/Kubernetes secrets; change the folder
-   with `SBOMINATOR_SECRETS_DIR`). Use this for passwords and keys so they stay out of the environment.
-4. the config file `/etc/sbominator/config.toml` (or `SBOMINATOR_CONFIG_FILE`). Start from
-   [config.example.toml](config.example.toml). Tables group settings: `[oidc] issuer` is
-   `SBOMINATOR_OIDC_ISSUER`. Unknown keys stop the start, so typos are caught. With Docker Compose, put it in
-   `config/config.toml`.
-5. the default
+1. miljövariabeln `SBOMINATOR_<NAMN>` (en tom variabel räknas som ej satt)
+2. `.env` i arbetskatalogen
+3. en hemlighetsfil med namnet `SBOMINATOR_<NAMN>` i `/run/secrets` (Docker/Kubernetes secrets; byt katalog med
+   `SBOMINATOR_SECRETS_DIR`). Använd detta för lösenord och nycklar, så att de inte hamnar i miljön.
+4. konfigurationsfilen `/etc/sbominator/config.toml` (eller `SBOMINATOR_CONFIG_FILE`). Utgå från
+   [config.example.toml](config.example.toml). Tabeller grupperar inställningar: `[oidc] issuer` är
+   `SBOMINATOR_OIDC_ISSUER`. Okända nycklar stoppar starten, så att stavfel upptäcks. Med Docker Compose, lägg den
+   i `config/config.toml`.
+5. standardvärdet
 
-Users, group links and decisions are kept in the database and managed in the UI, not in configuration.
+Användare, gruppkopplingar och beslut finns i databasen och hanteras i gränssnittet, inte i konfigurationen.
 
-| Variable | Default | |
-|----------|---------|---|
+| Variabel | Standard | |
+|----------|----------|---|
 | `SBOMINATOR_DATABASE_URL` | `postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator` | |
-| `SBOMINATOR_SECRET_KEY` | none | **Required.** Signs login sessions; at least 32 random characters. The app refuses to start without it. |
-| `SBOMINATOR_DEV_MODE` | `false` | Local development only: allows a weak secret and session cookies over plain HTTP. |
-| `SBOMINATOR_SESSION_MAX_AGE_SECONDS` | 28800 | How long a sign-in lasts. |
-| `SBOMINATOR_LOGIN_MAX_FAILURES` / `SBOMINATOR_LOGIN_WINDOW_SECONDS` | 5 / 900 | Failed sign-ins per username and per IP before sign-in is paused for the window. |
-| `SBOMINATOR_INTERNAL_PURL_PREFIXES` | empty | Comma-separated purl prefixes treated as in-house, e.g. `pkg:npm/%40acme/,pkg:maven/se.acme`. |
+| `SBOMINATOR_SECRET_KEY` | ingen | **Obligatorisk.** Signerar inloggningssessioner; minst 32 slumpmässiga tecken. Appen startar inte utan den. |
+| `SBOMINATOR_DEV_MODE` | `false` | Bara för lokal utveckling: tillåter en svag hemlighet och sessionscookies över vanlig HTTP. |
+| `SBOMINATOR_SESSION_MAX_AGE_SECONDS` | 28800 | Hur länge en inloggning varar. |
+| `SBOMINATOR_LOGIN_MAX_FAILURES` / `SBOMINATOR_LOGIN_WINDOW_SECONDS` | 5 / 900 | Misslyckade inloggningar per användarnamn och per IP innan inloggning pausas under perioden. |
+| `SBOMINATOR_INTERNAL_PURL_PREFIXES` | tom | Kommaseparerade purl-prefix som räknas som egna, t.ex. `pkg:npm/%40acme/,pkg:maven/se.acme`. |
 | `SBOMINATOR_MAX_SBOM_BYTES` | 52428800 | |
-| `SBOMINATOR_INGEST` | `queue` | `queue`: answer `/sbom` straight away and register it in a worker. `inline`: register before answering. |
-| `SBOMINATOR_EMBEDDED_WORKER` | `true` | Run a worker thread in the web process. Docker Compose turns it off and runs worker containers. |
-| `SBOMINATOR_DB_POOL_SIZE` / `_MAX_OVERFLOW` | 10 / 10 | Database connections per process. |
-| `SBOMINATOR_OSV_ENABLED` | `true` | Look up vulnerabilities on OSV.dev. |
-| `SBOMINATOR_OSV_SOURCE` | `api` | `api`: ask api.osv.dev. `local`: use the imported OSV database, no network (see Offline). |
-| `SBOMINATOR_OSV_TIMEOUT_SECONDS` | 10 | Timeout for calls to the OSV API. |
-| `SBOMINATOR_OSV_DOWNLOAD_URL` | OSV bucket | Where `osv-sync` downloads ecosystem zips from, e.g. a Nexus raw proxy. |
-| `SBOMINATOR_OSV_DOWNLOAD_USERNAME` / `_PASSWORD` | empty | Basic auth for the mirror (Nexus user or user token). |
-| `SBOMINATOR_OSV_DOWNLOAD_TOKEN` | empty | Bearer token for the mirror, instead of username and password. |
-| `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | empty | PEM file with the CA that signed the mirror's certificate. |
-| `SBOMINATOR_OSV_UPLOAD_URL` | empty | Where `osv-upload` and `osv-mirror` upload the OSV zips: a Nexus raw or Artifactory generic repository. `--to` overrides it. See [docs/vulnerability-data.md](docs/vulnerability-data.md). |
-| `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | empty | Credentials for that upload. |
-| `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
-| `SBOMINATOR_OIDC_ISSUER`, `SBOMINATOR_GROUP_SYNC`, `SBOMINATOR_LDAP_*`, ... | empty | Single sign-on and group sync, see [docs/sso.md](docs/sso.md). |
-| `SBOMINATOR_PUBLIC_URL`, `SBOMINATOR_SMTP_*` | empty | Links and email for notifications, see [docs/notifications.md](docs/notifications.md). |
-| `SBOMINATOR_CA_BUNDLE` | empty | PEM file with internal CAs to trust, on top of the public ones, for every outgoing connection: SSO, Keycloak, LDAP, the OSV mirror, webhooks and email. |
-| `SBOMINATOR_HISTORY_RETENTION_DAYS` | empty | Forget the per-dependency history of SBOMs older than this many days; the summary (time, verdict, counts, branch, commit) stays. Empty keeps everything. |
-| `SBOMINATOR_CHECK_REQUIRES_KEY` | `false` | `true`: `/check` needs an API key like every other endpoint. By default anyone who can reach SBOMinator can check an SBOM (nothing is stored). |
-| `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Checks without a key per minute and IP address, per process. 0 = no limit. |
-| `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
-| `SBOMINATOR_BLOCK_ON_CVSS` | empty | A CVSS base score (0.1-10.0), e.g. `9.0`: block versions with a vulnerability scoring this or higher. Empty only reports. |
+| `SBOMINATOR_INGEST` | `queue` | `queue`: svara på `/sbom` direkt och registrera i en worker. `inline`: registrera innan svaret. |
+| `SBOMINATOR_EMBEDDED_WORKER` | `true` | Kör en worker-tråd i webbprocessen. Docker Compose stänger av den och kör worker-containrar. |
+| `SBOMINATOR_DB_POOL_SIZE` / `_MAX_OVERFLOW` | 10 / 10 | Databasanslutningar per process. |
+| `SBOMINATOR_OSV_ENABLED` | `true` | Slå upp sårbarheter på OSV.dev. |
+| `SBOMINATOR_OSV_SOURCE` | `api` | `api`: fråga api.osv.dev. `local`: använd den importerade OSV-databasen, utan nätverk (se Utan internet). |
+| `SBOMINATOR_OSV_TIMEOUT_SECONDS` | 10 | Tidsgräns för anrop till OSV-API:et. |
+| `SBOMINATOR_OSV_DOWNLOAD_URL` | OSV:s bucket | Var `osv-sync` hämtar zip-filerna per ekosystem, t.ex. en raw-proxy i Nexus. |
+| `SBOMINATOR_OSV_DOWNLOAD_USERNAME` / `_PASSWORD` | tom | Basic auth mot spegeln (Nexus-användare eller användartoken). |
+| `SBOMINATOR_OSV_DOWNLOAD_TOKEN` | tom | Bearer-token mot spegeln, i stället för användarnamn och lösenord. |
+| `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | tom | PEM-fil med CA:n som signerat spegelns certifikat. |
+| `SBOMINATOR_OSV_UPLOAD_URL` | tom | Var `osv-upload` och `osv-mirror` laddar upp OSV-zip-filerna: ett raw-repository i Nexus eller ett generic-repository i Artifactory. `--to` går före. Se [docs/vulnerability-data.md](docs/vulnerability-data.md). |
+| `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | tom | Inloggningsuppgifter för uppladdningen. |
+| `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Kontrollera en version igen när dess uppgifter är äldre än så. |
+| `SBOMINATOR_OIDC_ISSUER`, `SBOMINATOR_GROUP_SYNC`, `SBOMINATOR_LDAP_*`, ... | tom | Single sign-on och gruppsynk, se [docs/sso.md](docs/sso.md). |
+| `SBOMINATOR_PUBLIC_URL`, `SBOMINATOR_SMTP_*` | tom | Länkar och e-post för notiser, se [docs/notifications.md](docs/notifications.md). |
+| `SBOMINATOR_CA_BUNDLE` | tom | PEM-fil med interna CA:er att lita på, utöver de publika, för varje utgående anslutning: SSO, Keycloak, LDAP, OSV-spegeln, webhooks och e-post. |
+| `SBOMINATOR_HISTORY_RETENTION_DAYS` | tom | Glöm historiken per beroende för SBOM:er äldre än så många dagar; sammanfattningen (tid, svar, antal, gren, commit) finns kvar. Tom behåller allt. |
+| `SBOMINATOR_CHECK_REQUIRES_KEY` | `false` | `true`: `/check` kräver en API-nyckel som alla andra endpoints. Som standard kan alla som når SBOMinator kontrollera en SBOM (inget sparas). |
+| `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Kontroller utan nyckel per minut och IP-adress, per process. 0 = ingen gräns. |
+| `SBOMINATOR_BLOCK_ON_SEVERITY` | tom | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: blockera versioner med en sårbarhet så allvarlig eller värre. Tom rapporterar bara. |
+| `SBOMINATOR_BLOCK_ON_CVSS` | tom | En CVSS-baspoäng (0.1–10.0), t.ex. `9.0`: blockera versioner med en sårbarhet med den poängen eller högre. Tom rapporterar bara. |
 
-Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS
-unless `SBOMINATOR_DEV_MODE=true`. Login throttling is kept in memory per process; if you run several
-processes, add rate limiting in the reverse proxy too. See [SECURITY.md](SECURITY.md) for reporting
-vulnerabilities.
+Kör bakom HTTPS i produktion: sessionscookies är märkta `Secure`, så inloggning fungerar bara över HTTPS om inte
+`SBOMINATOR_DEV_MODE=true`. Spärren för inloggningsförsök hålls i minnet per process; om du kör flera processer,
+lägg till begränsning i den omvända proxyn också. Se [SECURITY.md](SECURITY.md) för att rapportera sårbarheter.
 
-## Tests
+## Tester
 
-Tests need a PostgreSQL database (default `sbominator_test`, override with `SBOMINATOR_DATABASE_URL`):
+Testerna behöver en PostgreSQL-databas (standard `sbominator_test`, ändra med `SBOMINATOR_DATABASE_URL`):
 
 ```sh
 pytest
 ```
 
-Or, with only Docker installed: `docker compose -f docker-compose.test.yml run --rm tests`. See
-[docs/local-testing.md](docs/local-testing.md) for trying SBOMinator and its branches on your own computer.
+Eller, med bara Docker installerat: `docker compose -f docker-compose.test.yml run --rm tests`. Se
+[docs/local-testing.md](docs/local-testing.md) för att prova SBOMinator och dess grenar på din egen dator.
 
-## Releases
+## Releaser
 
-Releases follow [Semantic Versioning](https://semver.org/) and are listed in [CHANGELOG.md](CHANGELOG.md).
-[docs/stability.md](docs/stability.md) says what is public (API, settings, command line, webhooks, image) and
-stays compatible within a major version, and how upgrades work. CI upgrades every release since 0.1.0 to the
-current code and checks that users, keys, decisions and verdicts survive.
-To release:
+Releaser följer [semantisk versionering](https://semver.org/) och listas i [CHANGELOG.md](CHANGELOG.md).
+[docs/stability.md](docs/stability.md) säger vad som är publikt (API, inställningar, kommandorad, webhooks,
+avbildning) och förblir kompatibelt inom en huvudversion, och hur uppgraderingar fungerar. CI uppgraderar varje
+release sedan 0.1.0 till den aktuella koden och kontrollerar att användare, nycklar, beslut och svar finns kvar.
+För att släppa en release:
 
-1. Set the new version in `sbominator/__init__.py` and add a section for it to `CHANGELOG.md`, in a pull request.
-2. After it is merged, either push a tag (`git tag v0.0.2 && git push origin v0.0.2`) or, on github.com, go to
-   **Releases → Draft a new release**, type the tag `v0.0.2` (target `main`) and click **Publish release**.
+1. Sätt den nya versionen i `sbominator/__init__.py` och lägg till ett avsnitt för den i `CHANGELOG.md`, i en pull
+   request.
+2. När den är sammanslagen: pusha antingen en tagg (`git tag v0.0.2 && git push origin v0.0.2`) eller, på
+   github.com, gå till **Releases → Draft a new release**, skriv taggen `v0.0.2` (mål `main`) och klicka
+   **Publish release**.
 
-The tag builds and tests the image, publishes `ghcr.io/m1su-consulting/sbominator:<version>` and creates or updates the
-GitHub release with the changelog section. The workflow fails if the tag and `__version__` differ.
+Taggen bygger och testar avbildningen, publicerar `ghcr.io/m1su-consulting/sbominator:<version>` och skapar eller
+uppdaterar GitHub-releasen med avsnittet ur CHANGELOG. Arbetsflödet fallerar om taggen och `__version__` skiljer
+sig.
 
-## License
+## Projektdokument
 
-Copyright 2026 M1SU Consulting. Licensed under the Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
-You may use, modify and distribute it, also commercially, as long as the license and notice are kept.
+[docs/project](docs/project/README.md) innehåller projektet dokumenterat som ett beställt projekt, ett dokument per
+roll: beställningen, kraven, arkitekturen, testplanen, handböckerna, kodgranskningen och överlämningen.
 
-## Contributing
+## Licens
 
-Bug reports, feature requests and pull requests are welcome. Report bugs and ask for features with the
-[issue forms](https://github.com/m1su-consulting/sbominator/issues/new/choose), and report security problems as
-[SECURITY.md](SECURITY.md) says. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up a development
-environment and what a pull request needs. All changes to `main` go through pull requests and are reviewed and
-merged by M1SU Consulting.
+Copyright 2026 M1SU Consulting. Licensierad under Apache License 2.0, se [LICENSE](LICENSE) och [NOTICE](NOTICE).
+Du får använda, ändra och sprida den, även kommersiellt, så länge licensen och notisen behålls.
+
+## Bidra
+
+Felrapporter, önskemål och pull requests är välkomna. Rapportera fel och önska funktioner via
+[formulären för ärenden](https://github.com/m1su-consulting/sbominator/issues/new/choose), och rapportera
+säkerhetsproblem så som [SECURITY.md](SECURITY.md) beskriver. [CONTRIBUTING.md](CONTRIBUTING.md) förklarar hur man
+sätter upp en utvecklingsmiljö och vad en pull request behöver. Alla ändringar i `main` går via pull requests och
+granskas och slås ihop av M1SU Consulting.

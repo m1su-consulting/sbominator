@@ -1,102 +1,106 @@
-# Single sign-on and group sync
+# Single sign-on och gruppsynk
 
-SBOMinator signs people in with OpenID Connect and gives them roles from their groups. It works the way
-GitLab's LDAP and OIDC group sync does:
+*English: [docs/en/sso.md](en/sso.md)*
 
-* **Group links.** An administrator links a group to a role on the **Admin** page, for example
-  `sbominator-owners` → owner. A user gets the highest role of all links that match their groups. An `admin`
-  link adds administrator rights on top. People in no linked group cannot sign in with SSO.
-* **At every sign-in** the user's role and admin rights are set from their groups again.
-* **Group sync** (optional, like GitLab's hourly LDAP group sync) reads groups straight from Keycloak or
-  Active Directory. It runs at sign-in and every hour in the worker. It updates roles and **blocks** users
-  who left every linked group, or were disabled or deleted in the directory. A blocked user's open session
-  stops working at once. They are unblocked when they are back in a linked group. If the directory cannot be
-  reached, nothing changes and nobody is blocked.
+SBOMinator loggar in användare med OpenID Connect och ger dem roller utifrån deras grupper. Det fungerar som
+GitLabs gruppsynk för LDAP och OIDC:
 
-## Roles
+* **Gruppkopplingar.** En administratör kopplar en grupp till en roll på sidan **Admin**, till exempel
+  `sbominator-owners` → owner. En användare får den högsta rollen av alla kopplingar som matchar hens grupper. En
+  `admin`-koppling ger administratörsrättigheter ovanpå. Den som inte finns i någon kopplad grupp kan inte logga in
+  med SSO.
+* **Vid varje inloggning** sätts användarens roll och administratörsrättigheter på nytt utifrån grupperna.
+* **Gruppsynk** (valfri, som GitLabs LDAP-gruppsynk varje timme) läser grupper direkt från Keycloak eller Active
+  Directory. Den körs vid inloggning och varje timme i workern. Den uppdaterar roller och **spärrar** användare som
+  lämnat alla kopplade grupper, eller som inaktiverats eller tagits bort i katalogen. En spärrad användares öppna
+  session slutar fungera direkt. Spärren hävs när användaren åter finns i en kopplad grupp. Om katalogen inte går
+  att nå ändras inget, och ingen spärras.
 
-| Role / right | Can |
-|--------------|-----|
-| `reporter` | View and filter dependencies, projects and history. |
-| `owner` | Everything a reporter can, plus allow and block packages, versions and namespaces, and import decisions. |
-| administrator | Manage users, group links, API keys and settings. It is separate from the role, so an administrator who is a reporter runs the system but makes no decisions. |
+## Roller
 
-The settings below are shown as environment variables. They work just as well in the config file
-(`[oidc] issuer`, `[ldap] url`, `[group_sync] source`, ...; see [config.example.toml](../config.example.toml)),
-and secrets such as `SBOMINATOR_OIDC_CLIENT_SECRET` and `SBOMINATOR_LDAP_BIND_PASSWORD` can be files in
-`/run/secrets`.
+| Roll / rättighet | Får |
+|------------------|-----|
+| `reporter` | Se och filtrera beroenden, projekt och historik. |
+| `owner` | Allt som en reporter får, och dessutom tillåta och blockera paket, versioner och namespaces, och importera beslut. |
+| administratör | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Skild från rollen, så en administratör som är reporter driver systemet men fattar inga beslut. |
 
-## The root account
+Från version 1.0 blir rollerna security, license, read och admin, och en användare får alla roller som hens grupper
+är kopplade till ([ADR 0013](project/adr/0013-combinable-roles.md)).
 
-The first start creates a local `root` account (owner and administrator), as in GitLab. Its password is
-`SBOMINATOR_INITIAL_ROOT_PASSWORD`; without it root has no password until you run
-`docker compose exec api python -m sbominator.cli set-password root` (no secret is ever written to a log). Use it to
-sign in before any group is linked and add the first group links. Root needs no group, cannot be
-deactivated, and can sign in with its password even when `SBOMINATOR_LOCAL_LOGIN=false` (through
-**Sign in as root** on the sign-in page). Set `SBOMINATOR_ROOT_LOGIN=false` to lock it out as well. Forgot
-the password: `python -m sbominator.cli set-password root`.
+Inställningarna nedan visas som miljövariabler. De fungerar lika bra i konfigurationsfilen (`[oidc] issuer`,
+`[ldap] url`, `[group_sync] source`, ...; se [config.example.toml](../config.example.toml)), och hemligheter som
+`SBOMINATOR_OIDC_CLIENT_SECRET` och `SBOMINATOR_LDAP_BIND_PASSWORD` kan vara filer i `/run/secrets`.
 
-## Sign-in with OIDC
+## Root-kontot
 
-Register SBOMinator as a confidential client (authorization code flow) with this redirect URI:
-`https://<your host>/login/oidc/callback`.
+Första starten skapar ett lokalt `root`-konto (owner och administratör), som i GitLab. Dess lösenord är
+`SBOMINATOR_INITIAL_ROOT_PASSWORD`; utan den har root inget lösenord förrän du kör
+`docker compose exec api python -m sbominator.cli set-password root` (ingen hemlighet skrivs någonsin till en logg).
+Använd kontot för att logga in innan någon grupp är kopplad, och lägg till de första gruppkopplingarna. Root
+behöver ingen grupp, kan inte inaktiveras, och kan logga in med sitt lösenord även när
+`SBOMINATOR_LOCAL_LOGIN=false` (via **Sign in as root** på inloggningssidan). Sätt `SBOMINATOR_ROOT_LOGIN=false`
+för att stänga ute även root. Glömt lösenordet: `python -m sbominator.cli set-password root`.
+
+## Inloggning med OIDC
+
+Registrera SBOMinator som en konfidentiell klient (authorization code flow) med den här omdirigerings-URI:n:
+`https://<din värd>/login/oidc/callback`.
 
 ```
 SBOMINATOR_OIDC_ISSUER=https://sso.example.com/realms/acme
 SBOMINATOR_OIDC_CLIENT_ID=sbominator
 SBOMINATOR_OIDC_CLIENT_SECRET=...
-# Members of these groups are administrators even without a link: the way in on a fresh install.
+# Medlemmar i dessa grupper är administratörer även utan koppling: vägen in i en ny installation.
 SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
-# When SSO works, turn off password sign-in (local accounts stop working):
+# När SSO fungerar, stäng av lösenordsinloggning (lokala konton slutar fungera):
 # SBOMINATOR_LOCAL_LOGIN=false
 ```
 
-| Variable | Default | |
-|----------|---------|---|
-| `SBOMINATOR_OIDC_ISSUER` | empty | Turns SSO on. Must match the provider's `issuer` exactly. |
-| `SBOMINATOR_OIDC_CLIENT_ID` / `_CLIENT_SECRET` | empty | |
-| `SBOMINATOR_OIDC_SCOPES` | `openid profile email` | Add a scope if your provider only sends groups with one. |
+| Variabel | Standard | |
+|----------|----------|---|
+| `SBOMINATOR_OIDC_ISSUER` | tom | Slår på SSO. Måste exakt matcha leverantörens `issuer`. |
+| `SBOMINATOR_OIDC_CLIENT_ID` / `_CLIENT_SECRET` | tom | |
+| `SBOMINATOR_OIDC_SCOPES` | `openid profile email` | Lägg till ett scope om din leverantör bara skickar grupper med det. |
 | `SBOMINATOR_OIDC_USERNAME_CLAIM` | `preferred_username` | |
-| `SBOMINATOR_OIDC_GROUPS_CLAIM` | `groups` | Where the groups are in the ID token. |
-| `SBOMINATOR_SSO_ADMIN_GROUPS` | empty | Comma-separated groups whose members are always administrators. |
+| `SBOMINATOR_OIDC_GROUPS_CLAIM` | `groups` | Var grupperna finns i ID-token. |
+| `SBOMINATOR_SSO_ADMIN_GROUPS` | tom | Kommaseparerade grupper vars medlemmar alltid är administratörer. |
 | `SBOMINATOR_OIDC_BUTTON_LABEL` | `Sign in with SSO` | |
-| `SBOMINATOR_OIDC_REDIRECT_URI` | from the request | Set it if a proxy hides the real host name. |
-| `SBOMINATOR_LOCAL_LOGIN` | `true` | Username and password sign-in. |
-| `SBOMINATOR_ROOT_LOGIN` | `true` | Root may sign in with its password even when local sign-in is off. |
-| `SBOMINATOR_INITIAL_ROOT_PASSWORD` | empty | Root's password on first start; empty leaves root without one until `set-password root`. |
-| `SBOMINATOR_GROUP_SYNC` | empty | `keycloak` or `ldap`. Empty uses only the groups in the token. |
+| `SBOMINATOR_OIDC_REDIRECT_URI` | från anropet | Sätt den om en proxy döljer det riktiga värdnamnet. |
+| `SBOMINATOR_LOCAL_LOGIN` | `true` | Inloggning med användarnamn och lösenord. |
+| `SBOMINATOR_ROOT_LOGIN` | `true` | Root får logga in med sitt lösenord även när lokal inloggning är avstängd. |
+| `SBOMINATOR_INITIAL_ROOT_PASSWORD` | tom | Roots lösenord vid första starten; tom lämnar root utan lösenord tills `set-password root`. |
+| `SBOMINATOR_GROUP_SYNC` | tom | `keycloak` eller `ldap`. Tom använder bara grupperna i token. |
 | `SBOMINATOR_GROUP_SYNC_INTERVAL_MINUTES` | 60 | |
 
-The ID token is verified before anything in it is used: signature (the provider's JWKS, RSA/ECDSA only),
-issuer, audience, expiry and nonce. The flow uses PKCE. An SSO identity is never attached to an existing
-local account with the same username.
+ID-token verifieras innan något i den används: signatur (leverantörens JWKS, bara RSA/ECDSA), issuer, audience,
+giltighetstid och nonce. Flödet använder PKCE. En SSO-identitet kopplas aldrig till ett befintligt lokalt konto med
+samma användarnamn.
 
 ## Keycloak
 
-1. Create a client `sbominator`: client authentication on, standard flow on, valid redirect URI
-   `https://<host>/login/oidc/callback`.
-2. Put the groups in the token: **Client scopes → sbominator-dedicated → Add mapper → Group Membership**,
-   token claim name `groups`. With "Full group path" on, link groups by path (`/security/owners`). Either way
-   a link may also use the plain group name. Subgroup members count as members of the parent group.
-3. For group sync, turn on **Service accounts** for the client. Under **Service account roles**, give it
-   `realm-management` → `view-users` and `query-groups`. Then set:
+1. Skapa en klient `sbominator`: client authentication på, standard flow på, valid redirect URI
+   `https://<värd>/login/oidc/callback`.
+2. Lägg grupperna i token: **Client scopes → sbominator-dedicated → Add mapper → Group Membership**, token claim
+   name `groups`. Med "Full group path" påslaget kopplas grupper via sökväg (`/security/owners`). En koppling kan i
+   båda fallen också använda det enkla gruppnamnet. Medlemmar i undergrupper räknas som medlemmar i föräldergruppen.
+3. För gruppsynk, slå på **Service accounts** för klienten. Under **Service account roles**, ge den
+   `realm-management` → `view-users` och `query-groups`. Sätt sedan:
 
    ```
    SBOMINATOR_GROUP_SYNC=keycloak
-   # worked out from the issuer; set it if Keycloak's admin API is elsewhere
+   # räknas ut från issuer; sätt den om Keycloaks admin-API finns någon annanstans
    # SBOMINATOR_KEYCLOAK_ADMIN_URL=https://sso.example.com/admin/realms/acme
    ```
 
-**Keycloak in front of Active Directory.** With AD connected as a User Federation (LDAP) provider and a
-*group-ldap-mapper*, AD groups appear as Keycloak groups. Everything above then works with AD groups,
-and Keycloak's own sync keeps them up to date.
+**Keycloak framför Active Directory.** Med AD anslutet som en User Federation-leverantör (LDAP) och en
+*group-ldap-mapper* syns AD-grupper som Keycloak-grupper. Allt ovan fungerar då med AD-grupper, och Keycloaks egen
+synk håller dem aktuella.
 
 ## Active Directory (LDAP)
 
-Use this when people sign in through a provider that cannot send groups, or when SBOMinator should ask AD
-directly. Nested groups are followed (`LDAP_MATCHING_RULE_IN_CHAIN`) inside `SBOMINATOR_LDAP_GROUP_BASE`,
-and accounts disabled in AD (`userAccountControl`) are blocked. Link groups by their CN, such as
-`SBOM Owners`.
+Använd detta när användare loggar in via en leverantör som inte kan skicka grupper, eller när SBOMinator ska fråga
+AD direkt. Nästlade grupper följs (`LDAP_MATCHING_RULE_IN_CHAIN`) inom `SBOMINATOR_LDAP_GROUP_BASE`, och konton som
+är inaktiverade i AD (`userAccountControl`) spärras. Koppla grupper via deras CN, som `SBOM Owners`.
 
 ```
 SBOMINATOR_GROUP_SYNC=ldap
@@ -105,41 +109,40 @@ SBOMINATOR_LDAP_BIND_DN=CN=svc-sbominator,OU=Service,DC=corp,DC=example
 SBOMINATOR_LDAP_BIND_PASSWORD=...
 SBOMINATOR_LDAP_USER_BASE=OU=Users,DC=corp,DC=example
 SBOMINATOR_LDAP_GROUP_BASE=OU=Groups,DC=corp,DC=example
-# The SSO username must equal this attribute (e.g. set the username claim to match):
-SBOMINATOR_LDAP_USERNAME_ATTRIBUTE=sAMAccountName   # or userPrincipalName
+# SSO-användarnamnet måste vara lika med detta attribut (sätt t.ex. username claim så att det matchar):
+SBOMINATOR_LDAP_USERNAME_ATTRIBUTE=sAMAccountName   # eller userPrincipalName
 SBOMINATOR_LDAP_CA_BUNDLE=/etc/ssl/corp-ca.pem
 ```
 
-`SBOMINATOR_LDAP_CA_BUNDLE` is only needed if the domain controllers' CA isn't already in
-`SBOMINATOR_CA_BUNDLE` (see the installation guide, part 4), which covers Keycloak and every other connection
-too. The URL's host name must be on the domain controller's certificate (e.g. `dc1.corp.example`, not
-`dc1`). Plain `ldap://` only works with `SBOMINATOR_LDAP_START_TLS=true`, since AD refuses simple binds
-without TLS.
+`SBOMINATOR_LDAP_CA_BUNDLE` behövs bara om domänkontrollanternas CA inte redan finns i `SBOMINATOR_CA_BUNDLE` (se
+installationsguiden, del 4), som även täcker Keycloak och alla andra anslutningar. URL:ens värdnamn måste finnas på
+domänkontrollantens certifikat (t.ex. `dc1.corp.example`, inte `dc1`). Vanlig `ldap://` fungerar bara med
+`SBOMINATOR_LDAP_START_TLS=true`, eftersom AD vägrar simple bind utan TLS.
 
-| Variable | Default | |
-|----------|---------|---|
-| `SBOMINATOR_LDAP_URL` | empty | `ldaps://` (recommended) or `ldap://` with `SBOMINATOR_LDAP_START_TLS=true`. |
-| `SBOMINATOR_LDAP_BIND_DN` / `_BIND_PASSWORD` | empty | A read-only service account. |
-| `SBOMINATOR_LDAP_USER_BASE` | empty | Where users are searched. |
-| `SBOMINATOR_LDAP_GROUP_BASE` | empty | Only groups in here count, nested ones too. |
+| Variabel | Standard | |
+|----------|----------|---|
+| `SBOMINATOR_LDAP_URL` | tom | `ldaps://` (rekommenderas) eller `ldap://` med `SBOMINATOR_LDAP_START_TLS=true`. |
+| `SBOMINATOR_LDAP_BIND_DN` / `_BIND_PASSWORD` | tom | Ett tjänstekonto med bara läsrättighet. |
+| `SBOMINATOR_LDAP_USER_BASE` | tom | Där användare söks. |
+| `SBOMINATOR_LDAP_GROUP_BASE` | tom | Bara grupper här räknas, även nästlade. |
 | `SBOMINATOR_LDAP_USERNAME_ATTRIBUTE` | `sAMAccountName` | |
 | `SBOMINATOR_LDAP_USER_FILTER` | `(objectClass=person)` | |
-| `SBOMINATOR_LDAP_ACTIVE_DIRECTORY` | `true` | Nested groups and disabled accounts. With `false`, `memberOf` is read as it is (OpenLDAP with the memberof overlay). |
+| `SBOMINATOR_LDAP_ACTIVE_DIRECTORY` | `true` | Nästlade grupper och inaktiverade konton. Med `false` läses `memberOf` som det är (OpenLDAP med memberof-overlay). |
 | `SBOMINATOR_LDAP_START_TLS` | `false` | |
-| `SBOMINATOR_LDAP_CA_BUNDLE` | empty | PEM file with the CA of the domain controllers. |
+| `SBOMINATOR_LDAP_CA_BUNDLE` | tom | PEM-fil med domänkontrollanternas CA. |
 
 ## Microsoft Entra ID
 
-Issuer `https://login.microsoftonline.com/<tenant id>/v2.0`. Under **Token configuration → Add groups
-claim**, choose security groups. Entra ID sends group **object ids**, so link those ids (shown on the
-group's overview page). Someone in more than 200 groups gets no groups claim at all. To avoid that, limit the
-claim to "Groups assigned to the application" and assign the SBOMinator groups to the app.
+Issuer `https://login.microsoftonline.com/<tenant id>/v2.0`. Under **Token configuration → Add groups claim**,
+välj säkerhetsgrupper. Entra ID skickar gruppernas **object id**, så koppla de id:na (de visas på gruppens
+översiktssida). Den som är med i fler än 200 grupper får inget groups-claim alls. Undvik det genom att begränsa
+claimet till "Groups assigned to the application" och tilldela SBOMinator-grupperna till appen.
 
-## Run a sync by hand
+## Köra en synk för hand
 
 ```
 python -m sbominator.cli group-sync
 ```
 
-Or use **Sync now** on the Admin page. Every change (role, admin rights, blocked, unblocked) is written to
-the history.
+Eller använd **Sync now** på sidan Admin. Varje ändring (roll, administratörsrättigheter, spärrad, spärr hävd)
+skrivs till historiken.

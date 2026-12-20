@@ -1,0 +1,128 @@
+# Administratörshandbok
+
+*English: [docs/en/admin-guide.md](en/admin-guide.md)*
+
+För dem med **admin**-rollen, som driver SBOMinator: användare och grupper, API-nycklar, notiser, sårbarhetsdata
+och systemets hälsa. Admin-rollen fattar inga beslut om beroenden eller licenser; det är security- och
+license-rollernas arbete, som beskrivs i [användarhandboken](user-guide.md).
+
+Installation, konfiguration, uppgradering och säkerhetskopiering finns i [install.md](install.md). Den här
+handboken tar upp det du gör när systemet väl är igång, mest på sidan **Admin**.
+
+> **Roller i 0.9 och 1.0.** I 0.9 är rollerna `owner` och `reporter`, och administratör är en separat flagga
+> (**Make admin** på sidan Admin). Från 1.0 är rollerna **admin**, **security**, **license** och **read**, och de
+> kan kombineras. Uppgraderingen gör owners till security, reporters till read, och behåller administratörerna.
+
+## 1. Komma in första gången
+
+`root`-kontot skapas vid första start. Det har alla roller, behöver ingen grupp och kan alltid logga in med sitt
+lösenord, även när lösenordsinloggning är avstängd (om inte `SBOMINATOR_ROOT_LOGIN=false`). Ge det ett lösenord om
+inget sattes:
+
+```sh
+docker compose exec api python -m sbominator.cli set-password root     # enskild server
+kubectl exec deploy/sbominator-api -- python -m sbominator.cli set-password root   # Kubernetes (1.0)
+```
+
+Använd `root` för att sätta upp single sign-on och gruppkopplingar, och logga sedan in som dig själv. Förvara
+lösenordet i ert lösenordsvalv.
+
+## 2. Användare och roller
+
+### Med single sign-on
+
+Användarnas roller kommer från deras grupper i Keycloak, Active Directory eller en annan OpenID Connect-leverantör.
+Under **Admin → Single sign-on and group links** kopplar du en grupp till en roll, till exempel:
+
+| Grupp | Roll |
+| --- | --- |
+| `sec-appsec` | security |
+| `arch-licensing` | license *(1.0)* |
+| `dev-all` | read |
+| `ops-sbominator` | admin |
+
+En person i flera kopplade grupper får alla deras roller. En person som inte finns i någon kopplad grupp kan inte
+logga in.
+
+Med gruppsynk påslagen (Keycloak eller LDAP/AD, se [sso.md](sso.md)) uppdateras rollerna i bakgrunden, och den som
+lämnar alla kopplade grupper, eller inaktiveras i katalogen, spärras och loggas ut. **Sync now** kör synken
+direkt. Utan synk uppdateras rollerna vid varje inloggning.
+
+### Lokala användare
+
+Utan single sign-on lägger du till användare under **Admin → Add user**. **Deactivate** hindrar en person från att
+logga in. Användare byter sitt eget lösenord under **Account**; återställ ett glömt lösenord med
+`python -m sbominator.cli set-password <användare>`.
+
+## 3. API-nycklar för byggen
+
+Byggen skickar SBOM:er med en API-nyckel.
+
+1. Under **Admin → Create API key**, ge nyckeln ett namn som säger vilket bygge eller team som använder den.
+2. Nyckeln visas **en gång**. Lägg den i CI-systemets hemlighetslager, till exempel som `SBOMINATOR_API_KEY`.
+3. Listan visar när varje nyckel senast användes. **Revoke** en nyckel som har läckt eller inte längre används;
+   byggen som använder den får `401` direkt.
+
+En nyckel med *admin*-behörighet kan också importera beslut via API:et. Dela ut sådana sparsamt.
+
+`/api/v1/check` kräver ingen nyckel som standard, så att utvecklare kan kontrollera från sina egna datorer. Den är
+begränsad till 60 anrop per minut och adress (`SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE`). Slå på
+`SBOMINATOR_CHECK_REQUIRES_KEY=true` om systemet kan nås från internet.
+
+## 4. Notiser
+
+Under **Admin → Notifications** lägger du till en regel per kanal: Slack, Microsoft Teams, e-post eller en signerad
+webhook. En regel väljer vilka händelser den skickar och kan begränsas till en projektsökväg, som `acme/payments/`.
+Händelser kan skickas direkt eller samlas i en sammanställning. **Test** skickar ett testmeddelande, **Pause**
+stoppar en regel en tid.
+
+Notiser går bara till de roller de gäller: säkerhetshändelser till security, licenshändelser till license *(1.0)*.
+Var och en kan också slå på e-post till sig själv under **Account**. E-post kräver SMTP-inställningar, se
+[notifications.md](notifications.md).
+
+## 5. Sårbarhetsdata
+
+**Admin → Vulnerability data** visar var datan kommer ifrån och om blockering är påslagen.
+
+- **OSV.dev** (standard) kräver internetåtkomst från servern.
+- **Lokal** (`SBOMINATOR_OSV_SOURCE=local`) fungerar utan internet. En separat dator med internet hämtar OSV-data
+  och laddar upp den till Nexus eller Artifactory; servern importerar den med `osv-sync`, till exempel varje natt.
+  Sidan visar antalet poster per ekosystem och när de importerades, och varnar när inget har importerats. Se
+  [vulnerability-data.md](vulnerability-data.md).
+
+Blockering på sårbarheter är avstängd som standard. Slå på den med `SBOMINATOR_BLOCK_ON_SEVERITY` eller
+`SBOMINATOR_BLOCK_ON_CVSS`, bara om organisationen vill att SBOMinator, snarare än byggsystemet, ska stoppa byggen
+på grund av sårbarheter.
+
+## 6. Licenspolicyn (1.0)
+
+Licenser läses och visas alltid. Policyn som stoppar byggen med licenser som inte är godkända är avstängd som
+standard (`SBOMINATOR_LICENCE_POLICY`). Att slå på den blockerar alla byggen vars licenser ingen har godkänt, så
+kom överens med license-rollen först, och låt dem godkänna licenserna som används på sidan **Licences** innan du
+slår på den. Sidan varnar när policyn är på och licenser som används inte är godkända.
+
+## 7. Övervaka systemet
+
+| Vad | Var |
+| --- | --- |
+| Är det uppe? | `GET /healthz` på API:et och webbgränssnittet svarar `{"ok": true, "version": "…"}` |
+| Kön med mottagna SBOM:er | **Admin → Processing**: mottagna, väntande och misslyckade jobb. Ett misslyckat jobb har gett upp efter 5 försök; worker-loggen säger varför |
+| Gruppsynk, sårbarhetsdata, notiser | Deras avsnitt på **Admin** visar senaste körningen och eventuella fel |
+| Mätvärden *(1.0)* | Prometheus-format: svar, svarstider, köns längd |
+| Loggar | `docker compose logs -f api web worker`, eller `kubectl logs` |
+
+Byggen släpps igenom när SBOMinator inte går att nå (CI-exemplen behandlar det som en överhoppad kontroll), så ett
+avbrott stoppar inte utvecklingen, men byggen kontrolleras inte medan det pågår. Larma på `/healthz`.
+
+## 8. Flytta och spara beslut
+
+**Admin → Export and import decisions** laddar ner alla beslut som en JSON-fil, och importerar en. Använd det för
+att flytta beslut mellan installationer, hålla dem i git, eller som en extra säkerhetskopia. En import skapar eller
+uppdaterar det den listar och lämnar allt annat orört.
+
+Säkerhetskopiering av hela databasen, återläsning och uppgraderingar finns i [install.md](install.md), del 9 och 10.
+
+## 9. När något är fel
+
+Börja med loggarna och sidan **Admin**, sedan felsökningstabellen i [install.md, del 12](install.md). Rapportera
+buggar med formuläret *Bug report* på GitHub, och säkerhetsproblem privat enligt [SECURITY.md](../SECURITY.md).
