@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "sbominator.fullname" . }}-test
+  labels:
+    {{- include "sbominator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: check
+      image: {{ include "sbominator.image" . }}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}
+      command:
+        - python
+        - -c
+        - |
+          import json, time, urllib.request
+
+          def call(url, data=None):
+              # a pod that has just become ready can take a moment to appear behind its Service
+              for attempt in range(15):
+                  try:
+                      req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+                      return json.load(urllib.request.urlopen(req, timeout=10))
+                  except OSError as e:
+                      if attempt == 14:
+                          raise
+                      print("retrying", url, e)
+                      time.sleep(2)
+
+          base = "http://{{ include "sbominator.fullname" . }}-%s:{{ .Values.service.port }}"
+          for part in ("api", "web"):
+              body = call(base % part + "/healthz")
+              assert body["ok"], body
+              print(part, body)
+          bom = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "components": []}).encode()
+          print("check", call(base % "api" + "/api/v1/check", bom)["verdict"])

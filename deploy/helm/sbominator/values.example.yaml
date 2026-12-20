@@ -1,0 +1,101 @@
+# Example values for a typical SBOMinator installation in Kubernetes. Copy it, change what is marked
+# "change", and install with:
+#
+#   helm upgrade --install sbominator deploy/helm/sbominator -n sbominator --create-namespace \
+#     -f my-values.yaml
+#
+# Every key is described in values.yaml. Installation step by step: docs/install.md (Kubernetes).
+
+# The database is your own PostgreSQL 14 or newer (the chart never installs one). Create this Secret first:
+#
+#   kubectl -n sbominator create secret generic sbominator \
+#     --from-literal=SBOMINATOR_DATABASE_URL='postgresql+psycopg://sbominator:<password>@postgres.example.com:5432/sbominator' \
+#     --from-literal=SBOMINATOR_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" \
+#     --from-literal=SBOMINATOR_INITIAL_ROOT_PASSWORD='<a long password>' \
+#     --from-literal=SBOMINATOR_OIDC_CLIENT_SECRET='<from Keycloak>' \
+#     --from-literal=SBOMINATOR_METRICS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+#
+# Each key becomes a file in /run/secrets. Add more the same way, e.g. SBOMINATOR_LDAP_BIND_PASSWORD or
+# SBOMINATOR_SMTP_PASSWORD.
+secrets:
+  existingSecret: sbominator
+
+image:
+  tag: ""                       # the chart's version; set e.g. "1.0.0" to pin another
+
+env:
+  SBOMINATOR_PUBLIC_URL: https://sbominator.example.com   # change; used in links in notifications
+  SBOMINATOR_INTERNAL_PURL_PREFIXES: "pkg:maven/se.example,pkg:npm/%40example/"   # change: your own packages
+  SBOMINATOR_HISTORY_RETENTION_DAYS: "365"
+  # SBOMINATOR_LICENCE_POLICY: "true"        # turn on after reviewing the Licences page
+  # SBOMINATOR_CHECK_REQUIRES_KEY: "true"    # if SBOMinator can be reached from the internet
+
+# Settings with tables go in config.toml (see config.example.toml). Passwords stay in the Secret.
+config: |
+  [oidc]
+  issuer = "https://sso.example.com/realms/example"   # change
+  client_id = "sbominator"
+  button_label = "Sign in with Keycloak"
+
+  [sso]
+  admin_groups = "sbominator-admins"                    # change
+
+  [group_sync]
+  source = "keycloak"
+  interval_minutes = 60
+
+  [smtp]
+  host = "smtp.example.com"                             # change
+  port = 587
+  from = "SBOMinator <sbominator@example.com>"
+
+# The CI pipelines' verdict path: two pods, so one may stop (node drain, upgrade) without failed builds.
+api:
+  replicas: 2
+  workers: 2
+web:
+  replicas: 2
+worker:
+  replicas: 1
+
+ingress:
+  enabled: true
+  className: nginx                                      # change to your ingress controller
+  host: sbominator.example.com                          # change
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt         # change, or remove and create the TLS Secret yourself
+    nginx.ingress.kubernetes.io/proxy-body-size: 50m    # SBOMs up to SBOMINATOR_MAX_SBOM_BYTES
+  tls:
+    enabled: true
+    secretName: sbominator-tls
+
+# Trust X-Forwarded-For only from the ingress controller's pod network (change to your cluster's pod CIDR),
+# and only let the ingress controller and Prometheus reach the pods.
+forwardedAllowIps: "10.244.0.0/16"
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  metricsNamespaceSelector:
+    kubernetes.io/metadata.name: monitoring
+
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true                                       # needs the Prometheus Operator
+    labels:
+      release: kube-prometheus-stack                    # change to what your Prometheus selects
+    tokenSecret:
+      name: sbominator
+      key: SBOMINATOR_METRICS_TOKEN
+
+# Only if the database has no backups of its own: a nightly pg_dump kept for 30 days on a volume.
+backup:
+  enabled: true
+  schedule: "15 2 * * *"
+  keepDays: 30
+  persistence:
+    size: 20Gi
+    storageClass: ""                                    # change, or set existingClaim
+
+topologySpreadConstraints: []

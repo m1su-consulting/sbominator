@@ -5,7 +5,8 @@
 Guiden tar dig från en tom server till ett körande SBOMinator som dina CI-pipelines kan skicka SBOM:er till. Gör
 del 1 först. Varje avsnitt efter det är valfritt: läs de du behöver.
 
-Vill du bara prova på din egen dator, eller testa en gren? Se [local-testing.md](local-testing.md).
+Vill du bara prova på din egen dator, eller testa en gren? Se [local-testing.md](local-testing.md). Kör ni
+Kubernetes? Gå direkt till [del 14](#14-kubernetes-med-helm).
 
 1. [Snabbstart](#1-snabbstart) (ungefär 15 minuter)
 2. [Intern eller extern databas](#2-intern-eller-extern-databas)
@@ -20,6 +21,7 @@ Vill du bara prova på din egen dator, eller testa en gren? Se [local-testing.md
 11. [Kapacitet och skalning](#11-kapacitet-och-skalning)
 12. [Felsökning](#12-felsökning)
 13. [Utan Docker Compose](#13-utan-docker-compose)
+14. [Kubernetes med Helm](#14-kubernetes-med-helm)
 
 ## Vad du installerar
 
@@ -586,12 +588,90 @@ test). Containern litar bara på `X-Forwarded-*`-headers från `127.0.0.1`. Ange
 för klientens, vilket förstör single sign-on och spärren för inloggningsförsök. Använd inte `*` när containerns port
 kan nås utan att gå via proxyn: då kan vem som helst påstå vilken adress som helst.
 
-**Kubernetes.** Kör samma avbildning som tre deployments med dessa kommandon: `api`
-(`uvicorn --factory sbominator.main:create_api_app ...`), `web` (`... create_web_app`) och `worker`
-(`python -m sbominator.worker`), plus ett jobb för `alembic upgrade head && python -m sbominator.cli init` före
-varje uppgradering. `docker-compose.yml` visar de exakta kommandona och inställningarna. Lägg inställningar i en
-ConfigMap monterad på `/etc/sbominator/config.toml`, och lösenord i ett Secret monterat på `/run/secrets`. Kör
-`api` med flera `--workers`, sätt `PROMETHEUS_MULTIPROC_DIR` till en tom katalog (t.ex. en `emptyDir`), så att
-`/metrics` räknar ihop alla processer. Ett Helm-chart kommer i version 1.0.
+**Kubernetes.** Använd Helm-chartet, se [del 14](#14-kubernetes-med-helm).
 
 **Från källkod** (för utveckling): se [Köra](../README.md#köra) i README.
+
+---
+
+## 14. Kubernetes med Helm
+
+Helm-chartet i [deploy/helm/sbominator](../deploy/helm/sbominator) installerar samma avbildning i Kubernetes:
+Deployments för `api` (två poddar, så att en kan stoppas utan att byggen fallerar), `web` och `worker`, ett Job som
+uppdaterar databasen före varje installation och uppgradering, Services, en Ingress och valfritt en
+nätverkspolicy, en ServiceMonitor och en nattlig säkerhetskopiering. Chartet installerar **ingen databas**: du
+använder en befintlig PostgreSQL 14 eller nyare. Chartets version är samma som SBOMinators.
+
+[values.example.yaml](../deploy/helm/sbominator/values.example.yaml) visar en vanlig installation, och
+[values.yaml](../deploy/helm/sbominator/values.yaml) beskriver varje värde.
+
+**Krav:** Kubernetes 1.27 eller nyare, Helm 3, en ingress-controller (t.ex. ingress-nginx) och, för HTTPS,
+cert-manager eller ett eget TLS-Secret.
+
+**Steg 1: Skapa databasen** på samma sätt som i [Extern databas](#extern-databas), steg 1.
+
+**Steg 2: Skapa ett Secret** med databasens adress, sessionsnyckeln och root-lösenordet. Varje nyckel blir en fil i
+`/run/secrets`, så samma namn som miljövariablerna gäller:
+
+```sh
+kubectl create namespace sbominator
+kubectl -n sbominator create secret generic sbominator \
+  --from-literal=SBOMINATOR_DATABASE_URL='postgresql+psycopg://sbominator:LÖSENORD@postgres.example.com:5432/sbominator' \
+  --from-literal=SBOMINATOR_SECRET_KEY="$(openssl rand -base64 48)" \
+  --from-literal=SBOMINATOR_INITIAL_ROOT_PASSWORD='byt-genast'
+```
+
+Lägg till fler lösenord på samma sätt, till exempel `SBOMINATOR_OIDC_CLIENT_SECRET`,
+`SBOMINATOR_LDAP_BIND_PASSWORD`, `SBOMINATOR_SMTP_PASSWORD` eller `SBOMINATOR_METRICS_TOKEN`. Använder ni External
+Secrets eller Sealed Secrets, skapa Secret:et med dem i stället.
+
+**Steg 3: Skriv dina värden.** Kopiera exemplet och ändra raderna markerade `change`: värdnamnet,
+ingress-controllerns klass, `SBOMINATOR_PUBLIC_URL`, era egna paketprefix och single sign-on.
+
+```sh
+git clone https://github.com/m1su-consulting/sbominator.git
+cp sbominator/deploy/helm/sbominator/values.example.yaml my-values.yaml
+```
+
+Inställningar med tabeller (`[oidc]`, `[ldap]`, `[smtp]` …) skrivs under `config:` och monteras som
+`/etc/sbominator/config.toml`. Enkla inställningar skrivs under `env:`. Lösenord ligger bara i Secret:et.
+
+**Steg 4: Installera.**
+
+```sh
+helm upgrade --install sbominator sbominator/deploy/helm/sbominator -n sbominator -f my-values.yaml --wait
+```
+
+Helm kör först migreringsjobbet. Det skapar tabellerna och root-kontot. Sedan startar poddarna. Logga in som
+`root` på `https://<ditt värdnamn>/` och fortsätt med [Steg 5](#steg-5-skapa-en-api-nyckel-och-skicka-en-första-sbom)
+i snabbstarten. Kommandoraden körs med `kubectl exec`:
+
+```sh
+kubectl -n sbominator exec deploy/sbominator-api -- python -m sbominator.cli create-api-key ci
+helm test sbominator -n sbominator      # kontrollerar api, web och en /check
+```
+
+**Uppgradera:** hämta den nya versionen av repot (eller checka ut taggen, t.ex. `git checkout v1.0.0`) och kör
+samma `helm upgrade --install`. Migreringen körs före de nya poddarna, och `api` byts en podd i taget. Läs
+[CHANGELOG.md](../CHANGELOG.md) först, som i [del 9](#9-uppgradera).
+
+**Klientens adress:** SBOMinator läser klientens adress ur `X-Forwarded-For` från adresserna i
+`forwardedAllowIps`. Sätt den till poddnätet där ingress-controllern kör, och slå på `networkPolicy` så att bara
+ingress-controllern (och Prometheus) når poddarna.
+
+**Säkerhetskopiering:** har databasen egna säkerhetskopior, använd dem. Annars slår `backup.enabled: true` på ett
+CronJob som varje natt kör `pg_dump -Fc` till en volym och tar bort dumpar äldre än `backup.keepDays` (30).
+Volymen finns kvar om releasen tas bort. Ta en säkerhetskopia direkt och läs tillbaka den så här:
+
+```sh
+kubectl -n sbominator create job backup-now --from=cronjob/sbominator-backup
+# Återläsning i en tom databas: kopiera dumpen ut ur volymen, och kör
+pg_restore --no-owner -d 'postgresql://sbominator:LÖSENORD@postgres.example.com:5432/sbominator' sbominator-2026-12-20T0215.dump
+```
+
+**Mätvärden:** `/metrics` finns på `api`-tjänsten men inte genom ingressen. Med Prometheus Operator, sätt
+`metrics.serviceMonitor.enabled: true`. Se [Mätvärden](admin-guide.md#mätvärden) i administratörshandboken.
+
+CI-jobbet *Helm* installerar chartet i ett kind-kluster vid varje ändring: installation, `helm test`, en SBOM som
+workern registrerar, en `api`-podd som stoppas medan bygg-anrop pågår (inget anrop får fallera), en
+säkerhetskopia som läses tillbaka och en uppgradering.

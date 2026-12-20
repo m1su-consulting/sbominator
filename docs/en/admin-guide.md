@@ -20,7 +20,7 @@ its password, also when password sign-in is turned off (unless `SBOMINATOR_ROOT_
 
 ```sh
 docker compose exec api python -m sbominator.cli set-password root     # single server
-kubectl exec deploy/sbominator-api -- python -m sbominator.cli set-password root   # Kubernetes (1.0)
+kubectl exec deploy/sbominator-api -- python -m sbominator.cli set-password root   # Kubernetes
 ```
 
 Use `root` to set up single sign-on and group links, then sign in as yourself. Keep its password in your password

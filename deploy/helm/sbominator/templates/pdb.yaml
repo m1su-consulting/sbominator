@@ -1,0 +1,17 @@
+{{- range $component := list "api" "web" }}
+{{- $v := index $.Values $component }}
+{{- if and $v.podDisruptionBudget (gt (int $v.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "sbominator.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "sbominator.labels" $ | nindent 4 }}
+spec:
+  minAvailable: {{ $v.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "sbominator.selector" (dict "root" $ "component" $component) | nindent 6 }}
+{{- end }}
+{{- end }}

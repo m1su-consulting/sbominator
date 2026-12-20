@@ -546,7 +546,8 @@ stays compatible within a major version, and how upgrades work. CI upgrades ever
 current code and checks that users, keys, decisions and verdicts survive.
 To release:
 
-1. Set the new version in `sbominator/__init__.py` and add a section for it to `CHANGELOG.md`, in a pull request.
+1. Set the new version in `sbominator/__init__.py` and in the Helm chart's `Chart.yaml` (`version` and
+   `appVersion`), and add a section for it to `CHANGELOG.md`, in a pull request. A test checks they are equal.
 2. After it is merged, either push a tag (`git tag v0.0.2 && git push origin v0.0.2`) or, on github.com, go to
    **Releases → Draft a new release**, type the tag `v0.0.2` (target `main`) and click **Publish release**.
 

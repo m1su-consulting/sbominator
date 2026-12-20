@@ -1,0 +1,18 @@
+{{- range $component := list "api" "web" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sbominator.fullname" $ }}-{{ $component }}
+  labels:
+    {{- include "sbominator.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  type: {{ $.Values.service.type }}
+  selector:
+    {{- include "sbominator.selector" (dict "root" $ "component" $component) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $.Values.service.port }}
+      targetPort: http
+{{- end }}

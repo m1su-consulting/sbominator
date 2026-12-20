@@ -21,7 +21,7 @@ inget sattes:
 
 ```sh
 docker compose exec api python -m sbominator.cli set-password root     # enskild server
-kubectl exec deploy/sbominator-api -- python -m sbominator.cli set-password root   # Kubernetes (1.0)
+kubectl exec deploy/sbominator-api -- python -m sbominator.cli set-password root   # Kubernetes
 ```
 
 Använd `root` för att sätta upp single sign-on och gruppkopplingar, och logga sedan in som dig själv. Förvara

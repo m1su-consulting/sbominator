@@ -1,0 +1,198 @@
+name: Helm
+# NFR-7/17: the chart in deploy/helm installs and upgrades SBOMinator in Kubernetes. NFR-5: with two API pods,
+# one can stop under load without failed requests. NFR-12: the backup CronJob writes a dump that can be restored.
+# helm, kind and kubectl come with the GitHub runner, so no third-party actions are needed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["deploy/helm/**", "Dockerfile", "migrations/**", "sbominator/**", "pyproject.toml",
+             ".github/workflows/helm.yml"]
+
+permissions:
+  contents: read
+
+env:
+  CHART: deploy/helm/sbominator
+  NS: sbominator
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint and render with the default and the example values
+        run: |
+          helm version
+          helm lint --strict "$CHART" --set secrets.existingSecret=sbominator
+          helm lint --strict "$CHART" -f "$CHART/values.example.yaml"
+          helm template t "$CHART" --set secrets.existingSecret=sbominator > default.yaml
+          helm template t "$CHART" -f "$CHART/values.example.yaml" > example.yaml
+          # without a Secret the chart refuses to render
+          ! helm template t "$CHART" 2>/dev/null
+          grep -c "^kind:" default.yaml example.yaml
+
+  kind:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image and start a cluster
+        run: |
+          docker build -t sbominator:ci . &
+          kind create cluster --name ci --wait 120s
+          wait
+          kind load docker-image sbominator:ci --name ci
+          kubectl create namespace "$NS"
+
+      - name: PostgreSQL in the cluster (only for this test; the chart never installs a database)
+        run: |
+          kubectl -n "$NS" apply -f - <<'EOF'
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata: {name: postgres}
+          spec:
+            selector: {matchLabels: {app: postgres}}
+            template:
+              metadata: {labels: {app: postgres}}
+              spec:
+                containers:
+                  - name: postgres
+                    image: postgres:16
+                    env:
+                      - {name: POSTGRES_USER, value: sbominator}
+                      - {name: POSTGRES_PASSWORD, value: sbominator}
+                      - {name: POSTGRES_DB, value: sbominator}
+                    readinessProbe: {exec: {command: [pg_isready, -U, sbominator]}, periodSeconds: 2}
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata: {name: postgres}
+          spec: {selector: {app: postgres}, ports: [{port: 5432}]}
+          EOF
+          kubectl -n "$NS" rollout status deploy/postgres --timeout=180s
+          kubectl -n "$NS" create secret generic sbominator \
+            --from-literal=SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:sbominator@postgres:5432/sbominator \
+            --from-literal=SBOMINATOR_SECRET_KEY=ci-secret-key-that-is-at-least-32-characters \
+            --from-literal=SBOMINATOR_INITIAL_ROOT_PASSWORD=ci-root-password-1234
+
+      - name: Install
+        run: |
+          helm install sbominator "$CHART" -n "$NS" --wait --timeout 6m \
+            --set image.repository=sbominator --set image.tag=ci --set image.pullPolicy=Never \
+            --set secrets.existingSecret=sbominator --set backup.enabled=true --set backup.persistence.size=1Gi
+          kubectl -n "$NS" get pods -o wide
+          helm test sbominator -n "$NS" --logs
+
+      - name: An SBOM is registered by the worker
+        run: |
+          API=deploy/sbominator-api
+          kubectl -n "$NS" exec $API -- python -m sbominator.cli create-user ci-security --role security \
+            --password ci-password-1234
+          KEY=$(kubectl -n "$NS" exec $API -- python -m sbominator.cli create-api-key ci | tail -1)
+          echo "::add-mask::$KEY"
+          echo "KEY=$KEY" >> "$GITHUB_ENV"
+          kubectl -n "$NS" exec $API -- env KEY="$KEY" python -c '
+          import json, os, time, urllib.request
+          bom = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6",
+                            "components": [{"name": "lodash", "purl": "pkg:npm/lodash@4.17.21"}]}).encode()
+          req = urllib.request.Request("http://sbominator-api/api/v1/sbom?project=ci/helm", data=bom,
+                                       headers={"Authorization": "Bearer " + os.environ["KEY"]})
+          print(json.load(urllib.request.urlopen(req, timeout=10)))
+          for _ in range(60):
+              req = urllib.request.Request("http://sbominator-api/api/v1/packages?q=lodash",
+                                           headers={"Authorization": "Bearer " + os.environ["KEY"]})
+              body = urllib.request.urlopen(req, timeout=10).read().decode()
+              if "lodash" in body:
+                  print("registered:", body[:200]); break
+              time.sleep(2)
+          else:
+              raise SystemExit("the worker did not register the SBOM")
+          '
+
+      - name: "NFR-5: one API pod stops under load, no request fails"
+        run: |
+          kubectl -n "$NS" run load --image=sbominator:ci --image-pull-policy=Never --restart=Never \
+            --env="KEY=$KEY" --command -- python -c '
+          import json, os, time, urllib.request
+          bom = json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.6",
+                            "components": [{"name": "lodash", "purl": "pkg:npm/lodash@4.17.21"}]}).encode()
+          ok = failed = 0
+          end = time.time() + 45
+          while time.time() < end:
+              try:
+                  # with a key, so the limit on anonymous checks (60 a minute) does not apply
+                  req = urllib.request.Request("http://sbominator-api/api/v1/check?project=ci/helm", data=bom,
+                                               headers={"Authorization": "Bearer " + os.environ["KEY"]})
+                  json.load(urllib.request.urlopen(req, timeout=10))["verdict"]
+                  ok += 1
+              except Exception as e:
+                  failed += 1
+                  print("failed:", e)
+              time.sleep(0.02)
+          print(f"ok={ok} failed={failed}")
+          raise SystemExit(1 if failed or ok < 100 else 0)
+          '
+          kubectl -n "$NS" wait --for=jsonpath='{.status.phase}'=Running pod/load --timeout=60s
+          sleep 10
+          victim=$(kubectl -n "$NS" get pods -l app.kubernetes.io/component=api -o name | head -1)
+          echo "Stopping $victim"
+          kubectl -n "$NS" delete "$victim" --wait=false
+          kubectl -n "$NS" wait --for=jsonpath='{.status.phase}'=Succeeded pod/load --timeout=120s \
+            || { kubectl -n "$NS" logs load; exit 1; }
+          kubectl -n "$NS" logs load | tail -5
+          kubectl -n "$NS" rollout status deploy/sbominator-api --timeout=120s
+
+      - name: "NFR-12: the backup CronJob writes a dump that restores"
+        run: |
+          kubectl -n "$NS" create job backup-now --from=cronjob/sbominator-backup
+          kubectl -n "$NS" wait --for=condition=complete job/backup-now --timeout=180s \
+            || { kubectl -n "$NS" logs job/backup-now; exit 1; }
+          kubectl -n "$NS" logs job/backup-now
+          kubectl -n "$NS" apply -f - <<'EOF'
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: restore}
+          spec:
+            restartPolicy: Never
+            containers:
+              - name: restore
+                image: postgres:16
+                env: [{name: PGPASSWORD, value: sbominator}]
+                command: [sh, -c]
+                args:
+                  - |
+                    set -eu
+                    dump=$(ls /backup/sbominator-*.dump | tail -1)
+                    psql -h postgres -U sbominator -d sbominator -c "CREATE DATABASE restored"
+                    pg_restore --no-owner -h postgres -U sbominator -d restored "$dump"
+                    psql -h postgres -U sbominator -d restored -tAc \
+                      "SELECT (SELECT count(*) FROM users WHERE username = 'ci-security')
+                            + (SELECT count(*) FROM api_keys)
+                            + (SELECT count(*) FROM packages WHERE name = 'lodash')" | tee /dev/stderr \
+                      | grep -qx 3
+                volumeMounts: [{name: backup, mountPath: /backup}]
+            volumes: [{name: backup, persistentVolumeClaim: {claimName: sbominator-backup}}]
+          EOF
+          kubectl -n "$NS" wait --for=jsonpath='{.status.phase}'=Succeeded pod/restore --timeout=120s \
+            || { kubectl -n "$NS" logs restore; exit 1; }
+          kubectl -n "$NS" logs restore
+
+      - name: Upgrade with changed settings
+        run: |
+          helm upgrade sbominator "$CHART" -n "$NS" --wait --timeout 6m --reuse-values \
+            --set web.replicas=2 --set env.SBOMINATOR_PUBLIC_URL=https://sbominator.example.com
+          kubectl -n "$NS" get pods
+          test "$(kubectl -n "$NS" get deploy sbominator-web -o jsonpath='{.status.readyReplicas}')" = 2
+          helm test sbominator -n "$NS" --logs
+          helm history sbominator -n "$NS"
+
+      - name: Show state on failure
+        if: failure()
+        run: |
+          kubectl -n "$NS" get all,jobs,pvc,events
+          for c in api web worker; do
+            kubectl -n "$NS" logs -l app.kubernetes.io/component=$c --tail=80 --all-containers --prefix || true
+          done
+          kubectl -n "$NS" logs -l app.kubernetes.io/component=migrate --tail=80 || true

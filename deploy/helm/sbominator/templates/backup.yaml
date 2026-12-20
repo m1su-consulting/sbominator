@@ -1,0 +1,97 @@
+{{- if .Values.backup.enabled }}
+{{- $full := include "sbominator.fullname" . }}
+{{- /* The volume is created once, as a hook, so that "helm --wait" does not wait for it: with storage classes that
+       bind on first use (WaitForFirstConsumer) it stays Pending until the first backup runs. It is kept when the
+       release is removed, and never recreated, so no backup is lost. */}}
+{{- if and (not .Values.backup.persistence.existingClaim)
+           (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "%s-backup" $full))) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $full }}-backup
+  labels:
+    {{- include "sbominator.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: hook-failed  # not Helm's default before-hook-creation, which would delete it
+    helm.sh/resource-policy: keep  # backups outlive the release
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.backup.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backup.persistence.size }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $full }}-backup
+  labels:
+    {{- include "sbominator.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            {{- include "sbominator.selector" (dict "root" . "component" "backup") | nindent 12 }}
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: pg-dump
+              image: {{ .Values.backup.image }}
+              env:
+                - name: KEEP_DAYS
+                  value: {{ .Values.backup.keepDays | quote }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  # the same database URL as SBOMinator, without the SQLAlchemy driver name
+                  url=$(sed 's#^postgresql+[a-z0-9]*://#postgresql://#' /run/secrets/SBOMINATOR_DATABASE_URL)
+                  file=/backup/sbominator-$(date -u +%Y-%m-%dT%H%M).dump
+                  pg_dump -Fc --no-owner -d "$url" -f "$file.part"
+                  mv "$file.part" "$file"
+                  find /backup -name 'sbominator-*.dump' -mtime +"$KEEP_DAYS" -print -delete
+                  echo "Backed up to $file"; ls -l /backup
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+              volumeMounts:
+                - {name: secrets, mountPath: /run/secrets, readOnly: true}
+                - {name: backup, mountPath: /backup}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: secrets
+              secret:
+                secretName: {{ include "sbominator.secretName" . }}
+                items: [{key: SBOMINATOR_DATABASE_URL, path: SBOMINATOR_DATABASE_URL}]
+            - name: backup
+              persistentVolumeClaim:
+                claimName: {{ .Values.backup.persistence.existingClaim | default (printf "%s-backup" $full) }}
+            - name: tmp
+              emptyDir: {}
+{{- end }}

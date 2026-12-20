@@ -1,0 +1,15 @@
+SBOMinator {{ .Chart.AppVersion }} is installed as {{ include "sbominator.fullname" . }}.
+
+{{- if .Values.ingress.enabled }}
+Open https://{{ .Values.ingress.host }}/ and sign in as root.
+{{- else }}
+No ingress is enabled. To try it:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "sbominator.fullname" . }}-web 8080:{{ .Values.service.port }}
+and open http://localhost:8080/ (local sign-in needs HTTPS unless SBOMINATOR_DEV_MODE=true).
+{{- end }}
+
+Set the root password, unless SBOMINATOR_INITIAL_ROOT_PASSWORD is in the Secret:
+  kubectl exec -it -n {{ .Release.Namespace }} deploy/{{ include "sbominator.fullname" . }}-api -- python -m sbominator.cli set-password root
+
+Check it: helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+Docs: https://github.com/m1su-consulting/sbominator/blob/main/docs/install.md

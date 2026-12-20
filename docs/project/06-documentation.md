@@ -32,7 +32,7 @@ håller den korrekt. Beställningen kräver dokumentation för båda miljöerna,
 | [README](../../README.md) | Alla, utvecklare | Vad systemet är, roller, varje API-anrop, CI-jobb för GitHub Actions, GitLab CI och Jenkins, hur beslut fungerar, inställningstabell | CI-exemplen måste släppa igenom vid fel (NFR-6); roller och licenser ska in |
 | [Användarhandbok](../user-guide.md) | security, license, read | Sidorna, beslut om beroenden, sårbarheter, licenser, projekt, historik, notiser, lokal kontroll | **Ny.** Avsnitt om licenser och roller märkta *1.0* tills de är byggda |
 | [Administratörshandbok](../admin-guide.md) | admin | Root, användare och gruppkopplingar, API-nycklar, notiser, sårbarhetsdata, licenspolicy, övervakning, export | **Ny.** Mätvärden och Kubernetes-kommandon märkta *1.0* |
-| [Installation](../install.md) | Driftpersonal | Enskild server med Docker Compose: snabbstart, databas, HTTPS, inställningar, SSO, notiser, OSV, CI, uppgradering, säkerhetskopiering, kapacitet, felsökning | **Kubernetes-delen saknas** (Helm, extern databas, ingress, hemligheter, säkerhetskopiering, uppgradering). Dimensioneringstabell från NFR-3. Tider för återläsning mot RPO/RTO |
+| [Installation](../install.md) | Driftpersonal | Enskild server med Docker Compose: snabbstart, databas, HTTPS, inställningar, SSO, notiser, OSV, CI, uppgradering, säkerhetskopiering, kapacitet, felsökning | Kubernetes med Helm finns i del 14. Dimensioneringstabell från NFR-3. Tider för återläsning mot RPO/RTO |
 | [Single sign-on](../sso.md) | Driftpersonal, admin | Keycloak, Keycloak framför AD, AD via LDAP, Entra ID, gruppsynk | Rollnamnen i 1.0 |
 | [Notiser](../notifications.md) | Driftpersonal, admin | Kanaler, händelser, regler, sammanställningar, e-post | Licenshändelser, notiser per roll |
 | [Sårbarhetsdata](../vulnerability-data.md) | Driftpersonal | OSV online och offline, det fristående verktyget för hämtning och uppladdning, Nexus och Artifactory | Klar |
@@ -79,7 +79,8 @@ Varje release har release notes i `CHANGELOG.md`, enligt upplägget i [Keep a Ch
 ## 5. Det som återstår till 1.0.0
 
 1. Kubernetes-delen av installationsguiden, skriven tillsammans med Helm-chartet (NFR-7, NFR-17), inklusive
-   säkerhetskopiering och återläsning med tiderna från återläsningsövningen (NFR-12).
+   säkerhetskopiering och återläsning med tiderna från återläsningsövningen (NFR-12). *Klart (del 14), utom
+   tiderna från övningen.*
 2. Dimensioneringstabell från kapacitetstestet (NFR-3), och drift med flera API-instanser (NFR-5).
 3. CI-exempel i README och `examples/` som släpper igenom vid fel (NFR-6).
 4. Roller och licenser i README, sso.md, notifications.md och stability.md, när de är byggda.

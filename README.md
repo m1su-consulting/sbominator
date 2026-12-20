@@ -556,8 +556,9 @@ avbildning) och förblir kompatibelt inom en huvudversion, och hur uppgraderinga
 release sedan 0.1.0 till den aktuella koden och kontrollerar att användare, nycklar, beslut och svar finns kvar.
 För att släppa en release:
 
-1. Sätt den nya versionen i `sbominator/__init__.py` och lägg till ett avsnitt för den i `CHANGELOG.md`, i en pull
-   request.
+1. Sätt den nya versionen i `sbominator/__init__.py` och i Helm-chartets `Chart.yaml` (`version` och
+   `appVersion`), och lägg till ett avsnitt för den i `CHANGELOG.md`, i en pull request. Ett test kontrollerar att
+   versionerna är lika.
 2. När den är sammanslagen: pusha antingen en tagg (`git tag v0.0.2 && git push origin v0.0.2`) eller, på
    github.com, gå till **Releases → Draft a new release**, skriv taggen `v0.0.2` (mål `main`) och klicka
    **Publish release**.

@@ -34,11 +34,13 @@ säkerhetskopieras separat.
 Docker Compose-filerna i repot, enligt [installationsguiden](../install.md). Databasen är antingen den medföljande
 (`docker-compose.db.yml`) eller organisationens egen.
 
-### Kubernetes *(1.0)*
+### Kubernetes
 
 Helm-chartet i `deploy/helm/sbominator` ([ADR 0012](adr/0012-kubernetes-helm-chart.md)): Deployments för api,
 web och worker, migreringen som pre-install- och pre-upgrade-Job, Services och en Ingress. Chartet har ingen
 databas; det använder en befintlig PostgreSQL. Hemligheter kommer från befintliga Kubernetes Secrets.
+Installation och uppgradering: [installationsguiden, del 14](../install.md#14-kubernetes-med-helm). Exempel på
+värden: `deploy/helm/sbominator/values.example.yaml`.
 
 ### Storlek
 
@@ -75,7 +77,7 @@ full storlek är gjort (NFR-3) *(1.0)*.
 | Rutin | Hur ofta | Hur |
 | --- | --- | --- |
 | Titta på sidan **Admin** | Dagligen eller när ett larm går | Kön, sårbarhetsdatan, gruppsynken och notiserna ska inte visa fel. |
-| Säkerhetskopiering | Varje natt, sparas 30 dagar | `pg_dump -Fc` (se [installationsguiden, del 10](../install.md#10-säkerhetskopiering-och-återläsning)), eller databasplattformens egna säkerhetskopior. I Kubernetes: ett CronJob med `pg_dump` *(1.0)*. Kopiera `.env`, `config/` och hemlighetsfilerna till samma säkra ställe. |
+| Säkerhetskopiering | Varje natt, sparas 30 dagar | `pg_dump -Fc` (se [installationsguiden, del 10](../install.md#10-säkerhetskopiering-och-återläsning)), eller databasplattformens egna säkerhetskopior. I Kubernetes: chartets CronJob (`backup.enabled`) med `pg_dump` till en volym, se [del 14](../install.md#14-kubernetes-med-helm). Kopiera `.env`, `config/` och hemlighetsfilerna till samma säkra ställe. |
 | Provåterläsning | Varje kvartal och efter varje huvudversion | Läs tillbaka gårdagens kopia i en tom installation och kontrollera att beslut och projekt finns. Ska gå på under 4 timmar (RTO). CI-jobbet *Restore* gör samma sak automatiskt vid varje ändring av databasschemat och varje vecka. |
 | Uppgradering | När en release kommer | Läs release notes, säkerhetskopiera, byt version, starta. `migrate` uppdaterar databasen. Versioner kan hoppas över. Se [stability.md](../stability.md) för vad som får ändras. |
 | Sårbarhetsdata utan internet | Varje natt | `osv-download` på maskinen med internet och `osv-upload` till spegeln; servrarna hämtar själva med `osv-sync` ([vulnerability-data.md](../vulnerability-data.md)). |

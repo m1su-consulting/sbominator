@@ -32,7 +32,7 @@ Linux server (01, Constraints; NFR-17).
 | [README](../README.md) | Everyone, developers | What it is, roles, every API call, CI jobs for GitHub Actions, GitLab CI and Jenkins, how decisions work, configuration table | CI examples must fail open (NFR-6); roles and licences to add |
 | [User guide](../user-guide.md) | security, license, read | Pages, deciding on dependencies, vulnerabilities, licences, projects, history, notices, local check | **New.** Licence and role sections marked *1.0* until built |
 | [Administrator guide](../admin-guide.md) | admin | Root, users and group links, API keys, notifications, vulnerability data, licence policy, monitoring, export | **New.** Metrics and Kubernetes commands marked *1.0* |
-| [Installation](../install.md) | Operators | Single server with Docker Compose: quick start, database, HTTPS, settings, SSO, notices, OSV, CI, upgrade, backup, capacity, troubleshooting | **Kubernetes part missing** (Helm, external database, ingress, secrets, backup, upgrade). Sizing table from NFR-3. Backup times against RPO/RTO |
+| [Installation](../install.md) | Operators | Single server with Docker Compose: quick start, database, HTTPS, settings, SSO, notices, OSV, CI, upgrade, backup, capacity, troubleshooting | Kubernetes with Helm is in part 14. Sizing table from NFR-3. Backup times against RPO/RTO |
 | [Single sign-on](../sso.md) | Operators, admin | Keycloak, Keycloak in front of AD, AD over LDAP, Entra ID, group sync | Role names of 1.0 |
 | [Notifications](../notifications.md) | Operators, admin | Channels, events, rules, digests, email | Licence events, per-role notices |
 | [Vulnerability data](../vulnerability-data.md) | Operators | OSV online and offline, the standalone download and upload tool, Nexus and Artifactory | Complete |
@@ -79,7 +79,8 @@ The **1.0.0 notes** will also hold:
 ## 5. Work left for 1.0.0
 
 1. Kubernetes part of the installation guide, written with the Helm chart (NFR-7, NFR-17), including backup and
-   restore with the times measured in the restore drill (NFR-12).
+   restore with the times measured in the restore drill (NFR-12). *Done (part 14), except the times
+   from the drill.*
 2. Sizing table from the capacity test (NFR-3), and running several API instances (NFR-5).
 3. Fail-open CI examples in the README and `examples/` (NFR-6).
 4. Roles and licences in the README, sso.md, notifications.md and stability.md, when they are built.
