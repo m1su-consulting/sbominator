@@ -1,225 +1,225 @@
-# Installing SBOMinator
+# Installera SBOMinator
 
-This guide takes you from an empty server to a running SBOMinator that your CI pipelines can send SBOMs
-to. Do part 1 first. Every section after it is optional: read the ones you need.
+*English: [docs/en/install.md](en/install.md)*
 
-Just want to try it on your own computer, or test a branch? See [local-testing.md](local-testing.md).
+Guiden tar dig från en tom server till ett körande SBOMinator som dina CI-pipelines kan skicka SBOM:er till. Gör
+del 1 först. Varje avsnitt efter det är valfritt: läs de du behöver.
 
-1. [Quick start](#1-quick-start) (about 15 minutes)
-2. [Internal or external database](#2-internal-or-external-database)
-3. [HTTPS and the host name](#3-https-and-the-host-name)
-4. [Where settings go](#4-where-settings-go)
-5. [Users and single sign-on](#5-users-and-single-sign-on)
-6. [Notifications](#6-notifications)
-7. [Vulnerability data, also without internet](#7-vulnerability-data-also-without-internet)
-8. [Connecting CI pipelines](#8-connecting-ci-pipelines)
-9. [Upgrading](#9-upgrading)
-10. [Backup and restore](#10-backup-and-restore)
-11. [Capacity and scaling](#11-capacity-and-scaling)
-12. [Troubleshooting](#12-troubleshooting)
-13. [Without Docker Compose](#13-without-docker-compose)
+Vill du bara prova på din egen dator, eller testa en gren? Se [local-testing.md](local-testing.md).
 
-## What you install
+1. [Snabbstart](#1-snabbstart) (ungefär 15 minuter)
+2. [Intern eller extern databas](#2-intern-eller-extern-databas)
+3. [HTTPS och värdnamnet](#3-https-och-värdnamnet)
+4. [Var inställningarna finns](#4-var-inställningarna-finns)
+5. [Användare och single sign-on](#5-användare-och-single-sign-on)
+6. [Notiser](#6-notiser)
+7. [Sårbarhetsdata, även utan internet](#7-sårbarhetsdata-även-utan-internet)
+8. [Ansluta CI-pipelines](#8-ansluta-ci-pipelines)
+9. [Uppgradera](#9-uppgradera)
+10. [Säkerhetskopiering och återläsning](#10-säkerhetskopiering-och-återläsning)
+11. [Kapacitet och skalning](#11-kapacitet-och-skalning)
+12. [Felsökning](#12-felsökning)
+13. [Utan Docker Compose](#13-utan-docker-compose)
 
-SBOMinator runs as a few containers that Docker Compose starts together:
+## Vad du installerar
 
-| Container | What it does |
-|-----------|--------------|
-| `proxy` | Caddy. Takes HTTPS on port 443, gets the certificate, and sends `/api` to `api` and the rest to `web`. |
-| `api` | The API that CI pipelines call. Answers with a verdict at once. |
-| `web` | The web interface for owners and reporters. |
-| `worker` | Registers received SBOMs, looks up vulnerabilities, syncs groups and sends notifications. |
-| `migrate` | Runs once at every start to update the database, then stops. |
-| `db` | PostgreSQL, only if you use the **internal** database (see part 2). |
+SBOMinator körs som några containrar som Docker Compose startar tillsammans:
 
-See [architecture.md](architecture.md) for a picture.
+| Container | Vad den gör |
+|-----------|-------------|
+| `proxy` | Caddy. Tar emot HTTPS på port 443, hämtar certifikatet, och skickar `/api` till `api` och resten till `web`. |
+| `api` | API:et som CI-pipelines anropar. Svarar direkt. |
+| `web` | Webbgränssnittet för säkerhetspersonal och läsare. |
+| `worker` | Registrerar mottagna SBOM:er, slår upp sårbarheter, synkar grupper och skickar notiser. |
+| `migrate` | Körs en gång vid varje start för att uppdatera databasen, och stannar sedan. |
+| `db` | PostgreSQL, bara om du använder den **interna** databasen (se del 2). |
 
-## Requirements
+Se [architecture.md](architecture.md) för en bild.
 
-* A Linux server with **Docker Engine 20.10 or newer** and the **Docker Compose v2** plugin
-  (`docker compose version` must work). See [Installing Docker](#installing-docker) below.
-* 2 CPUs and 4 GB of memory is enough to start with. The internal database uses about 1 GB of it.
-* A host name for the server, for example `sbominator.example.com`, and ports 80 and 443 open to the people
-  and pipelines that will use it.
-* Optional: your own PostgreSQL 14 or newer, if you don't want the database in a container.
+## Krav
 
-### Installing Docker
+* En Linuxserver med **Docker Engine 20.10 eller nyare** och pluginen **Docker Compose v2**
+  (`docker compose version` måste fungera). Se [Installera Docker](#installera-docker) nedan.
+* 2 processorer och 4 GB minne räcker till att börja med. Den interna databasen använder ungefär 1 GB av det.
+* Ett värdnamn för servern, till exempel `sbominator.example.com`, och portarna 80 och 443 öppna för de personer
+  och pipelines som ska använda den.
+* Valfritt: en egen PostgreSQL 14 eller nyare, om du inte vill ha databasen i en container.
 
-Install Docker Engine and the Compose plugin from Docker's own package repository, as described for your
-distribution at <https://docs.docker.com/engine/install/> (Ubuntu, Debian, RHEL, Fedora and others). The
-quickest way is Docker's install script:
+### Installera Docker
+
+Installera Docker Engine och Compose-pluginen från Dockers eget paketförråd, enligt beskrivningen för din
+distribution på <https://docs.docker.com/engine/install/> (Ubuntu, Debian, RHEL, Fedora med flera). Det snabbaste
+sättet är Dockers installationsskript:
 
 ```sh
 curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh                 # installs docker-ce and docker-compose-plugin
+sudo sh get-docker.sh                 # installerar docker-ce och docker-compose-plugin
 sudo systemctl enable --now docker
 ```
 
-Then let your own user run Docker without `sudo`, and log out and in again:
+Låt sedan din egen användare köra Docker utan `sudo`, och logga ut och in igen:
 
 ```sh
 sudo usermod -aG docker $USER
 ```
 
-Check:
+Kontrollera:
 
 ```sh
 docker version
-docker compose version                # must print v2.x
+docker compose version                # måste visa v2.x
 ```
 
-> The distribution's own `docker.io` / `docker-compose` packages are often too old or give the old
-> `docker-compose` (with a dash). Use Docker's packages.
+> Distributionens egna paket `docker.io` / `docker-compose` är ofta för gamla eller ger det gamla
+> `docker-compose` (med bindestreck). Använd Dockers paket.
 
-If the server has a firewall, open ports 80 and 443, e.g. `sudo ufw allow 80,443/tcp` (Ubuntu) or
+Om servern har en brandvägg, öppna portarna 80 och 443, t.ex. `sudo ufw allow 80,443/tcp` (Ubuntu) eller
 `sudo firewall-cmd --permanent --add-service=http --add-service=https && sudo firewall-cmd --reload` (RHEL).
 
 ---
 
-## 1. Quick start
+## 1. Snabbstart
 
-This sets SBOMinator up with the **internal database**, which is the simplest choice. You can move to an
-external database later.
+Det här sätter upp SBOMinator med den **interna databasen**, som är det enklaste valet. Du kan flytta till en
+extern databas senare.
 
-### Step 1: Get the files
+### Steg 1: Hämta filerna
 
 ```sh
 git clone --depth 1 --branch v0.9.4 https://github.com/m1su-consulting/sbominator.git
 cd sbominator
 ```
 
-You only need `docker-compose.yml`, `docker-compose.db.yml`, the `deploy/` folder and the `config/`
-folder. The containers themselves are downloaded from `ghcr.io/m1su-consulting/sbominator`.
+Du behöver bara `docker-compose.yml`, `docker-compose.db.yml`, katalogen `deploy/` och katalogen `config/`.
+Själva containrarna hämtas från `ghcr.io/m1su-consulting/sbominator`.
 
-### Step 2: Create the settings file
+### Steg 2: Skapa inställningsfilen
 
 ```sh
 cp deploy/compose.env.example .env
 ```
 
-This creates the file `.env` next to `docker-compose.yml`. Its name starts with a dot, so plain `ls` doesn't
-show it: use `ls -a`. Open it in an editor, for example `nano .env` or `vi .env`.
+Det skapar filen `.env` bredvid `docker-compose.yml`. Namnet börjar med en punkt, så ett vanligt `ls` visar den
+inte: använd `ls -a`. Öppna den i en editor, till exempel `nano .env` eller `vi .env`, och fyll i fyra saker:
 
-Open `.env` in an editor and fill in four things:
+| Inställning | Vad du skriver där |
+|-------------|--------------------|
+| `SBOMINATOR_SECRET_KEY` | Ett långt slumpvärde. Skapa ett med `openssl rand -base64 48`. |
+| `SBOMINATOR_SITE` | Serverns värdnamn, t.ex. `sbominator.example.com`. Behåll `localhost` för att prova på din egen dator. |
+| `POSTGRES_PASSWORD` | Ett lösenord till databasen. Skapa ett med `openssl rand -base64 24`. |
+| `SBOMINATOR_INITIAL_ROOT_PASSWORD` | Lösenordet till det första kontot, `root`. Minst 12 tecken. |
 
-| Setting | What to put there |
-|---------|-------------------|
-| `SBOMINATOR_SECRET_KEY` | A long random value. Create one with `openssl rand -base64 48`. |
-| `SBOMINATOR_SITE` | The server's host name, e.g. `sbominator.example.com`. Keep `localhost` to try it on your own machine. |
-| `POSTGRES_PASSWORD` | A password for the database. Create one with `openssl rand -base64 24`. |
-| `SBOMINATOR_INITIAL_ROOT_PASSWORD` | The password for the first account, `root`. At least 12 characters. |
+Sätt också `SBOMINATOR_PUBLIC_URL` till `https://` plus värdnamnet. Det används för länkar i notiser.
 
-Also set `SBOMINATOR_PUBLIC_URL` to `https://` plus the host name. It is used for links in notifications.
+> Håll `.env` för dig själv: den innehåller lösenord. `chmod 600 .env` gör den läsbar bara för dig.
 
-> Keep `.env` to yourself: it contains passwords. `chmod 600 .env` makes it readable only by you.
-
-### Step 3: Start
+### Steg 3: Starta
 
 ```sh
 docker compose pull
 docker compose up -d
 ```
 
-The first start takes a minute: the database is created and prepared. Check that everything runs:
+Första starten tar en minut: databasen skapas och förbereds. Kontrollera att allt körs:
 
 ```sh
 docker compose ps
 ```
 
-`proxy`, `api`, `web`, `worker` and `db` should be `running` (or `healthy`). `migrate` should have
-`exited (0)`, which means it finished.
+`proxy`, `api`, `web`, `worker` och `db` ska vara `running` (eller `healthy`). `migrate` ska ha `exited (0)`,
+vilket betyder att den blev klar.
 
-### Step 4: Sign in
+### Steg 4: Logga in
 
-Open `https://<your host name>` (or `https://localhost`). With `localhost` or an internal host name the browser
-warns about the certificate the first time. See [part 3](#3-https-and-the-host-name) to fix that for good.
+Öppna `https://<ditt värdnamn>` (eller `https://localhost`). Med `localhost` eller ett internt värdnamn varnar
+webbläsaren för certifikatet första gången. Se [del 3](#3-https-och-värdnamnet) för att lösa det för gott.
 
-Sign in as **`root`** with the password from step 2. Then:
+Logga in som **`root`** med lösenordet från steg 2. Sedan:
 
-1. Click your name at the top right and **change the password**. You can then remove
-   `SBOMINATOR_INITIAL_ROOT_PASSWORD` from `.env`; it is only used on the very first start.
-2. Go to **Admin** and add users (or set up single sign-on, see [part 5](#5-users-and-single-sign-on)).
+1. Klicka på ditt namn uppe till höger och **byt lösenord**. Du kan sedan ta bort
+   `SBOMINATOR_INITIAL_ROOT_PASSWORD` från `.env`; den används bara vid allra första starten.
+2. Gå till **Admin** och lägg till användare (eller sätt upp single sign-on, se
+   [del 5](#5-användare-och-single-sign-on)).
 
-### Step 5: Create an API key and send a first SBOM
+### Steg 5: Skapa en API-nyckel och skicka en första SBOM
 
-Under **Admin → Create API key**, give the key a name (for example "CI") and copy it. It is only shown once.
+Under **Admin → Create API key**, ge nyckeln ett namn (till exempel "CI") och kopiera den. Den visas bara en gång.
 
-Send an SBOM (CycloneDX or SPDX, JSON or XML):
+Skicka en SBOM (CycloneDX eller SPDX, JSON eller XML):
 
 ```sh
-curl -sS -X POST "https://<host>/api/v1/sbom?project=acme/payments/api" \
-  -H "X-API-Key: <the key>" --data-binary @bom.json
+curl -sS -X POST "https://<värd>/api/v1/sbom?project=acme/payments/api" \
+  -H "X-API-Key: <nyckeln>" --data-binary @bom.json
 ```
 
-The answer has `"verdict": "allowed"` or `"blocked"`, and the dependencies show up in the web interface a
-moment later, marked as **new**. See [part 8](#8-connecting-ci-pipelines) to do this in your pipelines.
+Svaret innehåller `"verdict": "allowed"` eller `"blocked"`, och beroendena syns i webbgränssnittet en stund
+senare, markerade som **new**. Se [del 8](#8-ansluta-ci-pipelines) för att göra det i dina pipelines.
 
-That's it. SBOMinator is running.
+Klart. SBOMinator körs.
 
 ---
 
-## 2. Internal or external database
+## 2. Intern eller extern databas
 
-| | Internal database | External database |
+| | Intern databas | Extern databas |
 |---|---|---|
-| What it is | PostgreSQL in a container next to SBOMinator (`docker-compose.db.yml`) | Your own PostgreSQL server, or a managed one (Amazon RDS, Azure Database for PostgreSQL, Cloud SQL, ...) |
-| Good for | Getting started, small and medium teams, one server | When you already run PostgreSQL with backups and monitoring, or want the database on its own server |
-| Backups | You set them up ([part 10](#10-backup-and-restore)) | Your database team or provider |
-| Setting in `.env` | `COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml` and `POSTGRES_PASSWORD` | `COMPOSE_FILE=docker-compose.yml` and `SBOMINATOR_DATABASE_URL` |
+| Vad det är | PostgreSQL i en container bredvid SBOMinator (`docker-compose.db.yml`) | Din egen PostgreSQL-server, eller en driftad tjänst (Amazon RDS, Azure Database for PostgreSQL, Cloud SQL, ...) |
+| Passar för | Att komma igång, små och medelstora team, en server | När du redan driftar PostgreSQL med säkerhetskopiering och övervakning, eller vill ha databasen på en egen server |
+| Säkerhetskopiering | Du sätter upp den ([del 10](#10-säkerhetskopiering-och-återläsning)) | Ditt databasteam eller din leverantör |
+| Inställning i `.env` | `COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml` och `POSTGRES_PASSWORD` | `COMPOSE_FILE=docker-compose.yml` och `SBOMINATOR_DATABASE_URL` |
 
-### Internal database
+### Intern databas
 
-This is what the quick start sets up. The data is kept in the Docker volume `pgdata`, so it survives
-restarts and upgrades. `docker compose down` keeps it; only `docker compose down -v` deletes it.
+Det här är vad snabbstarten sätter upp. Datan sparas i Docker-volymen `pgdata`, så den överlever omstarter och
+uppgraderingar. `docker compose down` behåller den; bara `docker compose down -v` raderar den.
 
-The database is tuned for about 4 GB of memory for PostgreSQL. On a smaller or larger server, set these in
-`.env` (roughly a quarter and three quarters of the memory you give PostgreSQL):
+Databasen är inställd för ungefär 4 GB minne till PostgreSQL. På en mindre eller större server, sätt dessa i
+`.env` (ungefär en fjärdedel och tre fjärdedelar av minnet du ger PostgreSQL):
 
 ```sh
 POSTGRES_SHARED_BUFFERS=512MB
 POSTGRES_EFFECTIVE_CACHE_SIZE=1536MB
 ```
 
-> Set `POSTGRES_PASSWORD` **before the first start**. PostgreSQL stores the password when it creates the
-> database. Changing it in `.env` afterwards does not change it in the database (see
-> [Troubleshooting](#12-troubleshooting)).
+> Sätt `POSTGRES_PASSWORD` **före första starten**. PostgreSQL sparar lösenordet när databasen skapas. Att ändra
+> det i `.env` efteråt ändrar det inte i databasen (se [Felsökning](#12-felsökning)).
 
-### External database
+### Extern databas
 
-**Step 1: Create a database and a user.** As a PostgreSQL administrator (PostgreSQL 14 or newer):
+**Steg 1: Skapa en databas och en användare.** Som PostgreSQL-administratör (PostgreSQL 14 eller nyare):
 
 ```sql
-CREATE ROLE sbominator LOGIN PASSWORD 'a-long-random-password';
+CREATE ROLE sbominator LOGIN PASSWORD 'ett-långt-slumpat-lösenord';
 CREATE DATABASE sbominator OWNER sbominator;
 ```
 
-SBOMinator creates and updates its own tables, so the user must own the database (from PostgreSQL 15 an
-ordinary user may not create tables in someone else's `public` schema). No extensions are needed.
+SBOMinator skapar och uppdaterar sina egna tabeller, så användaren måste äga databasen (från PostgreSQL 15 får en
+vanlig användare inte skapa tabeller i någon annans `public`-schema). Inga tillägg behövs.
 
-**Step 2: Point SBOMinator at it.** In `.env`:
+**Steg 2: Peka SBOMinator dit.** I `.env`:
 
 ```sh
 COMPOSE_FILE=docker-compose.yml
-SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:a-long-random-password@db.example.com:5432/sbominator?sslmode=require
+SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:ett-långt-slumpat-lösenord@db.example.com:5432/sbominator?sslmode=require
 ```
 
-* Keep the `postgresql+psycopg://` start. It tells SBOMinator which driver to use.
-* Special characters in the password (`@ : / ? #`) must be URL-encoded, e.g. `@` as `%40`.
-* `?sslmode=require` encrypts the connection. Use `?sslmode=verify-full&sslrootcert=/etc/sbominator/db-ca.pem`
-  to also check the server's certificate (put the CA file in the `config/` folder, which is mounted at
+* Behåll början `postgresql+psycopg://`. Den talar om för SBOMinator vilken drivrutin som ska användas.
+* Specialtecken i lösenordet (`@ : / ? #`) måste URL-kodas, t.ex. `@` som `%40`.
+* `?sslmode=require` krypterar anslutningen. Använd `?sslmode=verify-full&sslrootcert=/etc/sbominator/db-ca.pem`
+  för att också kontrollera serverns certifikat (lägg CA-filen i katalogen `config/`, som monteras på
   `/etc/sbominator`).
-* Rather keep the password out of `.env`? Leave `SBOMINATOR_DATABASE_URL` out and put the whole URL in a
-  secret file instead ([part 4](#4-where-settings-go)).
+* Vill du hålla lösenordet utanför `.env`? Utelämna `SBOMINATOR_DATABASE_URL` och lägg hela URL:en i en
+  hemlighetsfil i stället ([del 4](#4-var-inställningarna-finns)).
 
-**Step 3: Allow enough connections.** With the default settings SBOMinator uses up to about 110 connections
-(`api` 4 processes × 20, `web` 2 × 10, `worker` 4, `migrate` 1). PostgreSQL allows 100 by default, so raise
-`max_connections` to at least 150, or set `API_WORKERS=2` in `.env`. A managed database with a connection pooler such as PgBouncer works too:
-use session pooling.
+**Steg 3: Tillåt tillräckligt många anslutningar.** Med standardinställningarna använder SBOMinator upp till
+ungefär 110 anslutningar (`api` 4 processer × 20, `web` 2 × 10, `worker` 4, `migrate` 1). PostgreSQL tillåter 100
+som standard, så höj `max_connections` till minst 150, eller sätt `API_WORKERS=2` i `.env`. En driftad databas med
+en anslutningspool som PgBouncer fungerar också: använd session pooling.
 
-**Step 4: Start** with `docker compose up -d` as in the quick start. `docker compose ps` should now show no
-`db` container.
+**Steg 4: Starta** med `docker compose up -d` som i snabbstarten. `docker compose ps` ska nu inte visa någon
+`db`-container.
 
-### Moving from the internal to an external database
+### Flytta från den interna till en extern databas
 
 ```sh
 docker compose stop api web worker
@@ -227,31 +227,31 @@ docker compose exec db pg_dump -U sbominator -Fc sbominator > sbominator.dump
 pg_restore --no-owner --role=sbominator -d "postgresql://sbominator:PASSWORD@db.example.com:5432/sbominator" sbominator.dump
 ```
 
-Then change `.env` as in step 2 above and run `docker compose up -d --remove-orphans`.
+Ändra sedan `.env` som i steg 2 ovan och kör `docker compose up -d --remove-orphans`.
 
 ---
 
-## 3. HTTPS and the host name
+## 3. HTTPS och värdnamnet
 
-Caddy (the `proxy` container) handles HTTPS. Set `SBOMINATOR_SITE` to the host name people use and pick the
-case that fits:
+Caddy (containern `proxy`) hanterar HTTPS. Sätt `SBOMINATOR_SITE` till värdnamnet som används och välj det fall
+som passar:
 
-### A public host name
+### Ett publikt värdnamn
 
-For example `sbominator.example.com` that resolves to the server from the internet. Caddy gets a free Let's
-Encrypt certificate and renews it by itself. Ports 80 and 443 must be reachable from the internet for that.
-Nothing else to do.
+Till exempel `sbominator.example.com` som pekar på servern från internet. Caddy hämtar ett kostnadsfritt
+certifikat från Let's Encrypt och förnyar det själv. Portarna 80 och 443 måste då gå att nå från internet. Inget
+mer behöver göras.
 
-### An internal host name, with your organisation's certificate
+### Ett internt värdnamn, med organisationens certifikat
 
-For example `sbominator.corp.example`. Put the certificate (including the chain) and key in the `config/`
-folder as `tls.crt` and `tls.key`, and add a line to `deploy/Caddyfile`, right below `encode zstd gzip`:
+Till exempel `sbominator.corp.example`. Lägg certifikatet (med kedjan) och nyckeln i katalogen `config/` som
+`tls.crt` och `tls.key`, och lägg till en rad i `deploy/Caddyfile`, direkt under `encode zstd gzip`:
 
 ```
 	tls /etc/sbominator/tls.crt /etc/sbominator/tls.key
 ```
 
-Then mount the folder in the proxy too. Create `docker-compose.override.yml`:
+Montera sedan katalogen i proxyn också. Skapa `docker-compose.override.yml`:
 
 ```yaml
 services:
@@ -260,49 +260,49 @@ services:
       - ./config:/etc/sbominator:ro
 ```
 
-and add it to `COMPOSE_FILE` in `.env`, e.g. `COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml:docker-compose.override.yml`.
-Run `docker compose up -d`.
+och lägg till den i `COMPOSE_FILE` i `.env`, t.ex.
+`COMPOSE_FILE=docker-compose.yml:docker-compose.db.yml:docker-compose.override.yml`. Kör `docker compose up -d`.
 
-### An internal host name, without a certificate
+### Ett internt värdnamn, utan certifikat
 
-Add `tls internal` in the same place in `deploy/Caddyfile`. Caddy then makes its own certificate. Browsers
-warn about it until you trust Caddy's root certificate: copy it out with
-`docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt` and install it on the
-machines that use SBOMinator. For CI pipelines, pass it with `curl --cacert caddy-root.crt`.
+Lägg till `tls internal` på samma ställe i `deploy/Caddyfile`. Caddy gör då ett eget certifikat. Webbläsare varnar
+för det tills du litar på Caddys rotcertifikat: kopiera ut det med
+`docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt` och installera det på datorerna
+som använder SBOMinator. För CI-pipelines, skicka med det via `curl --cacert caddy-root.crt`.
 
-### Behind your own load balancer or reverse proxy
+### Bakom din egen lastbalanserare eller omvända proxy
 
-Let your proxy handle HTTPS and send plain HTTP to SBOMinator. Set:
+Låt din proxy hantera HTTPS och skicka vanlig HTTP till SBOMinator. Sätt:
 
 ```sh
 SBOMINATOR_SITE=:80
 SBOMINATOR_PUBLIC_URL=https://sbominator.example.com
 ```
 
-and, if port 80 is taken, `HTTP_PORT=8080`. Your proxy must pass `X-Forwarded-Proto: https` and the original
-`Host` header, and allow request bodies up to 60 MB (large SBOMs).
+och, om port 80 är upptagen, `HTTP_PORT=8080`. Din proxy måste skicka vidare `X-Forwarded-Proto: https` och den
+ursprungliga `Host`-headern, och tillåta request-bodies upp till 60 MB (stora SBOM:er).
 
 ---
 
-## 4. Where settings go
+## 4. Var inställningarna finns
 
-All settings can be given in three ways. Use whichever suits you, or mix them:
+Alla inställningar kan ges på tre sätt. Använd det som passar, eller blanda:
 
-| Way | Good for | How |
-|-----|----------|-----|
-| `.env` file | Few settings, the quick start | `NAME=value` lines next to `docker-compose.yml`. The most common settings are already passed on to the containers. |
-| `config/config.toml` | Many settings, e.g. SSO and LDAP. Can be kept in version control (without passwords). | Copy `config.example.toml` to `config/config.toml` and remove the `#` in front of what you need. It is read by every container. |
-| Secret files | Passwords and keys | A file named like the setting, e.g. `SBOMINATOR_OIDC_CLIENT_SECRET`, in `/run/secrets`. With Compose, see below. |
+| Sätt | Passar för | Hur |
+|------|------------|-----|
+| Filen `.env` | Få inställningar, snabbstarten | Rader `NAMN=värde` bredvid `docker-compose.yml`. De vanligaste inställningarna skickas redan vidare till containrarna. |
+| `config/config.toml` | Många inställningar, t.ex. SSO och LDAP. Kan versionshanteras (utan lösenord). | Kopiera `config.example.toml` till `config/config.toml` och ta bort `#` framför det du behöver. Den läses av varje container. |
+| Hemlighetsfiler | Lösenord och nycklar | En fil med samma namn som inställningen, t.ex. `SBOMINATOR_OIDC_CLIENT_SECRET`, i `/run/secrets`. Med Compose, se nedan. |
 
-If the same setting is given more than once, a variable wins over a secret file, and a secret file wins over
-`config.toml`. A variable that is set but empty counts as not set. A misspelled key in `config.toml` stops
-SBOMinator at start with a message naming it, so typos don't go unnoticed.
+Om samma inställning anges flera gånger vinner en variabel över en hemlighetsfil, och en hemlighetsfil över
+`config.toml`. En variabel som är satt men tom räknas som ej satt. En felstavad nyckel i `config.toml` stoppar
+SBOMinator vid start med ett meddelande som namnger den, så stavfel går inte obemärkta förbi.
 
-**Settings not listed in `docker-compose.yml`** (most of the advanced ones) are easiest in `config.toml`.
-Every setting and its default is in [config.example.toml](../config.example.toml).
+**Inställningar som inte finns i `docker-compose.yml`** (de flesta avancerade) är enklast i `config.toml`. Varje
+inställning och dess standardvärde finns i [config.example.toml](../config.example.toml).
 
-**Secret files with Docker Compose.** Put each secret in a file in a folder only you can read, e.g.
-`secrets/SBOMINATOR_OIDC_CLIENT_SECRET`, and mount the folder in `docker-compose.override.yml`:
+**Hemlighetsfiler med Docker Compose.** Lägg varje hemlighet i en fil i en katalog som bara du kan läsa, t.ex.
+`secrets/SBOMINATOR_OIDC_CLIENT_SECRET`, och montera katalogen i `docker-compose.override.yml`:
 
 ```yaml
 x-secrets: &secrets
@@ -316,68 +316,70 @@ services:
   migrate: *secrets
 ```
 
-Remember to add the override file to `COMPOSE_FILE` in `.env`.
+Kom ihåg att lägga till override-filen i `COMPOSE_FILE` i `.env`.
 
-**Internal certificates.** If Keycloak, the domain controllers, Nexus or a webhook use certificates from your
-organisation's own CA, put that CA (PEM, several may go in one file) in `config/internal-ca.pem` and set
+**Interna certifikat.** Om Keycloak, domänkontrollanterna, Nexus eller en webhook använder certifikat från
+organisationens egen CA, lägg den CA:n (PEM, flera får ligga i en fil) i `config/internal-ca.pem` och sätt
 
 ```toml
 ca_bundle = "/etc/sbominator/internal-ca.pem"
 ```
 
-at the top of `config.toml` (or `SBOMINATOR_CA_BUNDLE`). It is trusted for every outgoing connection, in
-addition to the public CAs. Host names and expiry are still checked.
+överst i `config.toml` (eller `SBOMINATOR_CA_BUNDLE`). Den betros för varje utgående anslutning, utöver de publika
+CA:erna. Värdnamn och giltighetstid kontrolleras fortfarande.
 
 ---
 
-## 5. Users and single sign-on
+## 5. Användare och single sign-on
 
-### Roles
+### Roller
 
-| Role | Can |
+| Roll | Får |
 |------|-----|
-| Reporter | See and filter everything: dependencies, projects, history. |
-| Owner | Also allow and block dependencies. Gets notifications. |
-| Administrator | Manages users, group links, API keys, notifications and settings. This is a right on top of the role: an administrator who is a reporter runs the system but makes no decisions. |
+| Reporter | Se och filtrera allt: beroenden, projekt, historik. |
+| Owner | Dessutom tillåta och blockera beroenden. Får notiser. |
+| Administratör | Hanterar användare, gruppkopplingar, API-nycklar, notiser och inställningar. Det är en rättighet ovanpå rollen: en administratör som är reporter driver systemet men fattar inga beslut. |
 
-### Local users
+Från version 1.0 blir rollerna security, license, read och admin, och de kan kombineras. Se
+[administratörshandboken](admin-guide.md).
 
-Without single sign-on, an administrator adds users under **Admin → Add user**. Everyone can change their own
-password by clicking their name at the top right.
+### Lokala användare
 
-### The root account
+Utan single sign-on lägger en administratör till användare under **Admin → Add user**. Alla kan byta sitt eget
+lösenord genom att klicka på sitt namn uppe till höger.
 
-`root` is created on the first start. It is an owner and administrator, needs no group, and can always sign
-in with its password, also when password sign-in is turned off for everyone else. Use it to get in and to set
-things up. If the password is lost:
+### Root-kontot
+
+`root` skapas vid första starten. Det är owner och administratör, behöver ingen grupp, och kan alltid logga in med
+sitt lösenord, även när lösenordsinloggning är avstängd för alla andra. Använd det för att komma in och för att
+sätta upp saker. Om lösenordet har tappats bort:
 
 ```sh
 docker compose exec api python -m sbominator.cli set-password root
 ```
 
-### Single sign-on with Keycloak, Active Directory or Entra ID
+### Single sign-on med Keycloak, Active Directory eller Entra ID
 
-Single sign-on uses OpenID Connect. Roles come from groups: an administrator links a group to a role under
-**Admin → Single sign-on and group links**, the way GitLab does it. The full setup per provider (Keycloak,
-Keycloak in front of AD, AD directly over LDAP, Entra ID) is in [sso.md](sso.md). In short:
+Single sign-on använder OpenID Connect. Roller kommer från grupper: en administratör kopplar en grupp till en roll
+under **Admin → Single sign-on and group links**, som i GitLab. Den fullständiga uppsättningen per leverantör
+(Keycloak, Keycloak framför AD, AD direkt via LDAP, Entra ID) finns i [sso.md](sso.md). Kortfattat:
 
-1. Register SBOMinator at your identity provider with the redirect address
-   `https://<host>/login/oidc/callback`.
-2. Add the issuer, client id and client secret (in `config.toml` under `[oidc]`, the secret as a secret file).
-3. Set `[sso] admin_groups` to your administrators' group so they can get in, then link the other groups
+1. Registrera SBOMinator hos din identitetsleverantör med omdirigeringsadressen
+   `https://<värd>/login/oidc/callback`.
+2. Lägg in issuer, client id och client secret (i `config.toml` under `[oidc]`, hemligheten som hemlighetsfil).
+3. Sätt `[sso] admin_groups` till administratörernas grupp så att de kommer in, och koppla sedan de andra grupperna
    under **Admin**.
-4. Optional: group sync from Keycloak or AD (`[group_sync] source`), which also blocks people who leave the
-   groups.
-5. When everything works, you can turn password sign-in off with `local_login = false`. `root` still works.
+4. Valfritt: gruppsynk från Keycloak eller AD (`[group_sync] source`), som också spärrar dem som lämnar grupperna.
+5. När allt fungerar kan du stänga av lösenordsinloggning med `local_login = false`. `root` fungerar fortfarande.
 
 ---
 
-## 6. Notifications
+## 6. Notiser
 
-Owners can be notified about new dependencies, projects that become blocked, new vulnerabilities and
-decisions, in Slack, Microsoft Teams, email or a webhook. Channels are set up in the web interface under
-**Admin → Notifications**. Owners can turn email on for themselves under their account. For email,
-SBOMinator needs a mail server. In `config.toml`:
+Owners kan få notiser om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut, i Slack,
+Microsoft Teams, e-post eller via en webhook. Kanalerna sätts upp i webbgränssnittet under
+**Admin → Notifications**. Owners kan slå på e-post för sig själva under sitt konto. För e-post behöver SBOMinator
+en e-postserver. I `config.toml`:
 
 ```toml
 public_url = "https://sbominator.example.com"
@@ -387,40 +389,40 @@ host = "smtp.example.com"
 port = 587
 username = "sbominator"
 from = "SBOMinator <sbominator@example.com>"
-security = "starttls"   # or "ssl" (port 465) or "none" (an internal relay)
+security = "starttls"   # eller "ssl" (port 465) eller "none" (en intern relä)
 ```
 
-and the password in the secret file `SBOMINATOR_SMTP_PASSWORD` (or leave `username` empty for a relay that
-needs no sign-in). Details: [notifications.md](notifications.md).
+och lösenordet i hemlighetsfilen `SBOMINATOR_SMTP_PASSWORD` (eller lämna `username` tomt för en relä som inte
+kräver inloggning). Detaljer: [notifications.md](notifications.md).
 
 ---
 
-## 7. Vulnerability data, also without internet
+## 7. Sårbarhetsdata, även utan internet
 
-SBOMinator looks up known vulnerabilities in the open [OSV.dev](https://osv.dev) database.
+SBOMinator slår upp kända sårbarheter i den öppna databasen [OSV.dev](https://osv.dev).
 
-**With internet access** this works out of the box: the worker asks `api.osv.dev`. If the server reaches the
-internet through a proxy, give the `worker` and `api` containers `HTTPS_PROXY=http://proxy.example.com:3128`
-(and `NO_PROXY=db,localhost`) in `docker-compose.override.yml` under `environment:`.
+**Med internetåtkomst** fungerar det direkt: workern frågar `api.osv.dev`. Om servern når internet via en proxy,
+ge containrarna `worker` och `api` `HTTPS_PROXY=http://proxy.example.com:3128` (och `NO_PROXY=db,localhost`) i
+`docker-compose.override.yml` under `environment:`.
 
-**Without internet access**, or if scans shouldn't depend on osv.dev, keep a local copy of the database:
+**Utan internetåtkomst**, eller om skanningar inte ska vara beroende av osv.dev, håll en lokal kopia av databasen:
 
 ```toml
 [osv]
 source = "local"
 ```
 
-and load the data on a schedule (e.g. nightly with cron):
+och läs in datan enligt ett schema (t.ex. varje natt med cron):
 
 ```sh
 docker compose exec worker python -m sbominator.cli osv-sync
 ```
 
-**Through Nexus or Artifactory**, for servers that can't reach the internet at all: a machine with internet
-access downloads the database from OSV and uploads it to a Nexus *raw (hosted)* or Artifactory *generic*
-repository, and the SBOMinator server syncs from there.
+**Via Nexus eller Artifactory**, för servrar som inte når internet alls: en dator med internetåtkomst hämtar
+databasen från OSV och laddar upp den till ett *raw (hosted)*-repository i Nexus eller ett *generic*-repository i
+Artifactory, och SBOMinator-servern synkar därifrån.
 
-1. On the machine with internet access (needs no database), e.g. nightly:
+1. På datorn med internetåtkomst (behöver ingen databas), t.ex. varje natt:
 
    ```sh
    docker run --rm \
@@ -430,10 +432,10 @@ repository, and the SBOMinator server syncs from there.
      python -m sbominator.cli osv-mirror Maven npm PyPI Go
    ```
 
-   `osv-mirror` is `osv-download` and `osv-upload` in one go; run those two separately to carry the files
-   across by hand.
+   `osv-mirror` är `osv-download` och `osv-upload` i ett svep; kör de två separat för att föra över filerna för
+   hand.
 
-2. On the SBOMinator server, point at the repository and sync from it:
+2. På SBOMinator-servern, peka på repositoryt och synka därifrån:
 
    ```toml
    [osv]
@@ -445,137 +447,139 @@ repository, and the SBOMinator server syncs from there.
    docker compose exec worker python -m sbominator.cli osv-sync
    ```
 
-**[vulnerability-data.md](vulnerability-data.md)** walks through it all: creating the repository and its
-rights in Nexus or Artifactory, logins and tokens for upload and download, internal CAs, and doing it without
-any repository.
+**[vulnerability-data.md](vulnerability-data.md)** går igenom allt: att skapa repositoryt och dess rättigheter i
+Nexus eller Artifactory, inloggningar och tokens för uppladdning och hämtning, interna CA:er, och hur man gör helt
+utan repository.
 
-By default vulnerabilities are only reported. To **block** vulnerable versions automatically, set
-`SBOMINATOR_BLOCK_ON_SEVERITY` to `CRITICAL`, `HIGH`, `MODERATE` or `LOW`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
-CVSS base score such as `9.0`.
-
----
-
-## 8. Connecting CI pipelines
-
-Each pipeline needs an API key (**Admin → Create API key**, scope "Submit and read"). Store it as a secret
-variable in the CI system, generate an SBOM in the build, and send it. The project path groups the
-dependencies in SBOMinator. Use something stable such as the repository path.
-
-Complete examples for **GitHub Actions, GitLab CI and Jenkins**, how to build the SBOM with Maven, Gradle, npm
-or Syft, and every API call with its answer, are in the README under [CI pipelines](../README.md#ci-pipelines)
-and [API](../README.md#api). The same jobs are in [examples/](../examples/). In short: send the SBOM to
-`/api/v1/sbom?project=<path>` from the main branch, to `/api/v1/check` (nothing stored) from merge requests,
-and fail the job when `verdict` is `blocked`.
+Som standard rapporteras sårbarheter bara. För att **blockera** sårbara versioner automatiskt, sätt
+`SBOMINATOR_BLOCK_ON_SEVERITY` till `CRITICAL`, `HIGH`, `MODERATE` eller `LOW`, och/eller `SBOMINATOR_BLOCK_ON_CVSS`
+till en CVSS-baspoäng som `9.0`.
 
 ---
 
-## 9. Upgrading
+## 8. Ansluta CI-pipelines
 
-What stays compatible between versions, and what may change, is in [stability.md](stability.md).
-You can skip versions: CI upgrades every release since 0.1.0 straight to the newest.
+Varje pipeline behöver en API-nyckel (**Admin → Create API key**, behörighet "Submit and read"). Spara den som en
+hemlig variabel i CI-systemet, ta fram en SBOM i bygget och skicka den. Projektsökvägen grupperar beroendena i
+SBOMinator. Använd något stabilt, som repots sökväg.
 
-1. **Read the release notes** on the [releases page](https://github.com/m1su-consulting/sbominator/releases)
-   for anything to do by hand. They start with an "Upgrading" note when there is something.
-2. **Back up the database** ([part 10](#10-backup-and-restore)).
-3. Get the new version and restart:
+Kompletta exempel för **GitHub Actions, GitLab CI och Jenkins**, hur SBOM:en tas fram med Maven, Gradle, npm eller
+Syft, och varje API-anrop med dess svar, finns i README under [CI-pipelines](../README.md#ci-pipelines) och
+[API](../README.md#api). Samma jobb finns i [examples/](../examples/). Kortfattat: skicka SBOM:en till
+`/api/v1/sbom?project=<sökväg>` från huvudgrenen, till `/api/v1/check` (inget sparas) från merge requests, och
+fäll jobbet när `verdict` är `blocked`.
+
+---
+
+## 9. Uppgradera
+
+Vad som förblir kompatibelt mellan versioner, och vad som kan ändras, står i [stability.md](stability.md). Du kan
+hoppa över versioner: CI uppgraderar varje release sedan 0.1.0 direkt till den senaste.
+
+1. **Läs release notes** på [release-sidan](https://github.com/m1su-consulting/sbominator/releases) efter sådant
+   som måste göras för hand. De börjar med en anteckning om uppgradering när det finns något.
+2. **Säkerhetskopiera databasen** ([del 10](#10-säkerhetskopiering-och-återläsning)).
+3. Hämta den nya versionen och starta om:
 
    ```sh
-   git fetch --tags && git checkout v0.9.4         # the compose files of the new version
-   # if you pinned SBOMINATOR_IMAGE in .env, change the version there too
+   git fetch --tags && git checkout v0.9.4         # compose-filerna för den nya versionen
+   # om du låst SBOMINATOR_IMAGE i .env, ändra versionen där också
    docker compose pull
    docker compose up -d
    ```
 
-The `migrate` container updates the database by itself before the others start. Check with
-`docker compose ps` that it `exited (0)`.
+Containern `migrate` uppdaterar databasen själv innan de andra startar. Kontrollera med `docker compose ps` att
+den har `exited (0)`.
 
-Image tags: `X.Y.Z` is a fixed release (best for production), `latest` is the newest release, and `edge`
-follows the development branch (for testing only).
+Avbildningstaggar: `X.Y.Z` är en fast release (bäst för produktion), `latest` är den senaste releasen, och `edge`
+följer utvecklingsgrenen (bara för test).
 
 ---
 
-## 10. Backup and restore
+## 10. Säkerhetskopiering och återläsning
 
-With an **external database**, use your normal PostgreSQL backups. Everything SBOMinator knows is in the
-database.
+Med en **extern databas**, använd era vanliga säkerhetskopior av PostgreSQL. Allt SBOMinator vet finns i
+databasen.
 
-With the **internal database**:
+Med den **interna databasen**:
 
 ```sh
-# Backup (while running), e.g. nightly from cron
+# Säkerhetskopiering (medan den körs), t.ex. varje natt från cron
 docker compose exec -T db pg_dump -U sbominator -Fc sbominator > sbominator-$(date +%F).dump
 
-# Restore into an empty installation
+# Återläsning i en tom installation
 docker compose up -d db
 docker compose exec -T db pg_restore -U sbominator -d sbominator --clean --if-exists < sbominator-2026-12-19.dump
 docker compose up -d
 ```
 
-Also keep a copy of `.env`, `config/` and any secret files, safely, since they contain passwords.
+Behåll också en kopia av `.env`, `config/` och eventuella hemlighetsfiler, på ett säkert ställe, eftersom de
+innehåller lösenord.
 
 ---
 
-## 11. Capacity and scaling
+## 11. Kapacitet och skalning
 
-The defaults handle hundreds of SBOMs a minute on a small server ([measurements](architecture.md)). If you
-need more:
+Standardinställningarna klarar hundratals SBOM:er i minuten på en liten server ([mätningar](architecture.md)). Om
+du behöver mer:
 
-| Need | Setting |
-|------|---------|
-| More API calls at once | `API_WORKERS=8` in `.env` (processes in the `api` container) |
-| SBOMs registered faster | `docker compose up -d --scale worker=3` |
-| A busier web interface | `WEB_WORKERS=4` |
+| Behov | Inställning |
+|-------|-------------|
+| Fler samtidiga API-anrop | `API_WORKERS=8` i `.env` (processer i containern `api`) |
+| Snabbare registrering av SBOM:er | `docker compose up -d --scale worker=3` |
+| Ett mer belastat webbgränssnitt | `WEB_WORKERS=4` |
 
-Each extra process uses more database connections (see part 2, external database).
-
----
-
-## 12. Troubleshooting
-
-Look at the logs first: `docker compose logs -f` (or `docker compose logs migrate` for one container).
-
-| Symptom | Cause and fix |
-|---------|---------------|
-| `Set SBOMINATOR_SECRET_KEY ...` when starting | `.env` is missing or `SBOMINATOR_SECRET_KEY` is empty. It must be at least 32 characters. |
-| `migrate` exits with `connection refused` to `localhost` | External database, but `SBOMINATOR_DATABASE_URL` is empty, or `COMPOSE_FILE` still lacks `docker-compose.db.yml` while you meant the internal database. |
-| `password authentication failed` | The database password doesn't match. For the internal database, `POSTGRES_PASSWORD` only counts on the very first start. Change it in the database with `docker compose exec db psql -U sbominator -c "ALTER ROLE sbominator PASSWORD '...'"`, then update `.env`. |
-| Sign-in page comes back without an error | You are using `http://` instead of `https://`. Sign-in cookies only work over HTTPS. |
-| The browser warns about the certificate | Internal host name. See [part 3](#3-https-and-the-host-name). |
-| `root` can't sign in | No password was set on the first start. Run `docker compose exec api python -m sbominator.cli set-password root`. |
-| `unknown setting(s)` at start | A misspelled key in `config/config.toml`. The message names it. |
-| "The sign-in service could not be reached" | `docker compose logs web` names the reason. `certificate verify failed`: set `ca_bundle` (part 4). Otherwise check that the containers can reach the issuer URL. |
-| Group sync: `certificate verify failed` or `Hostname mismatch` | Set `ca_bundle` (part 4), and use the domain controller's full name as on its certificate in `SBOMINATOR_LDAP_URL`. |
-| Settings in `config.toml` seem to be ignored | A variable in `.env` wins over the file. Remove it from `.env` (an empty value is fine). Keys must sit under the right table; top-level keys must come before the first `[table]`. |
-| Port 80 or 443 already in use | Set `HTTP_PORT` and `HTTPS_PORT` in `.env`, or see "Behind your own load balancer" in part 3. |
-| New dependencies don't show up | Check that `worker` is running: `docker compose logs worker`. |
-
-The **Admin** page shows the state of the queue, vulnerability data, group sync and notifications.
+Varje extra process använder fler databasanslutningar (se del 2, extern databas).
 
 ---
 
-## 13. Without Docker Compose
+## 12. Felsökning
 
-**One container.** For a quick test or a very small installation, one container can run everything (API, web
-interface and worker) against an existing PostgreSQL:
+Titta i loggarna först: `docker compose logs -f` (eller `docker compose logs migrate` för en container).
+
+| Symtom | Orsak och åtgärd |
+|--------|------------------|
+| `Set SBOMINATOR_SECRET_KEY ...` vid start | `.env` saknas eller `SBOMINATOR_SECRET_KEY` är tom. Den måste vara minst 32 tecken. |
+| `migrate` avslutas med `connection refused` till `localhost` | Extern databas, men `SBOMINATOR_DATABASE_URL` är tom, eller så saknar `COMPOSE_FILE` fortfarande `docker-compose.db.yml` när du menade den interna databasen. |
+| `password authentication failed` | Databaslösenordet stämmer inte. För den interna databasen gäller `POSTGRES_PASSWORD` bara vid allra första starten. Ändra det i databasen med `docker compose exec db psql -U sbominator -c "ALTER ROLE sbominator PASSWORD '...'"`, och uppdatera sedan `.env`. |
+| Inloggningssidan kommer tillbaka utan felmeddelande | Du använder `http://` i stället för `https://`. Inloggningscookies fungerar bara över HTTPS. |
+| Webbläsaren varnar för certifikatet | Internt värdnamn. Se [del 3](#3-https-och-värdnamnet). |
+| `root` kan inte logga in | Inget lösenord sattes vid första starten. Kör `docker compose exec api python -m sbominator.cli set-password root`. |
+| `unknown setting(s)` vid start | En felstavad nyckel i `config/config.toml`. Meddelandet namnger den. |
+| "The sign-in service could not be reached" | `docker compose logs web` anger orsaken. `certificate verify failed`: sätt `ca_bundle` (del 4). Annars, kontrollera att containrarna når issuer-URL:en. |
+| Gruppsynk: `certificate verify failed` eller `Hostname mismatch` | Sätt `ca_bundle` (del 4), och använd domänkontrollantens fullständiga namn, som på dess certifikat, i `SBOMINATOR_LDAP_URL`. |
+| Inställningar i `config.toml` verkar ignoreras | En variabel i `.env` vinner över filen. Ta bort den från `.env` (ett tomt värde går bra). Nycklar måste ligga under rätt tabell; nycklar på toppnivå måste komma före den första `[tabellen]`. |
+| Port 80 eller 443 är redan upptagen | Sätt `HTTP_PORT` och `HTTPS_PORT` i `.env`, eller se "Bakom din egen lastbalanserare" i del 3. |
+| Nya beroenden syns inte | Kontrollera att `worker` körs: `docker compose logs worker`. |
+
+Sidan **Admin** visar läget för kön, sårbarhetsdatan, gruppsynken och notiserna.
+
+---
+
+## 13. Utan Docker Compose
+
+**En container.** För ett snabbt test eller en mycket liten installation kan en container köra allt (API,
+webbgränssnitt och worker) mot en befintlig PostgreSQL:
 
 ```sh
 docker run -d -p 8000:8000 \
   -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:PASSWORD@dbhost:5432/sbominator \
   -e SBOMINATOR_SECRET_KEY=$(openssl rand -base64 48) \
-  -e SBOMINATOR_INITIAL_ROOT_PASSWORD=change-me-right-away \
+  -e SBOMINATOR_INITIAL_ROOT_PASSWORD=byt-genast \
   ghcr.io/m1su-consulting/sbominator:0.9.4
 ```
 
-Put an HTTPS proxy in front of it: sign-in needs HTTPS (or `SBOMINATOR_DEV_MODE=true` for a local test only).
-The container only trusts `X-Forwarded-*` headers from `127.0.0.1`. Tell it your proxy's address with
-`-e FORWARDED_ALLOW_IPS=10.0.0.5` (a comma-separated list), otherwise it sees plain HTTP and the proxy's
-address instead of the client's, which breaks single sign-on and sign-in throttling. Don't use `*` when the
-container's port can be reached without going through the proxy: anyone could then claim any address.
+Sätt en HTTPS-proxy framför den: inloggning kräver HTTPS (eller `SBOMINATOR_DEV_MODE=true`, bara för ett lokalt
+test). Containern litar bara på `X-Forwarded-*`-headers från `127.0.0.1`. Ange din proxys adress med
+`-e FORWARDED_ALLOW_IPS=10.0.0.5` (en kommaseparerad lista), annars ser den vanlig HTTP och proxyns adress i stället
+för klientens, vilket förstör single sign-on och spärren för inloggningsförsök. Använd inte `*` när containerns port
+kan nås utan att gå via proxyn: då kan vem som helst påstå vilken adress som helst.
 
-**Kubernetes.** Run the same image as three deployments with these commands: `api`
-(`uvicorn --factory sbominator.main:create_api_app ...`), `web` (`... create_web_app`) and `worker`
-(`python -m sbominator.worker`), plus a job for `alembic upgrade head && python -m sbominator.cli init` before
-each upgrade. `docker-compose.yml` shows the exact commands and settings. Put settings in a ConfigMap mounted
-at `/etc/sbominator/config.toml`, and passwords in a Secret mounted at `/run/secrets`.
+**Kubernetes.** Kör samma avbildning som tre deployments med dessa kommandon: `api`
+(`uvicorn --factory sbominator.main:create_api_app ...`), `web` (`... create_web_app`) och `worker`
+(`python -m sbominator.worker`), plus ett jobb för `alembic upgrade head && python -m sbominator.cli init` före
+varje uppgradering. `docker-compose.yml` visar de exakta kommandona och inställningarna. Lägg inställningar i en
+ConfigMap monterad på `/etc/sbominator/config.toml`, och lösenord i ett Secret monterat på `/run/secrets`. Ett
+Helm-chart kommer i version 1.0.
 
-**From source** (for development): see [Running](../README.md#running) in the README.
+**Från källkod** (för utveckling): se [Köra](../README.md#köra) i README.
