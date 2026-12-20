@@ -344,6 +344,30 @@ def mirror(ecosystems: list[str], target_url: str, work_dir: Path, source_url: s
     return failed
 
 
+def download_all(ecosystems: list[str], target_dir: Path, source_url: str = OSV_BUCKET,
+                 transport: httpx.BaseTransport | None = None, log_fn=print) -> tuple[list[Path], list[str]]:
+    """Download ecosystems from OSV (no credentials) into target_dir. Returns the files and the failures."""
+    files, failed = [], []
+    with _http(transport) as src:
+        for eco in ecosystems:
+            try:
+                log_fn(f"Downloading {eco} ...")
+                f = download(eco, target_dir, source_url, client=src)
+                files.append(f)
+                log_fn(f"Saved {f} ({f.stat().st_size // 1024} KiB)")
+            except Exception as e:  # noqa: BLE001 - report and continue with the others
+                log_fn(f"Error downloading {eco}: {e}")
+                failed.append(eco)
+    return files, failed
+
+
+def ecosystem_of_file(path: Path) -> str:
+    """Maven.zip -> Maven, crates.io.zip -> crates.io, GitHub_Actions.zip -> GitHub Actions, Maven/all.zip -> Maven."""
+    stem = path.parent.name if path.name == "all.zip" else path.name.removesuffix(".zip")
+    name = stem.replace("_", " ")
+    return known_ecosystem(name) or name
+
+
 def known_ecosystem(name: str) -> str | None:
     """'pypi' or 'PyPI' -> 'PyPI'; also accepts purl types ('golang' -> 'Go')."""
     if name.lower() in _BY_ECOSYSTEM:

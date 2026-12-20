@@ -242,3 +242,52 @@ def test_mirror_to_nexus_and_sync_from_it(client, session, api_key, local, monke
         eco, target, base_url, transport=t))
     assert main(["osv-sync"]) == 0
     assert "1 vulnerable" in capsys.readouterr().out
+
+
+def test_download_to_a_folder_then_upload(monkeypatch, tmp_path, capsys):
+    """Two steps, e.g. when the machine with internet access can't reach the repository: download, carry, upload."""
+    from sbominator.cli import main
+
+    s = get_settings()
+    repo: dict[str, bytes] = {}
+    log = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        log.append((request.method, request.url.host, request.url.path, request.headers.get("authorization")))
+        if request.url.host == "osv-vulnerabilities.storage.googleapis.com":
+            return httpx.Response(200, content=make_zip(LOG4SHELL)) if request.url.path == "/Maven/all.zip" \
+                else httpx.Response(404)
+        if request.method == "PUT":
+            repo[request.url.path] = request.read()
+            return httpx.Response(201)
+        return httpx.Response(404)
+    t = httpx.MockTransport(handler)
+    orig_dl, orig_up = osv_local.download_all, osv_local.upload
+    monkeypatch.setattr(osv_local, "download_all", lambda *a, **k: orig_dl(*a, transport=t, **k))
+    monkeypatch.setattr(osv_local, "upload", lambda *a, **k: orig_up(*a, transport=t, **k))
+
+    out_dir = tmp_path / "osv"
+    assert main(["osv-download", "maven", "--dir", str(out_dir)]) == 0
+    assert (out_dir / "Maven.zip").is_file() and "Downloaded 1 of 1" in capsys.readouterr().out
+    assert main(["osv-download", "PyPI", "--dir", str(out_dir)]) == 1  # 404
+
+    # the upload address comes from the setting when --to is left out; credentials from SBOMINATOR_OSV_UPLOAD_*
+    assert main(["osv-upload", str(out_dir / "Maven.zip")]) == 2
+    assert "SBOMINATOR_OSV_UPLOAD_URL" in capsys.readouterr().err
+    monkeypatch.setattr(s, "osv_upload_url", "https://artifactory.example/artifactory/osv/")
+    monkeypatch.setattr(s, "osv_upload_token", "tok")
+    assert main(["osv-upload", str(out_dir / "Maven.zip")]) == 0
+    assert "Uploaded Maven" in capsys.readouterr().out
+    put = next(x for x in log if x[0] == "PUT")
+    assert put[1:] == ("artifactory.example", "/artifactory/osv/Maven/all.zip", "Bearer tok")
+    assert zipfile.is_zipfile(io.BytesIO(repo["/artifactory/osv/Maven/all.zip"]))
+
+
+def test_ecosystem_from_file_name():
+    from pathlib import Path
+
+    assert osv_local.ecosystem_of_file(Path("osv/Maven.zip")) == "Maven"
+    assert osv_local.ecosystem_of_file(Path("osv/pypi.zip")) == "PyPI"
+    assert osv_local.ecosystem_of_file(Path("x/crates.io.zip")) == "crates.io"
+    assert osv_local.ecosystem_of_file(Path("x/GitHub_Actions.zip")) == "GitHub Actions"
+    assert osv_local.ecosystem_of_file(Path("mirror/npm/all.zip")) == "npm"

@@ -4,6 +4,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- `osv-download` (OSV to a folder) and `osv-upload` (a folder to a Nexus raw or Artifactory generic repository)
+  next to `osv-mirror`, which does both. None of them needs a database.
+- `SBOMINATOR_OSV_UPLOAD_URL` (`upload_url` under `[osv]` in config.toml): where to upload, so `--to` is
+  optional.
+- [docs/vulnerability-data.md](docs/vulnerability-data.md): step-by-step guide to vulnerability data through
+  Nexus or Artifactory.
+
 ## [0.9.2] - 2026-12-20
 
 ### Upgrade notes

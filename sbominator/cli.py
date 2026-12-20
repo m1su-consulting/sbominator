@@ -45,15 +45,23 @@ def main(argv: list[str] | None = None) -> int:
                    help="Only save the zips in DIR, e.g. to carry them into an airgapped network")
     y.add_argument("--url", help="Download from this mirror instead, e.g. a Nexus raw repository "
                                  "(default: SBOMINATOR_OSV_DOWNLOAD_URL)")
-    m = sub.add_parser("osv-mirror", help="Copy the OSV database into an internal mirror such as a Nexus raw "
-                                          "(hosted) repository, for `osv-sync` to read. Needs no database.")
-    m.add_argument("ecosystems", nargs="*", help="e.g. Maven PyPI npm (default: every ecosystem SBOMinator uses)")
-    m.add_argument("--to", required=True, metavar="URL",
-                   help="e.g. https://nexus.example.com/repository/osv/ (credentials: SBOMINATOR_OSV_UPLOAD_*)")
+    to_help = ("Nexus raw (hosted) or Artifactory generic repository, e.g. https://nexus.example.com/repository/osv/ "
+               "(default: SBOMINATOR_OSV_UPLOAD_URL; credentials: SBOMINATOR_OSV_UPLOAD_USERNAME/_PASSWORD or _TOKEN)")
+    m = sub.add_parser("osv-mirror", help="Download the OSV database and upload it to an internal repository "
+                                          "(osv-download + osv-upload in one go). Needs no database.")
+    m.add_argument("ecosystems", nargs="*", help="e.g. Maven PyPI npm (default: every ecosystem SBOMinator supports)")
+    m.add_argument("--to", metavar="URL", help=to_help)
     m.add_argument("--from", dest="source", metavar="URL", help="Download from here instead of the OSV bucket")
+    d = sub.add_parser("osv-download", help="Download the OSV database from OSV into a folder. Needs no database.")
+    d.add_argument("ecosystems", nargs="*", help="e.g. Maven PyPI npm (default: every ecosystem SBOMinator supports)")
+    d.add_argument("--dir", required=True, metavar="DIR", help="Folder to save <Ecosystem>.zip files in")
+    d.add_argument("--from", dest="source", metavar="URL", help="Download from here instead of the OSV bucket")
+    up = sub.add_parser("osv-upload", help="Upload downloaded OSV zips to an internal repository. Needs no database.")
+    up.add_argument("files", nargs="+", help="Zips from osv-download, e.g. osv/Maven.zip osv/npm.zip")
+    up.add_argument("--to", metavar="URL", help=to_help)
     args = ap.parse_args(argv)
-    if args.cmd == "osv-mirror":
-        return _osv_mirror(args)
+    if args.cmd in ("osv-mirror", "osv-download", "osv-upload"):
+        return _osv_transfer(args)
 
     gen = get_session()
     session = next(gen)
@@ -175,16 +183,42 @@ def _osv_local(session, args) -> int:
     return 1 if failed else 0
 
 
-def _osv_mirror(args) -> int:
+def _osv_transfer(args) -> int:
+    """osv-download, osv-upload and osv-mirror: move OSV zips between OSV, a folder and an internal repository."""
     import tempfile
     from pathlib import Path
 
+    from sbominator.config import get_settings
     from sbominator.services import osv_local
 
+    def say(msg):
+        print(msg, flush=True)
+
+    target = getattr(args, "to", None) or get_settings().osv_upload_url
+    if args.cmd != "osv-download" and not target:
+        print("Where to upload? Pass --to URL or set SBOMINATOR_OSV_UPLOAD_URL "
+              "(e.g. https://nexus.example.com/repository/osv/)", file=sys.stderr)
+        return 2
+    if args.cmd == "osv-upload":
+        failed = []
+        for f in map(Path, args.files):
+            eco = osv_local.ecosystem_of_file(f)
+            try:
+                url = osv_local.upload(f, eco, target)
+                say(f"Uploaded {eco} ({f.stat().st_size // 1024} KiB) to {url}")
+            except Exception as e:  # noqa: BLE001 - report and continue with the others
+                say(f"Error uploading {f}: {e}")
+                failed.append(f)
+        print(f"Uploaded {len(args.files) - len(failed)} of {len(args.files)} file(s)")
+        return 1 if failed else 0
     names = [osv_local.known_ecosystem(e) or e for e in args.ecosystems] or sorted(set(osv_local.ECOSYSTEMS.values()))
+    source = args.source or osv_local.OSV_BUCKET
+    if args.cmd == "osv-download":
+        files, failed = osv_local.download_all(names, Path(args.dir), source, log_fn=say)
+        print(f"Downloaded {len(files)} of {len(names)} ecosystem(s) to {args.dir}")
+        return 1 if failed else 0
     with tempfile.TemporaryDirectory() as tmp:
-        failed = osv_local.mirror(names, args.to, Path(tmp), args.source or osv_local.OSV_BUCKET,
-                                  log_fn=lambda msg: print(msg, flush=True))
+        failed = osv_local.mirror(names, target, Path(tmp), source, log_fn=say)
     print(f"Mirrored {len(names) - len(failed)} of {len(names)} ecosystem(s)")
     return 1 if failed else 0
 
