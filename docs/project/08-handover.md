@@ -76,7 +76,7 @@ full storlek är gjort (NFR-3) *(1.0)*.
 | --- | --- | --- |
 | Titta på sidan **Admin** | Dagligen eller när ett larm går | Kön, sårbarhetsdatan, gruppsynken och notiserna ska inte visa fel. |
 | Säkerhetskopiering | Varje natt, sparas 30 dagar | `pg_dump -Fc` (se [installationsguiden, del 10](../install.md#10-säkerhetskopiering-och-återläsning)), eller databasplattformens egna säkerhetskopior. I Kubernetes: ett CronJob med `pg_dump` *(1.0)*. Kopiera `.env`, `config/` och hemlighetsfilerna till samma säkra ställe. |
-| Provåterläsning | Varje kvartal och efter varje huvudversion | Läs tillbaka gårdagens kopia i en tom installation och kontrollera att beslut och projekt finns. Ska gå på under 4 timmar (RTO). Ett automatiskt test i CI *(1.0)*. |
+| Provåterläsning | Varje kvartal och efter varje huvudversion | Läs tillbaka gårdagens kopia i en tom installation och kontrollera att beslut och projekt finns. Ska gå på under 4 timmar (RTO). CI-jobbet *Restore* gör samma sak automatiskt vid varje ändring av databasschemat och varje vecka. |
 | Uppgradering | När en release kommer | Läs release notes, säkerhetskopiera, byt version, starta. `migrate` uppdaterar databasen. Versioner kan hoppas över. Se [stability.md](../stability.md) för vad som får ändras. |
 | Sårbarhetsdata utan internet | Varje natt | `osv-download` på maskinen med internet och `osv-upload` till spegeln; servrarna hämtar själva med `osv-sync` ([vulnerability-data.md](../vulnerability-data.md)). |
 | Byta hemligheter | Enligt organisationens regler, och när någon med åtkomst slutar | `SBOMINATOR_SECRET_KEY` (loggar ut alla), databaslösenordet, OIDC-klienthemligheten, LDAP-lösenordet, SMTP-lösenordet. Ändra i hemlighetsfilen eller `.env` och starta om. |
@@ -104,10 +104,19 @@ FROM ingest_jobs;
 SELECT max(vulns_checked_at) FROM package_versions;
 ```
 
-### Mätvärden *(1.0)*
+### Mätvärden
 
-Prometheus-mätvärden på `/metrics` (NFR-14): svarstider per endpoint, köns längd och ålder, misslyckade jobb,
-sårbarhetsdatans ålder, gruppsynkens senaste lyckade körning och notiser som inte gått fram.
+Prometheus-mätvärden på API:ets `/metrics` (NFR-14); listan finns i
+[administratörshandboken](../admin-guide.md#mätvärden). Larmen nedan som PromQL:
+
+```
+histogram_quantile(0.99, sum by (le) (rate(sbominator_http_request_duration_seconds_bucket{route="/api/v1/sbom"}[10m]))) > 0.5
+sbominator_ingest_queue_oldest_seconds > 900
+sbominator_ingest_failed_jobs > 0
+sbominator_vulnerability_data_age_seconds > 172800
+time() - sbominator_group_sync_last_success_timestamp_seconds > 3 * <synkintervall i sekunder>
+sbominator_database_up == 0
+```
 
 ### Larm
 
@@ -131,7 +140,7 @@ installation står i [installationsguiden, del 12](../install.md#12-felsökning)
 
 - **Märks:** `/sbom` och `/check` svarar 5xx, webbgränssnittet visar fel.
 - **Påverkan:** byggen som använder CI-exemplen släpps igenom och loggen säger att kontrollen hoppades över
-  (NFR-6) *(1.0: dagens exempel stoppar bygget)*.
+  (NFR-6).
 - **Gör:** starta databasen. api, web och worker återansluter själva. Jobb i kön ligger kvar. Om databasen måste
   läsas tillbaka, följ rutinen i avsnitt 2.
 

@@ -140,15 +140,15 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | NFR-3 | Capacity | It handles the design target in section 1, and its limits are published. | A load test on a database of that size meets NFR-1, and the installation guide has a sizing table. | Should | Not verified |
 | NFR-4 | Performance | Registering new dependencies does not slow down the verdict. | The verdict does not wait for registration or for vulnerability lookups. | Must | Met |
 | NFR-5 | Availability | Several instances can run side by side, so one can be upgraded or fail without an outage. | Two API instances behind a load balancer give the same answers, and one can stop without errors. | Must | Partly |
-| NFR-6 | Availability | A build that cannot reach the system passes, and its log says the check was skipped. Only a verdict of blocked stops a build. | The CI examples let the build pass on a timeout, a connection error or a 5xx answer, and stop it only on a blocked verdict. | Must | Not met (the examples stop the build) |
+| NFR-6 | Availability | A build that cannot reach the system passes, and its log says the check was skipped. Only a verdict of blocked stops a build. | The CI examples let the build pass on a timeout, a connection error or a 5xx answer, and stop it only on a blocked verdict. | Must | Met |
 | NFR-7 | Environment | It runs both in Kubernetes and on a single Linux server. | Installation following the docs works in both. | Must | Partly (no Kubernetes package) |
 | NFR-8 | Environment | It runs on x86 and ARM. | The images run on amd64 and arm64. | Must | Met |
 | NFR-9 | Environment | It works with no internet access. | A full installation with no internet gives verdicts, and vulnerabilities through the internal mirror. | Must | Met |
 | NFR-10 | Security | Every write needs a sign-in or an API key. Sessions, CSRF and redirects are protected. | A security review finds no high-severity problems. Code scanning is green. | Must | Met |
 | NFR-11 | Security | Secrets are never logged and can come from files (`/run/secrets`). | Logs contain no keys or passwords. Settings from secret files work. | Must | Met |
-| NFR-12 | Operations | Backup and restore within RPO 24 h and RTO 4 h, for both environments. | The docs describe nightly backups kept 30 days, and restore, for a single server and Kubernetes. A restore test meets the times. | Must | Partly (single-server docs, no test) |
+| NFR-12 | Operations | Backup and restore within RPO 24 h and RTO 4 h, for both environments. | The docs describe nightly backups kept 30 days, and restore, for a single server and Kubernetes. A restore test meets the times. | Must | Partly (Kubernetes missing) |
 | NFR-13 | Operations | Upgrades keep all data, and the database is migrated automatically. | The CI upgrade test from every release since 0.1.0 passes. | Must | Met |
-| NFR-14 | Operations | Health can be checked, and errors are logged. | A health endpoint answers. Errors are logged with enough context to act on. | Must | Partly (no metrics) |
+| NFR-14 | Operations | Health can be checked, and errors are logged. | A health endpoint answers. Errors are logged with enough context to act on. | Must | Met |
 | NFR-15 | Maintainability | Public interfaces (API, settings, command line, webhooks) change only by the stability promise. | [stability.md](../stability.md) is followed. Breaking changes come only in a new major version. | Must | Met |
 | NFR-16 | Usability | The interface is simple and readable, and works with keyboard and screen readers. | The main tasks (UC-3, UC-4, UC-7) can be done by keyboard. Contrast meets WCAG 2.1 AA. | Later | Not verified. After 1.0, as a feature request (ordering party, 2026-12-20) |
 | NFR-17 | Documentation | Installation, upgrade and operation are described for Kubernetes and a single server. | The docs cover both environments step by step. | Must | Partly (single server only) |
@@ -159,10 +159,8 @@ covers the need, and four hours is enough time to restore it on a new server or 
 
 These *Must* requirements are not met yet:
 
-- **Availability:** NFR-5, two or more API instances side by side.
-- **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
-- **Builds pass when the system is down:** NFR-6 needs the CI examples changed.
-- **Operations:** NFR-12 needs backup docs for Kubernetes and a restore test, and NFR-14 needs metrics.
+- **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs. With it NFR-5 (two API pods,
+  one stopped under load) and NFR-12 (backup in Kubernetes) are verified too.
 
 These *Should* requirements still need work or verification: FR-1a and NFR-3.
 

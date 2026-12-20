@@ -97,7 +97,7 @@ def check_client(
     from sbominator.throttle import RateLimit
 
     if _anonymous_checks is None or _anonymous_checks.limit != settings.anonymous_check_per_minute:
-        _anonymous_checks = RateLimit(settings.anonymous_check_per_minute)
+        _anonymous_checks = RateLimit("check", settings.anonymous_check_per_minute)
     if not _anonymous_checks.allow(request.client.host if request.client else "?"):
         raise HTTPException(429, "Too many checks without an API key; try again in a minute or use a key",
                             headers={"Retry-After": "60"})

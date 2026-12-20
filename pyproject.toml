@@ -23,6 +23,7 @@ dependencies = [
   "cvss>=3.1",
   "pyjwt[crypto]>=2.8",
   "ldap3>=2.9",
+  "prometheus-client>=0.20",
 ]
 
 [project.optional-dependencies]

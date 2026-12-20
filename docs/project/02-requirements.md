@@ -141,15 +141,15 @@ en ny server eller i klustret.
 | NFR-3 | Kapacitet | Systemet klarar designmålet i avsnitt 1, och dess gränser publiceras. | Ett lasttest mot en databas av den storleken uppfyller NFR-1, och installationsguiden har en dimensioneringstabell. | Bör | Ej verifierat |
 | NFR-4 | Prestanda | Registrering av nya beroenden gör inte svaret långsammare. | Svaret väntar inte på registrering eller på sårbarhetsuppslag. | Ska | Uppfyllt |
 | NFR-5 | Tillgänglighet | Flera instanser kan köras sida vid sida, så att en kan uppgraderas eller falla bort utan avbrott. | Två API-instanser bakom en lastbalanserare ger samma svar, och en kan stoppas utan fel. | Ska | Delvis |
-| NFR-6 | Tillgänglighet | Ett bygge som inte når systemet släpps igenom, och loggen säger att kontrollen hoppades över. Bara svaret blocked stoppar ett bygge. | CI-exemplen släpper igenom bygget vid timeout, anslutningsfel eller 5xx-svar, och stoppar det bara vid blocked. | Ska | Ej uppfyllt (exemplen stoppar bygget) |
+| NFR-6 | Tillgänglighet | Ett bygge som inte når systemet släpps igenom, och loggen säger att kontrollen hoppades över. Bara svaret blocked stoppar ett bygge. | CI-exemplen släpper igenom bygget vid timeout, anslutningsfel eller 5xx-svar, och stoppar det bara vid blocked. | Ska | Uppfyllt |
 | NFR-7 | Miljö | Systemet körs både i Kubernetes och på en enskild Linuxserver. | Installation enligt dokumentationen fungerar i båda. | Ska | Delvis (inget Kubernetes-paket) |
 | NFR-8 | Miljö | Systemet körs på x86 och ARM. | Avbildningarna körs på amd64 och arm64. | Ska | Uppfyllt |
 | NFR-9 | Miljö | Systemet fungerar utan internetåtkomst. | En fullständig installation utan internet ger svar, och sårbarheter via den interna spegeln. | Ska | Uppfyllt |
 | NFR-10 | Säkerhet | Varje skrivning kräver inloggning eller API-nyckel. Sessioner, CSRF och omdirigeringar är skyddade. | En säkerhetsgranskning hittar inga problem med hög allvarlighetsgrad. Kodskanningen är grön. | Ska | Uppfyllt |
 | NFR-11 | Säkerhet | Hemligheter loggas aldrig och kan komma från filer (`/run/secrets`). | Loggarna innehåller inga nycklar eller lösenord. Inställningar från hemlighetsfiler fungerar. | Ska | Uppfyllt |
-| NFR-12 | Drift | Säkerhetskopiering och återläsning inom RPO 24 h och RTO 4 h, för båda miljöerna. | Dokumentationen beskriver nattliga säkerhetskopior som sparas 30 dagar, och återläsning, för en enskild server och för Kubernetes. Ett återläsningstest håller tiderna. | Ska | Delvis (dokumentation för server, inget test) |
+| NFR-12 | Drift | Säkerhetskopiering och återläsning inom RPO 24 h och RTO 4 h, för båda miljöerna. | Dokumentationen beskriver nattliga säkerhetskopior som sparas 30 dagar, och återläsning, för en enskild server och för Kubernetes. Ett återläsningstest håller tiderna. | Ska | Delvis (Kubernetes saknas) |
 | NFR-13 | Drift | Uppgraderingar behåller all data, och databasen migreras automatiskt. | Uppgraderingstestet i CI, från varje release sedan 0.1.0, går igenom. | Ska | Uppfyllt |
-| NFR-14 | Drift | Hälsan kan kontrolleras, och fel loggas. | En hälsoendpoint svarar. Fel loggas med tillräckligt sammanhang för att kunna åtgärdas. | Ska | Delvis (inga mätvärden) |
+| NFR-14 | Drift | Hälsan kan kontrolleras, och fel loggas. | En hälsoendpoint svarar. Fel loggas med tillräckligt sammanhang för att kunna åtgärdas. | Ska | Uppfyllt |
 | NFR-15 | Förvaltningsbarhet | Publika gränssnitt (API, inställningar, kommandorad, webhooks) ändras bara enligt stabilitetslöftet. | [stability.md](../stability.md) följs. Bakåtinkompatibla ändringar kommer bara i en ny huvudversion. | Ska | Uppfyllt |
 | NFR-16 | Användbarhet | Gränssnittet är enkelt och lättläst, och fungerar med tangentbord och skärmläsare. | Huvuduppgifterna (UC-3, UC-4, UC-7) kan göras med tangentbord. Kontrasten uppfyller WCAG 2.1 AA. | Senare | Ej verifierat. Efter 1.0, som önskemål (beställaren 2026-12-20) |
 | NFR-17 | Dokumentation | Installation, uppgradering och drift beskrivs för Kubernetes och en enskild server. | Dokumentationen täcker båda miljöerna steg för steg. | Ska | Delvis (bara enskild server) |
@@ -160,11 +160,8 @@ en ny server eller i klustret.
 
 Dessa *Ska*-krav är inte uppfyllda än:
 
-- **Tillgänglighet:** NFR-5, två eller fler API-instanser sida vid sida.
-- **Kubernetes:** NFR-7 och NFR-17 kräver en Kubernetes-installation och dokumentation för den.
-- **Byggen släpps igenom när systemet ligger nere:** NFR-6 kräver ändrade CI-exempel.
-- **Drift:** NFR-12 kräver dokumentation för säkerhetskopiering i Kubernetes och ett återläsningstest, och NFR-14
-  kräver mätvärden.
+- **Kubernetes:** NFR-7 och NFR-17 kräver en Kubernetes-installation och dokumentation för den. Med den
+  verifieras också NFR-5 (två API-poddar, en stoppas under last) och NFR-12 (säkerhetskopiering i Kubernetes).
 
 Dessa *Bör*-krav behöver fortfarande arbete eller verifiering: FR-1a och NFR-3.
 

@@ -156,6 +156,17 @@ class GroupLink(Base):
     created_by: Mapped["User | None"] = relationship()
 
 
+class RateLimitCounter(Base):
+    """Shared rate-limit counters (sbominator.throttle); UNLOGGED in the database, rows expire."""
+
+    __tablename__ = "rate_limits"
+
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    bucket: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    hits: Mapped[int] = mapped_column(Integer)
+    expires_at: Mapped[datetime] = mapped_column(TS, index=True)
+
+
 class LicenseRule(Base):
     """Approves a licence, or takes the approval back, for every project or a project path (ADR 0011, FR-64)."""
 

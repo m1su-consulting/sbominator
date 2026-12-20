@@ -185,16 +185,24 @@ Spara API-nyckeln som en hemlighet i CI-systemet (behörighet `submit`). Exemple
 **Själva kontrollen** är densamma överallt:
 
 ```sh
-curl -sS --fail-with-body -X POST "$ENDPOINT" \
+# Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
+STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \
+  -w '%{http_code}' -X POST "$ENDPOINT" \
   -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
-  --data-binary @bom.json > sbominator.json
+  --data-binary @target/bom.json) || STATUS=000
+if [ "$STATUS" != 200 ] || ! VERDICT=$(jq -er .verdict sbominator.json 2>/dev/null); then
+  echo "WARNING: no verdict from SBOMinator (HTTP $STATUS), dependency check skipped: $(head -c 300 sbominator.json 2>/dev/null)"
+  exit 0
+fi
 jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
 jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
-test "$(jq -r .verdict sbominator.json)" = allowed
+test "$VERDICT" != blocked
 ```
 
-`--fail-with-body` gör att en felaktig nyckel eller en trasig SBOM också fäller jobbet. För att släppa igenom
-bygget när SBOMinator ligger nere, lägg till `|| exit 0` efter `curl`-raden, på egen risk.
+Bara svaret `blocked` stoppar bygget. Får bygget inget svar, för att SBOMinator ligger nere, svarar för långsamt
+(`SBOMINATOR_TIMEOUT`, standard 30 sekunder per försök, två nya försök), svarar med ett fel eller nekar nyckeln,
+släpps bygget igenom och loggen skriver `WARNING: no verdict from SBOMinator` med HTTP-status och felet. Larma på
+den raden, eller på `/healthz`, så att en felaktig nyckel inte går obemärkt förbi.
 
 ### GitHub Actions
 
@@ -232,12 +240,18 @@ jobs:
             ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT&ref=$GITHUB_REF_NAME&commit=$GITHUB_SHA"
             ENDPOINT="$ENDPOINT&pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
-          curl -sS --fail-with-body -X POST "$ENDPOINT" \
+          # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
+          STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \
+            -w '%{http_code}' -X POST "$ENDPOINT" \
             -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
-            --data-binary @target/bom.json > sbominator.json
+            --data-binary @target/bom.json) || STATUS=000
+          if [ "$STATUS" != 200 ] || ! VERDICT=$(jq -er .verdict sbominator.json 2>/dev/null); then
+            echo "WARNING: no verdict from SBOMinator (HTTP $STATUS), dependency check skipped: $(head -c 300 sbominator.json 2>/dev/null)"
+            exit 0
+          fi
           jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
           jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
-          test "$(jq -r .verdict sbominator.json)" = allowed
+          test "$VERDICT" != blocked
 ```
 
 För ett projekt utan Maven, byt ut de två Java-stegen mot `- uses: anchore/sbom-action@v0`
@@ -276,12 +290,18 @@ sbominator:
         ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH&ref=$CI_COMMIT_REF_NAME"
         ENDPOINT="$ENDPOINT&commit=$CI_COMMIT_SHA&pipeline_url=$CI_PIPELINE_URL"
       fi
-      curl -sS --fail-with-body -X POST "$ENDPOINT" \
+      # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
+      STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \
+        -w '%{http_code}' -X POST "$ENDPOINT" \
         -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
-        --data-binary @target/bom.json > sbominator.json
+        --data-binary @target/bom.json) || STATUS=000
+      if [ "$STATUS" != 200 ] || ! VERDICT=$(jq -er .verdict sbominator.json 2>/dev/null); then
+        echo "WARNING: no verdict from SBOMinator (HTTP $STATUS), dependency check skipped: $(head -c 300 sbominator.json 2>/dev/null)"
+        exit 0
+      fi
       jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
       jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
-      test "$(jq -r .verdict sbominator.json)" = allowed
+      test "$VERDICT" != blocked
   artifacts:
     when: always
     paths: [sbominator.json]
@@ -319,12 +339,18 @@ pipeline {
               ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT&ref=$BRANCH_NAME"
               ENDPOINT="$ENDPOINT&commit=$GIT_COMMIT&pipeline_url=$BUILD_URL"
             fi
-            curl -sS --fail-with-body -X POST "$ENDPOINT" \
-              -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
-              --data-binary @target/bom.json > sbominator.json
+            # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
+            STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \\
+              -w '%{http_code}' -X POST "$ENDPOINT" \\
+              -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \\
+              --data-binary @target/bom.json) || STATUS=000
+            if [ "$STATUS" != 200 ] || ! VERDICT=$(jq -er .verdict sbominator.json 2>/dev/null); then
+              echo "WARNING: no verdict from SBOMinator (HTTP $STATUS), dependency check skipped: $(head -c 300 sbominator.json 2>/dev/null)"
+              exit 0
+            fi
             jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \\(.purl)  \\(.reason) \\(.note)"' sbominator.json
             jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \\(.purl)"' sbominator.json
-            test "$(jq -r .verdict sbominator.json)" = allowed
+            test "$VERDICT" != blocked
           '''
         }
       }
@@ -500,7 +526,9 @@ Användare, gruppkopplingar och beslut finns i databasen och hanteras i gränssn
 | `SBOMINATOR_CA_BUNDLE` | tom | PEM-fil med interna CA:er att lita på, utöver de publika, för varje utgående anslutning: SSO, Keycloak, LDAP, OSV-spegeln, webhooks och e-post. |
 | `SBOMINATOR_HISTORY_RETENTION_DAYS` | tom | Glöm historiken per beroende för SBOM:er äldre än så många dagar; sammanfattningen (tid, svar, antal, gren, commit) finns kvar. Tom behåller allt. |
 | `SBOMINATOR_CHECK_REQUIRES_KEY` | `false` | `true`: `/check` kräver en API-nyckel som alla andra endpoints. Som standard kan alla som når SBOMinator kontrollera en SBOM (inget sparas). |
-| `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Kontroller utan nyckel per minut och IP-adress, per process. 0 = ingen gräns. |
+| `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Kontroller utan nyckel per minut och IP-adress, för alla API-instanser tillsammans. 0 = ingen gräns. |
+| `SBOMINATOR_METRICS_ENABLED` | `true` | Prometheus-mätvärden på API:ets `/metrics`. Se [administratörshandboken](docs/admin-guide.md#mätvärden). |
+| `SBOMINATOR_METRICS_TOKEN` | tom | Kräv den här bearer-token för `/metrics`. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | tom | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: blockera versioner med en sårbarhet så allvarlig eller värre. Tom rapporterar bara. |
 | `SBOMINATOR_LICENCE_POLICY` | `false` | `true`: blockera beroenden vars licens inte är godkänd för projektet. Se först på sidan **Licences** vilka projekt det skulle blockera. |
 | `SBOMINATOR_BLOCK_ON_CVSS` | tom | En CVSS-baspoäng (0.1–10.0), t.ex. `9.0`: blockera versioner med en sårbarhet med den poängen eller högre. Tom rapporterar bara. |
