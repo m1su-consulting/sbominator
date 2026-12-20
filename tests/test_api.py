@@ -9,7 +9,8 @@ def H(key):
 
 
 def test_requires_api_key(client):
-    assert client.post("/api/v1/check", content=fixture("cyclonedx.json")).status_code == 401
+    assert client.post("/api/v1/sbom?project=a", content=fixture("cyclonedx.json")).status_code in (401, 403)
+    assert client.get("/api/v1/packages").status_code == 401
     assert client.post("/api/v1/check", content=fixture("cyclonedx.json"), headers=H("sbom_nope")).status_code == 401
 
 

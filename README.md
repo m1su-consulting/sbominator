@@ -35,14 +35,14 @@ email. See [docs/notifications.md](docs/notifications.md).
 
 ## API
 
-Every call needs an API key. Create one on the **Admin** page under **Create API key** and send it as `Authorization: Bearer <key>`
+Every call except `/check` needs an API key. Create one on the **Admin** page under **Create API key** and send it as `Authorization: Bearer <key>`
 (or `X-API-Key: <key>`). Keys have a scope: `submit` (send and check SBOMs, read the lists; for CI) or `admin`
 (also import decisions). A signed-in browser may read through the API, but sending an SBOM always needs a key.
 
 | Endpoint | What it does |
 |----------|--------------|
 | `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and registers it as the project's current dependencies and in its history. The project (e.g. `acme/payments/api`) is created on first use. Optional: `ref` (branch or tag), `commit`, `pipeline_url` (link to the CI job), `wait_for_vulnerabilities=true`. |
-| `POST /api/v1/check` | Verdict for an SBOM. **Nothing is stored.** |
+| `POST /api/v1/check` | Verdict for an SBOM. **Nothing is stored.** Works **without an API key**, so developers can check from their own machine (limited to `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` per IP address; `SBOMINATOR_CHECK_REQUIRES_KEY=true` turns this off). |
 | `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. Nothing is stored. |
 | `GET /api/v1/packages` | Packages and their status. Filters: `status` (`allowed`, `blocked`, `unverified`), `origin`, `new`, `q`, `limit`, `offset`. |
 | `GET /api/v1/submissions?project=<path>` | The project's SBOM history, newest first: time, verdict, counts, branch, commit, CI link. Filters: `ref`, `limit`, `offset`. |
@@ -74,6 +74,11 @@ curl -sS --fail-with-body -X POST \
 # Only check, store nothing (e.g. in merge requests); as a file upload this time
 curl -sS --fail-with-body -X POST "$SBOMINATOR_URL/api/v1/check" \
   -H "Authorization: Bearer $SBOMINATOR_API_KEY" -F file=@bom.xml
+
+# A developer checking their own project, no key needed: which dependencies are blocked or unverified?
+mvn -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+curl -sS -X POST "$SBOMINATOR_URL/api/v1/check" --data-binary @target/bom.json \
+  | jq -r '.verdict, (.dependencies[] | select(.status != "allowed") | "\(.status)\t\(.purl)\t\(.reason)")'
 
 # One package version
 curl -sS -G "$SBOMINATOR_URL/api/v1/lookup" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
@@ -136,7 +141,7 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
 - `job_id`: the SBOM is registered by a worker right after the answer. With `wait_for_vulnerabilities=true` it is
   registered first, and `submission_id` is set instead. `/check` sets neither, and `project` is `null`.
 - `/lookup` answers with a single entry of `dependencies`.
-- Errors: `401` missing or wrong key, `403` key without the needed scope, `413` SBOM too large
+- Errors: `401` missing or wrong key, `429` too many checks without a key (wait a minute or use a key), `403` key without the needed scope, `413` SBOM too large
   (`SBOMINATOR_MAX_SBOM_BYTES`), `422` unreadable SBOM or bad parameter. The body is `{"detail": "..."}`.
 
 ## CI pipelines
@@ -470,6 +475,8 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_PUBLIC_URL`, `SBOMINATOR_SMTP_*` | empty | Links and email for notifications, see [docs/notifications.md](docs/notifications.md). |
 | `SBOMINATOR_CA_BUNDLE` | empty | PEM file with internal CAs to trust, on top of the public ones, for every outgoing connection: SSO, Keycloak, LDAP, the OSV mirror, webhooks and email. |
 | `SBOMINATOR_HISTORY_RETENTION_DAYS` | empty | Forget the per-dependency history of SBOMs older than this many days; the summary (time, verdict, counts, branch, commit) stays. Empty keeps everything. |
+| `SBOMINATOR_CHECK_REQUIRES_KEY` | `false` | `true`: `/check` needs an API key like every other endpoint. By default anyone who can reach SBOMinator can check an SBOM (nothing is stored). |
+| `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Checks without a key per minute and IP address, per process. 0 = no limit. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 | `SBOMINATOR_BLOCK_ON_CVSS` | empty | A CVSS base score (0.1-10.0), e.g. `9.0`: block versions with a vulnerability scoring this or higher. Empty only reports. |
 

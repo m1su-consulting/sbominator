@@ -35,6 +35,12 @@ What SBOMinator trusts, so you can decide where to draw your own lines.
 - **Owners** decide what is allowed and blocked. Only owners receive notifications.
 - **Reporters** can see every project, package and decision, but change nothing. With a browser session they
   can read through the API; storing anything (`POST /api/v1/sbom`, policy import) needs an API key.
+- **`POST /api/v1/check` needs no API key** by default, so developers can check an SBOM from their own
+  machine. It stores nothing, but its answer shows the status, reason and owner's note of every dependency
+  in the SBOM, and its known vulnerabilities. Anyone who can reach SBOMinator can therefore ask about the
+  packages they name. Calls without a key are limited per IP address (`SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE`).
+  Set `SBOMINATOR_CHECK_REQUIRES_KEY=true` if that is too open for you, for example when SBOMinator is
+  reachable from the internet.
 - **API keys** are stored as SHA-256 hashes and shown once. `submit` keys can send SBOMs and read; `admin`
   keys can also import policy.
 - **Sessions** are signed cookies (`SBOMINATOR_SECRET_KEY`), `HttpOnly`, `Secure`, `SameSite=Lax`, valid for
