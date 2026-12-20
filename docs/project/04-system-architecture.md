@@ -146,5 +146,4 @@ The requirements not yet met (02, section 5) need these changes. Each is describ
 
 - **ADR 0011, licence policy:** does an `OR` expression pass when one choice is approved? The proposal is yes, the
   usual reading.
-- **Metrics:** is Prometheus format the right choice for your monitoring? The proposal is yes, since most tools
-  can read it.
+- **Metrics:** decided by the ordering party on 2026-12-20: Prometheus format is enough for monitoring.
