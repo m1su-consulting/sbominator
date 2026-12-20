@@ -101,10 +101,11 @@ def render(request: Request, name: str, user: User | None, **ctx) -> HTMLRespons
     )
 
 
-def back(request: Request, url: str, msg: str | None = None) -> RedirectResponse:
+def back(request: Request, url: str, msg: str | None = None, default: str = "/") -> RedirectResponse:
+    """Redirect to a path on this site (anything else goes to `default`) and show `msg` there."""
     if msg:
         request.session["flash"] = msg
-    return RedirectResponse(url, status_code=303)
+    return RedirectResponse(_safe_next(url, default), status_code=303)
 
 
 def _audit(session: Session, user: User, action: str, ttype: str, tid: int, **details) -> None:
@@ -117,12 +118,12 @@ def _qs(params: dict, **override) -> str:
 
 
 # ------------------------------------------------------------------ auth
-def _safe_next(next: str | None) -> str:
+def _safe_next(next: str | None, default: str = "/") -> str:
     """Only paths on this site: not //host, and not /\\host, which browsers also read as another host."""
-    next = next or "/"
-    if not next.startswith("/") or next.startswith("//") or "\\" in next or not next.isprintable():
-        return "/"
-    return next
+    if not next or not next.startswith("/") or next.startswith("//") or "\\" in next or not next.isprintable():
+        return default
+    # rebuilt behind a fixed "/" so the result can only ever be a path here (and code scanning can see that)
+    return "/" + next[1:]
 
 
 def _login_page(request: Request, next: str, error: str | None, status: int = 200) -> HTMLResponse:
@@ -176,10 +177,7 @@ def oidc_callback(request: Request, session: DB, code: str = "", state: str = ""
         session.rollback()
         return _login_page(request, next, str(e), 403)
     start_session(request.session, user)
-    next = _safe_next(next)
-    if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
-        next = "/"
-    return RedirectResponse(next, status_code=303)
+    return RedirectResponse(_safe_next(next), status_code=303)
 
 
 @router.post("/login")
@@ -204,10 +202,7 @@ def login(
     user.last_login_at = datetime.now(timezone.utc)
     session.commit()
     start_session(request.session, user)
-    next = _safe_next(next)
-    if not next.startswith("/") or next.startswith("//"):  # repeated here so code scanning sees the check
-        next = "/"
-    return RedirectResponse(next, status_code=303)
+    return RedirectResponse(_safe_next(next), status_code=303)
 
 
 @router.get("/account")
@@ -469,15 +464,13 @@ def bulk_review(
     if action not in ("allowed", "blocked"):
         raise HTTPException(400, "Unknown action")
     if not ids:
-        return back(request, return_to, "Nothing selected")
+        return back(request, return_to, "Nothing selected", default="/packages")
     pkgs = session.scalars(select(Package).where(Package.id.in_(ids))).all()
     for p in pkgs:
         _set_package_status(session, user, p, Status(action), note or None)
     session.commit()
     verb = "Approved" if action == "allowed" else "Blocked"
-    if not return_to.startswith("/") or return_to.startswith("//"):
-        return_to = "/packages"
-    return back(request, return_to, f"{verb} {len(pkgs)} package(s)")
+    return back(request, return_to, f"{verb} {len(pkgs)} package(s)", default="/packages")
 
 
 @router.get("/packages/{package_id}")

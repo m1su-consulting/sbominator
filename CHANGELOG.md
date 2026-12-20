@@ -12,6 +12,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - [docs/vulnerability-data.md](docs/vulnerability-data.md): step-by-step guide to vulnerability data through
   Nexus or Artifactory.
 
+### Fixed
+- Bulk allow/block with nothing selected could redirect to any address given in the form's `return_to`
+  (owners only, behind CSRF protection). Every redirect in the UI now goes through the same check and stays on
+  this site.
+
 ## [0.9.2] - 2026-12-20
 
 ### Upgrade notes
