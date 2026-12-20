@@ -8,8 +8,8 @@ party approves it before the next step starts.
 | 1 | Ordering party | [Order](01-order.md) | Approved 2026-12-20 |
 | 2 | Requirements analyst | [Requirements specification](02-requirements.md) with acceptance criteria | Approved 2026-12-20 |
 | 3 | IT architect | [Solution architecture and security analysis](03-solution-architecture.md) | Approved 2026-12-20 |
-| 4 | Software architect | [System architecture](04-system-architecture.md), [decision records](adr/README.md), [API specification](openapi.json) | Draft for review |
-| 5 | Development and test | Test plan traced to the requirements | Not started |
+| 4 | Software architect | [System architecture](04-system-architecture.md), [decision records](adr/README.md), [API specification](openapi.json) | Approved 2026-12-20 |
+| 5 | Development and test | [Test plan](05-test-plan.md) traced to the requirements | Draft for review |
 | 6 | Documentation specialist | User guide, administrator guide, installation, release notes | Not started (see [install.md](../install.md), [CHANGELOG](../../CHANGELOG.md)) |
 | 7 | Operations and maintenance | Handover and maintenance plan | Not started |
 | 8 | Ordering party | Acceptance, then version 1.0.0 | Not started |
