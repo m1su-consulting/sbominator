@@ -64,7 +64,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
 | FR-1 | The system accepts SBOMs in both CycloneDX (JSON, XML) and SPDX (JSON). | One SBOM of each format gives the same dependencies. A broken or unknown file gets a clear 4xx answer. | Must | Met |
-| FR-1a | The system also accepts SPDX in its tag-value text form. | An SPDX tag-value file gives the same dependencies as the same SBOM in SPDX JSON. | Should | Not met |
+| FR-1a | The system also accepts SPDX in its tag-value text form. | An SPDX tag-value file gives the same dependencies as the same SBOM in SPDX JSON. | Should | Dropped from 1.0 (ordering party 2026-12-20); can be requested as a feature later |
 | FR-2 | A build sends its SBOM with a project path and gets one verdict: allowed or blocked. | The answer has the verdict, and per dependency its status and reason. | Must | Met |
 | FR-3 | A dependency nobody has decided on is allowed, but shown as unverified and new. | An unknown dependency gives verdict allowed, status unverified, and is marked new in the UI. | Must | Met |
 | FR-4 | A check call gives the same answer without storing anything, and needs no API key. | After a check, the database has no new rows. A check without a key works, within a per-IP limit. | Must | Met |
@@ -160,7 +160,8 @@ covers the need, and four hours is enough time to restore it on a new server or 
 All *Must* requirements are met. The Helm chart (NFR-7, NFR-17) is installed on kind in the CI job *Helm*,
 which also verifies NFR-5 (one of two API pods stopped under load) and NFR-12 (backup in Kubernetes).
 
-These *Should* requirements still need work or verification: FR-1a and NFR-3.
+This *Should* requirement still needs verification: NFR-3. FR-1a (SPDX tag-value) is dropped from 1.0 by the
+ordering party's decision of 2026-12-20.
 
 The ordering party went through the *Should* requirements on 2026-12-20: FR-62, FR-63, FR-65, NFR-5 and NFR-19
 became *Must*, FR-62 and FR-63 were changed (no package exceptions; *unknown* is a licence like any other), and

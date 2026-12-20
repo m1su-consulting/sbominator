@@ -88,7 +88,7 @@ extern databas senare.
 ### Steg 1: Hämta filerna
 
 ```sh
-git clone --depth 1 --branch v0.9.4 https://github.com/m1su-consulting/sbominator.git
+git clone --depth 1 --branch v1.0.0-rc1 https://github.com/m1su-consulting/sbominator.git
 cd sbominator
 ```
 
@@ -490,7 +490,7 @@ hoppa över versioner: CI uppgraderar varje release sedan 0.1.0 direkt till den 
 3. Hämta den nya versionen och starta om:
 
    ```sh
-   git fetch --tags && git checkout v0.9.4         # compose-filerna för den nya versionen
+   git fetch --tags && git checkout v1.0.0-rc1         # compose-filerna för den nya versionen
    # om du låst SBOMINATOR_IMAGE i .env, ändra versionen där också
    docker compose pull
    docker compose up -d
@@ -579,7 +579,7 @@ docker run -d -p 8000:8000 \
   -e SBOMINATOR_DATABASE_URL=postgresql+psycopg://sbominator:PASSWORD@dbhost:5432/sbominator \
   -e SBOMINATOR_SECRET_KEY=$(openssl rand -base64 48) \
   -e SBOMINATOR_INITIAL_ROOT_PASSWORD=byt-genast \
-  ghcr.io/m1su-consulting/sbominator:0.9.4
+  ghcr.io/m1su-consulting/sbominator:1.0.0-rc1
 ```
 
 Sätt en HTTPS-proxy framför den: inloggning kräver HTTPS (eller `SBOMINATOR_DEV_MODE=true`, bara för ett lokalt
