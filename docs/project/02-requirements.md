@@ -46,12 +46,13 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | --- | --- | --- |
 | UC-1 | Build system | Sends the build's SBOM and gets allowed or blocked, with the reason per dependency. |
 | UC-2 | Developer | Checks an SBOM from their own machine without storing anything. |
-| UC-3 | Decision maker | Sees new and unverified dependencies, and allows or blocks them. |
-| UC-4 | Decision maker | Blocks a whole namespace, or a range of versions, ahead of time. |
-| UC-5 | Decision maker | When a vulnerability becomes known, finds the projects that use the component and blocks it. |
-| UC-6 | Decision maker | Gets notices about new dependencies, blocked builds and new vulnerabilities. |
-| UC-7 | Reader | Follows the status of their own projects and their history. |
-| UC-8 | Administrator | Manages users, group links, API keys and settings. |
+| UC-3 | security | Sees new and unverified dependencies, and allows or blocks them. |
+| UC-4 | security | Blocks a whole namespace, or a range of versions, ahead of time. |
+| UC-5 | security | When a vulnerability becomes known, finds the projects that use the component and blocks it. |
+| UC-6 | security | Gets notices about new dependencies, blocked builds and new vulnerabilities. |
+| UC-6a | license | Approves licences for all projects or per project, and gets notices about licences not yet approved. |
+| UC-7 | read | Follows the status of their own projects and their history. |
+| UC-8 | admin | Manages users, group links, API keys and settings. |
 | UC-9 | Operations | Installs, upgrades, backs up and monitors the system, also without internet. |
 
 ## 3. Functional requirements
@@ -72,9 +73,9 @@ covers the need, and four hours is enough time to restore it on a new server or 
 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
-| FR-10 | A decision maker can allow or block a package. | The next SBOM with the package gets the new status. | Must | Met |
-| FR-11 | A decision maker can allow or block a version, or a range of versions. | A range such as `<2.17.1` blocks those versions and no others. | Must | Met |
-| FR-12 | A decision maker can allow or block a whole namespace, also before any package in it has been seen. | A package seen later under the namespace gets its status. The package's own decision wins over the namespace rule. | Must | Met |
+| FR-10 | The security role can allow or block a package. | The next SBOM with the package gets the new status. | Must | Met |
+| FR-11 | The security role can allow or block a version, or a range of versions. | A range such as `<2.17.1` blocks those versions and no others. | Must | Met |
+| FR-12 | The security role can allow or block a whole namespace, also before any package in it has been seen. | A package seen later under the namespace gets its status. The package's own decision wins over the namespace rule. | Must | Met |
 | FR-13 | In-house namespaces can be marked, so in-house packages are not treated as new. | A package under an in-house namespace is not marked new. | Should | Met |
 | FR-14 | Every decision records who, when and why. | The audit log shows the user, the time and the reason for every change. | Must | Met |
 | FR-15 | All decisions can be exported and imported. | An export imported into an empty installation gives the same verdicts. | Should | Met |
@@ -92,19 +93,20 @@ covers the need, and four hours is enough time to restore it on a new server or 
 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
-| FR-30 | There are three roles. A decision maker decides, a reader only reads, and an administrator manages the system but makes no decisions. | A reader gets 403 on every change. An administrator without the decision-maker role cannot allow or block. | Must | Met |
+| FR-30 | There are four roles, which can be combined: **security** allows and blocks dependencies, **license** approves licences, **read** only reads, and **admin** manages users, group links, keys and settings but decides nothing. A user gets every role their groups are linked to. | A read-only user gets 403 on every change. admin alone cannot allow, block or approve. A user in both the security and license groups can do both. | Must | Partly (owner, reporter and an admin flag; no license role) |
+| FR-35 | Existing installations keep working when the roles change: owners become security, reporters become read, administrators keep admin. `owner` and `reporter` are accepted as old names in group links and the API until 2.0. | After the upgrade, every user has the same rights as before. | Must | Not met |
 | FR-31 | Users sign in through OIDC (Keycloak), and their role comes from their groups in Keycloak or AD. | A user in a linked group gets that role at sign-in. A user removed from the group loses it at the next sync. | Must | Met |
-| FR-32 | An administrator links a group to a role in the UI. | A new group link takes effect at the next sign-in or sync. | Must | Met |
+| FR-32 | The admin role links a group to a role in the UI. | A new group link takes effect at the next sign-in or sync. | Must | Met |
 | FR-33 | A built-in root account can sign in without a group, to set the system up. | Root can sign in when SSO is not set up yet. | Must | Met |
-| FR-34 | Builds authenticate with API keys that an administrator creates and can revoke. | A revoked key gets 401. The key is shown only once. | Must | Met |
+| FR-34 | Builds authenticate with API keys that the admin role creates and can revoke. | A revoked key gets 401. The key is shown only once. | Must | Met |
 
 ### Notices
 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
-| FR-40 | Decision makers get notices about new dependencies, blocked builds, new vulnerabilities and decisions. | Each event reaches the configured channel. Events that arrive together come as one message. | Must | Met |
+| FR-40 | The security role gets notices about new dependencies, blocked builds, new vulnerabilities and decisions. The license role gets notices about licences not yet approved and licence decisions. | Each event reaches the configured channel. Events that arrive together come as one message. | Must | Met |
 | FR-41 | Notices go by webhook, Slack, Teams or email, with rules per project path. | One test message per channel arrives. A rule for `acme/` gets no events from other projects. | Must | Met |
-| FR-42 | Only decision makers get notices. | A reader cannot set up personal notices, and no rule sends to readers. | Must | Met |
+| FR-42 | Only the security and license roles get notices, each about its own area. | A user with only the read or admin role cannot set up personal notices. | Must | Met |
 
 ### Vulnerabilities
 
@@ -120,9 +122,9 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
 | FR-60 | The licence of each dependency is read from the SBOM and shown. | A component with an SPDX licence ID or expression shows it in the UI and the API. | Must | Not met |
-| FR-61 | A licence policy lists the approved licences. It can be turned on, and is off by default. With it on, a licence is approved only when someone has approved it, the opposite of dependencies: an unverified licence blocks. | With the policy off, the verdict is unchanged. With it on, a licence nobody has approved blocks the build, and the reason names it. | Must | Not met |
-| FR-64 | A decision maker approves licences either for all projects or only for some, by project path. A licence can also be withdrawn for a project path where it is approved more widely. | With `MIT` approved for all and `GPL-3.0-only` approved only for `acme/tools/`, a GPL dependency passes in `acme/tools/cli` and is blocked in `acme/shop`. | Must | Not met |
-| FR-65 | Before the policy is turned on, a decision maker sees which licences are in use, in which projects, and which builds would be blocked. | The Rules page lists every licence in use with its number of packages and projects, and whether it is approved. | Should | Not met |
+| FR-61 | A licence policy, on its own Licences page, lists the approved licences. It can be turned on, and is off by default. With it on, a licence is approved only when someone has approved it, the opposite of dependencies: an unverified licence blocks. | With the policy off, the verdict is unchanged. With it on, a licence nobody has approved blocks the build, and the reason names it. | Must | Not met |
+| FR-64 | The license role approves licences either for all projects or only for some, by project path. A licence can also be withdrawn for a project path where it is approved more widely. | With `MIT` approved for all and `GPL-3.0-only` approved only for `acme/tools/`, a GPL dependency passes in `acme/tools/cli` and is blocked in `acme/shop`. | Must | Not met |
+| FR-65 | Before the policy is turned on, the license role sees which licences are in use, in which projects, and which builds would be blocked. | The Rules page lists every licence in use with its number of packages and projects, and whether it is approved. | Should | Not met |
 | FR-62 | A package's own decision can make an exception to the licence policy. | An allowed package with a forbidden licence is allowed, and the reason shows the exception. | Should | Not met |
 | FR-63 | Dependencies with a missing or unreadable licence are shown as *unknown licence*. With the policy on they are not approved, like any unverified licence. | A component without a licence is marked and, with the policy on, blocks unless the package has its own decision (FR-62). | Should | Not met |
 
@@ -155,6 +157,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 These *Must* requirements are not met yet:
 
 - **Licences:** FR-60, FR-61 and FR-64.
+- **Roles:** FR-30 and FR-35 (four combinable roles, with license as a new one).
 - **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
 - **Builds pass when the system is down:** NFR-6 needs the CI examples changed.
 - **Operations:** NFR-12 needs backup docs for Kubernetes and a restore test, and NFR-14 needs metrics.

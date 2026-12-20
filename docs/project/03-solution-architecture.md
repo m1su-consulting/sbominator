@@ -26,9 +26,10 @@ That keeps the availability and backup needs moderate. The information it holds 
 ```mermaid
 flowchart LR
     subgraph users["People"]
-        owner["Security staff<br/>(decision makers)"]
-        reader["Developers, maintenance<br/>(readers)"]
-        admin["Administrators"]
+        owner["Security staff<br/>(security)"]
+        lic["Architects<br/>(license)"]
+        reader["Developers, maintenance<br/>(read)"]
+        admin["Administrators<br/>(admin)"]
     end
     ci["Build pipelines<br/>GitHub Actions, GitLab CI, Jenkins"]
     dev["Developer machine<br/>(check only)"]
@@ -42,7 +43,7 @@ flowchart LR
     feeder["OSV transfer job<br/>(machine with internet)"]
     osv["osv.dev<br/>(internet)"]
 
-    owner & reader & admin -->|HTTPS, browser| sbom
+    owner & lic & reader & admin -->|HTTPS, browser| sbom
     ci -->|HTTPS, API key| sbom
     dev -->|HTTPS, no key, rate limited| sbom
     sbom -->|OIDC| idp
@@ -61,7 +62,7 @@ flowchart LR
 | Keycloak | Out | OIDC (authorization code + PKCE) | Sign-in | Only root and local accounts can sign in. Verdicts continue. |
 | Active Directory or Keycloak | Out | LDAPS or Keycloak admin API, read only | Group sync into roles | Roles keep their last synced state. |
 | Nexus or Artifactory | Out | HTTPS download | OSV vulnerability data, daily | Vulnerability data ages. Verdicts continue. |
-| Slack, Teams, webhooks, SMTP | Out | HTTPS, SMTP with TLS | Notices to decision makers | Notices are retried later. Nothing is lost. |
+| Slack, Teams, webhooks, SMTP | Out | HTTPS, SMTP with TLS | Notices to the security and license roles | Notices are retried later. Nothing is lost. |
 | OSV transfer job | Separate | HTTPS | Copies OSV data from the internet to the repository | Vulnerability data ages. |
 
 ## 3. Deployment
@@ -125,10 +126,10 @@ are taken. The residual risk is what remains with the measures in place.
 | T1 | Someone without the right changes a decision | A dangerous package passes, or builds stop | Roles from groups (FR-30–32). CSRF on every form. Every change in the audit log (FR-14). Notices on decisions (FR-40). | Low |
 | T2 | A leaked API key | Someone sends SBOMs in a pipeline's name, or imports a whole policy | One key per pipeline. Keys are hashed and shown once. Separate submit and admin scopes. Revocation (FR-34). | Low |
 | T3 | Manipulated or oversized SBOM | Denial of service, or a parser exploited | Size limits before reading. Hardened XML parser. No code from the SBOM is run. | Low |
-| T4 | Session theft | Someone acts as a decision maker | Secure, HttpOnly and SameSite cookies, HTTPS with HSTS. Sessions end on a password change, deactivation or loss of groups. | Low |
-| T5 | Anonymous check reveals information | Anyone who can reach the system learns the status and owner's notes of packages they name | Rate limit per IP. Can be switched off (`CHECK_REQUIRES_KEY`). Recommended when the system can be reached from the internet. | Accepted, low |
+| T4 | Session theft | Someone acts as security or license | Secure, HttpOnly and SameSite cookies, HTTPS with HSTS. Sessions end on a password change, deactivation or loss of groups. | Low |
+| T5 | Anonymous check reveals information | Anyone who can reach the system learns the status and the security staff's notes on packages they name | Rate limit per IP. Can be switched off (`CHECK_REQUIRES_KEY`). Recommended when the system can be reached from the internet. | Accepted, low |
 | T6 | Tampered vulnerability data in the repository | Vulnerabilities hidden or invented | Write access to the repository only for the transfer job. TLS with the internal CA. Data is only shown, and blocks only if turned on. | Low |
-| T7 | Administrator misuses rights | Gives themselves or others the decision-maker role | Group links are audited. Few administrators. The security model in SECURITY.md says administrators are the most trusted. | Accepted, low |
+| T7 | Administrator misuses rights | Gives themselves or others the security or license role | Group links are audited. Few administrators. The security model in SECURITY.md says administrators are the most trusted. | Accepted, low |
 | T8 | SBOMinator is unreachable | Builds run without a check for a while | Builds pass by design (NFR-6), and the log says the check was skipped. Monitoring and multiple instances (NFR-5, NFR-14). | Accepted, moderate |
 | T9 | Vulnerabilities in SBOMinator or its dependencies | Any of the above | Code scanning (CodeQL), automatic dependency update PRs (Dependabot, to be turned on), a private reporting channel (SECURITY.md). Fixes go into the latest release. | Low |
 | T10 | Database lost or corrupted | Decisions and audit log lost | Nightly backups kept 30 days, a restore test (NFR-12). | Low |
@@ -137,7 +138,7 @@ are taken. The residual risk is what remains with the measures in place.
 
 - Only reachable on the internal network. If it must be reachable from the internet, require a key for checks
   and put it behind the organisation's web application firewall.
-- At most two or three administrators. Decision makers come only from a dedicated group.
+- At most two or three administrators. The security and license roles come only from dedicated groups.
 - An alert when no SBOM has arrived for a while during working hours, since builds pass silently when the
   system is down.
 - Keep the database backups apart from the database server.

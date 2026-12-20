@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Step | 1 of 8 (ordering party) |
-| Status | Approved by the ordering party, 2026-12-20 |
+| Status | Approved by the ordering party, 2026-12-20 (roles and licences revised the same day) |
 | Owner | M1SU Consulting (Mikael) |
 | Next | [02 – Requirements specification](02-requirements.md) |
 
@@ -44,13 +44,15 @@ build within minutes. It also gives evidence for audits and incidents.
 - A check call that gives the answer but stores nothing, so developers can try it locally.
 - A register of all dependencies. New dependencies are registered automatically.
 - A web interface to see, filter and decide per project, package, namespace and version.
-- Roles: decision maker, reader and administrator.
+- Four roles that can be combined: security (decides on dependencies), license (decides on licences), read
+  (reads) and admin (runs the system). A user in several groups gets all their roles.
 - Sign-in with the company identity (SSO), with roles from groups.
-- Notices to decision makers about new dependencies, blocked builds and new vulnerabilities.
+- Notices about new dependencies, blocked builds and new vulnerabilities to the security role, and about
+  licences not yet approved to the license role.
 - Vulnerability data that also works without internet, through an internal repository.
 - History per submitted SBOM.
-- Licence information per dependency, and a licence policy (allowed and forbidden licences) that can be turned
-  on. It is off by default.
+- Licence information per dependency, and a licence policy on its own page, where approved licences are chosen for all projects
+  or per project. It can be turned on, and is off by default.
 - Installation and upgrade in our own environment, both on a single server and in Kubernetes.
 
 **Not included in this order:**
@@ -62,9 +64,10 @@ build within minutes. It also gives evidence for audits and incidents.
 | Stakeholder | Role in the system | Needs |
 | --- | --- | --- |
 | Ordering party (M1SU Consulting, Mikael) | – | Approves requirements, architecture and delivery. The only one who approves changes to the main branch. |
-| Security staff | Decision maker (owner) | Allow and block; get notices about new dependencies and vulnerabilities. |
-| Development teams and maintenance | Reader (reporter) | See the status of their projects and dependencies, filter per project. |
-| System administrator | Administrator | Users, group links, API keys and settings. Makes no decisions about dependencies. |
+| Security staff | security | Allow and block dependencies; get notices about new dependencies and vulnerabilities. |
+| Architects (or legal) | license | Approve licences for all projects or per project; get notices about licences not yet approved. |
+| Development teams and maintenance | read | See the status of their projects and dependencies, filter per project. |
+| System administrator | admin | Users, group links, API keys and settings. Makes no decisions about dependencies or licences. |
 | Build system (CI) | API client | Send an SBOM and get an answer fast. |
 | Operations | – | Install, upgrade, back up and monitor. |
 
