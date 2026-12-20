@@ -1,6 +1,10 @@
 {{- if .Values.backup.enabled }}
 {{- $full := include "sbominator.fullname" . }}
-{{- if not .Values.backup.persistence.existingClaim }}
+{{- /* The volume is created once, as a hook, so that "helm --wait" does not wait for it: with storage classes that
+       bind on first use (WaitForFirstConsumer) it stays Pending until the first backup runs. It is kept when the
+       release is removed, and never recreated, so no backup is lost. */}}
+{{- if and (not .Values.backup.persistence.existingClaim)
+           (not (lookup "v1" "PersistentVolumeClaim" .Release.Namespace (printf "%s-backup" $full))) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -8,6 +12,9 @@ metadata:
   labels:
     {{- include "sbominator.labels" . | nindent 4 }}
   annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: hook-failed  # not Helm's default before-hook-creation, which would delete it
     helm.sh/resource-policy: keep  # backups outlive the release
 spec:
   accessModes: [ReadWriteOnce]
