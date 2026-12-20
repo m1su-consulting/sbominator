@@ -29,7 +29,7 @@ def _send(client, key, body, **params):
 def test_history_snapshot_meta_and_changes(client, session, api_key):
     _send(client, api_key, bom("pkg:npm/left-pad@1.3.0", "pkg:npm/lodash@4.17.20"),
           ref="main", commit="a1b2c3d4e5f6", pipeline_url=URL)
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     lodash = session.scalar(select(Package).where(Package.name == "lodash"))
     client.post(f"/packages/{lodash.id}", data={"csrf": csrf, "action": "blocked", "note": "no"})

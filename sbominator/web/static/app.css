@@ -145,3 +145,10 @@ button.fold[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .small { font-size: 13px; }
 .rule-form label.versions-field { flex: 0 1 260px; }
 .rule-form label.is-disabled { opacity: .45; }
+
+/* roles (ADR 0013): checkboxes in the add-user form and per user */
+fieldset.roles { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+fieldset.roles legend { color: var(--muted); padding: 0; margin-bottom: 4px; }
+fieldset.roles label.check { color: var(--text); }
+.roles-inline { flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+.roles-inline label.check { font-size: 12px; }

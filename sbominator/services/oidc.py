@@ -196,14 +196,14 @@ def login(session: Session, ident: Identity) -> User:
             # never attach an SSO identity to an existing local account just because the name matches
             raise OidcError(f"A local user named {ident.username!r} already exists. Ask an administrator to "
                             "rename or remove it.")
-        user = User(username=ident.username, display_name=ident.name, password_hash="!sso", role=access.role,
-                    is_admin=access.is_admin, oidc_issuer=issuer, oidc_subject=ident.subject, email=ident.email,
+        user = User(username=ident.username, display_name=ident.name, password_hash="!sso", roles=list(access.roles),
+                    oidc_issuer=issuer, oidc_subject=ident.subject, email=ident.email,
                     is_active=True)
         session.add(user)
         session.flush()
         session.add(AuditEvent(actor_user_id=user.id, action="user_created", target_type="user", target_id=user.id,
-                               details={"username": user.username, "role": access.role.value,
-                                        "admin": access.is_admin, "via": "sso", "groups": matched}))
+                               details={"username": user.username, "roles": list(access.roles),
+                                        "via": "sso", "groups": matched}))
     else:
         groupsync.apply(session, user, access, "sso sign-in")
         user.display_name, user.email = ident.name, ident.email

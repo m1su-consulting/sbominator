@@ -27,7 +27,7 @@ from sbominator.services import namespaces as ns
 from sbominator.services.namespaces import new_clause
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
-from sbominator.web.common import CSRF, CurrentUser, Owner, _audit, _qs, back, render
+from sbominator.web.common import CSRF, CurrentUser, Security, _audit, _qs, back, render
 
 router = APIRouter(include_in_schema=False)
 
@@ -170,7 +170,7 @@ def _set_package_status(session: Session, user: User, pkg: Package, status: Stat
 
 @router.post("/packages/review", dependencies=[CSRF])
 def bulk_review(
-    request: Request, session: DB, user: Owner,
+    request: Request, session: DB, user: Security,
     action: Annotated[str, Form()], ids: Annotated[list[int] | None, Form()] = None, note: Annotated[str, Form()] = "",
     return_to: Annotated[str, Form()] = "/packages",
 ):
@@ -216,7 +216,7 @@ def package_detail(request: Request, session: DB, user: CurrentUser, package_id:
 
 @router.post("/packages/{package_id}", dependencies=[CSRF])
 def package_update(
-    request: Request, session: DB, user: Owner, package_id: int,
+    request: Request, session: DB, user: Security, package_id: int,
     action: Annotated[str, Form()], note: Annotated[str, Form()] = "", origin: Annotated[str, Form()] = "",
 ):
     pkg = session.get(Package, package_id)
@@ -237,7 +237,7 @@ def package_update(
 
 @router.post("/packages/{package_id}/ranges", dependencies=[CSRF])
 def range_add(
-    request: Request, session: DB, user: Owner, package_id: int,
+    request: Request, session: DB, user: Security, package_id: int,
     spec: Annotated[str, Form()], status: Annotated[str, Form()], note: Annotated[str, Form()] = "",
 ):
     pkg = session.get(Package, package_id, options=[selectinload(Package.range_rules)])
@@ -258,7 +258,7 @@ def range_add(
 
 
 @router.post("/ranges/{rule_id}/delete", dependencies=[CSRF])
-def range_delete(request: Request, session: DB, user: Owner, rule_id: int, return_to: str = ""):
+def range_delete(request: Request, session: DB, user: Security, rule_id: int, return_to: str = ""):
     rule = session.get(RangeRule, rule_id)
     if rule is None:
         raise HTTPException(404)
@@ -271,7 +271,7 @@ def range_delete(request: Request, session: DB, user: Owner, rule_id: int, retur
 
 @router.post("/versions/{version_id}", dependencies=[CSRF])
 def version_update(
-    request: Request, session: DB, user: Owner, version_id: int,
+    request: Request, session: DB, user: Security, version_id: int,
     override: Annotated[str, Form()], note: Annotated[str, Form()] = "",
 ):
     ver = session.get(PackageVersion, version_id)

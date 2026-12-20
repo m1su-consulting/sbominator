@@ -119,14 +119,14 @@ def test_import_and_offline_scan(client, session, api_key, local):
     r = client.post("/api/v1/check", content=fixture("cyclonedx.json"), headers=h).json()
     assert next(d for d in r["dependencies"] if "angular" in d["purl"])["vulnerabilities"] == []
 
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     login(client, "olle")
     page = client.get("/admin").text
     assert "local copy of the" in page and "Maven" in page
 
 
 def test_admin_warns_when_nothing_imported(client, session, local):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     login(client, "olle")
     assert "Nothing imported yet" in client.get("/admin").text
 

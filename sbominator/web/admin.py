@@ -17,6 +17,8 @@ from sbominator.models import (
     OsvImport,
     KeyScope,
     Role,
+    parse_role,
+    role_list,
     User,
 )
 from sbominator.services.policy import PolicyDocument, import_policy
@@ -25,7 +27,7 @@ from sbominator.security import (
     create_api_key,
     hash_password,
 )
-from sbominator.web.common import Admin, CSRF, Owner, _audit, back, render
+from sbominator.web.common import Admin, CSRF, Security, _audit, back, render
 
 router = APIRouter(include_in_schema=False)
 
@@ -53,25 +55,35 @@ def admin(request: Request, session: DB, user: Admin):
                   channels=notify.CHANNELS, digests=notify.DIGESTS, new_secret=request.session.pop("new_secret", None))
 
 
+def _roles_from_form(names: list[str]) -> list[str] | None:
+    """The roles ticked in a form, as stored; None if one is unknown. Nobody ends up with no role at all."""
+    try:
+        roles = {parse_role(n) for n in names if n}
+    except ValueError:
+        return None
+    return role_list(roles or {Role.read})
+
+
 @router.post("/admin/users", dependencies=[CSRF])
 def admin_create_user(
     request: Request, session: DB, user: Admin,
-    username: Annotated[str, Form()], password: Annotated[str, Form()], role: Annotated[str, Form()],
-    display_name: Annotated[str, Form()] = "", is_admin: Annotated[str, Form()] = "",
+    username: Annotated[str, Form()], password: Annotated[str, Form()],
+    roles: Annotated[list[str] | None, Form()] = None, display_name: Annotated[str, Form()] = "",
 ):
     username = username.strip()
-    if role not in ("owner", "reporter") or not username or len(password) < MIN_PASSWORD_LENGTH:
+    wanted = _roles_from_form(roles or [])
+    if wanted is None or not username or len(password) < MIN_PASSWORD_LENGTH:
         return back(request, "/admin",
-                    f"Username, role and a password of at least {MIN_PASSWORD_LENGTH} characters are required")
+                    f"Username, roles and a password of at least {MIN_PASSWORD_LENGTH} characters are required")
     if session.scalars(select(User).where(User.username == username)).first():
         return back(request, "/admin", f"User {username} already exists")
     u = User(username=username, display_name=display_name or username, password_hash=hash_password(password),
-             role=Role(role), is_admin=is_admin == "1")
+             roles=wanted)
     session.add(u)
     session.flush()
-    _audit(session, user, "user_created", "user", u.id, username=username, role=role, admin=u.is_admin)
+    _audit(session, user, "user_created", "user", u.id, username=username, roles=wanted)
     session.commit()
-    return back(request, "/admin", f"Created {role} {username}")
+    return back(request, "/admin", f"Created {username} ({u.role_names})")
 
 
 @router.post("/admin/users/{user_id}/toggle", dependencies=[CSRF])
@@ -92,32 +104,41 @@ def admin_toggle_user(request: Request, session: DB, user: Admin, user_id: int):
     return back(request, "/admin", f"{u.username} {'activated' if u.is_active else 'deactivated'}")
 
 
-@router.post("/admin/users/{user_id}/admin", dependencies=[CSRF])
-def admin_toggle_admin(request: Request, session: DB, user: Admin, user_id: int):
+@router.post("/admin/users/{user_id}/roles", dependencies=[CSRF])
+def admin_set_roles(request: Request, session: DB, user: Admin, user_id: int,
+                    roles: Annotated[list[str] | None, Form()] = None):
     u = session.get(User, user_id)
     if u is None:
         raise HTTPException(404)
     if u.is_sso:
-        return back(request, "/admin", f"{u.username} signs in with SSO: their rights follow their groups")
-    if u.id == user.id:
-        return back(request, "/admin", "You cannot remove your own administrator rights")
+        return back(request, "/admin", f"{u.username} signs in with SSO: their roles follow their groups")
     from sbominator.services.bootstrap import is_root
 
     if is_root(u):
-        return back(request, "/admin", "The root account is always an administrator")
-    u.is_admin = not u.is_admin
-    _audit(session, user, "admin_" + ("granted" if u.is_admin else "revoked"), "user", u.id, username=u.username)
-    session.commit()
-    return back(request, "/admin", f"{u.username} is {'now' if u.is_admin else 'no longer'} an administrator")
+        return back(request, "/admin", "The root account always has every role")
+    wanted = _roles_from_form(roles or [])
+    if wanted is None:
+        return back(request, "/admin", "Unknown role")
+    if u.id == user.id and Role.admin.value not in wanted:
+        return back(request, "/admin", "You cannot remove your own admin role")
+    if wanted != u.roles:
+        _audit(session, user, "role_changed", "user", u.id, username=u.username, before=u.roles, after=wanted)
+        u.roles = wanted
+        session.commit()
+    return back(request, "/admin", f"{u.username}: {u.role_names}")
 
 
 @router.post("/admin/group-links", dependencies=[CSRF])
 def admin_add_group_link(request: Request, session: DB, user: Admin, group_name: Annotated[str, Form()],
                          role: Annotated[str, Form()]):
-    from sbominator.services.groupsync import LINK_ROLES, normalise
+    from sbominator.services.groupsync import normalise
 
     group_name = group_name.strip()
-    if not group_name or len(group_name) > 500 or role not in LINK_ROLES:
+    try:
+        role = parse_role(role).value
+    except ValueError:
+        return back(request, "/admin", "Give a group and a role")
+    if not group_name or len(group_name) > 500:
         return back(request, "/admin", "Give a group and a role")
     if any(normalise(link.group_name) == normalise(group_name) for link in session.scalars(select(GroupLink))):
         return back(request, "/admin", f"{group_name} is already linked. Remove it first to change its role.")
@@ -275,7 +296,7 @@ def admin_revoke_key(request: Request, session: DB, user: Admin, key_id: int):
 
 @router.post("/admin/policy", dependencies=[CSRF])
 async def admin_import_policy(
-    request: Request, session: DB, user: Owner,
+    request: Request, session: DB, user: Security,
     file: Annotated[UploadFile, File()], dry_run: Annotated[str, Form()] = "",
 ):
     raw = await file.read(20 * 1024 * 1024 + 1)

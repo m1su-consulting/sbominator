@@ -74,12 +74,12 @@ tillsammans med funktionen.
 | FR-21 | `test_rules_page` (alla) | Täckt |
 | FR-22 | `test_rules_form_suggests_what_is_in_the_database`, `test_only_owners_get_rule_suggestions` | Täckt |
 | FR-23 | `test_project_pages_and_filters`, `test_history` (alla) | Täckt |
-| FR-30 | I dag: `test_highest_role_wins_and_admin_is_separate`, `test_admin_without_owner_cannot_decide`, `test_reporters_see_rules_but_cannot_change_them`. Lucka: `test_roles_combine_across_group_links`, `test_license_role_alone_cannot_decide_dependencies`, `test_read_role_gets_403_on_every_change` (går igenom varje skrivande route) | Lucka |
+| FR-30 | `test_roles`: `test_read_role_gets_403_on_every_change` (alla skrivande sidor), `test_license_role_alone_cannot_decide_dependencies`, `test_security_and_license_together`; `test_roles_combine_across_group_links`, `test_admin_without_security_cannot_decide`, `test_admin_sets_roles_for_local_users` | Täckt |
 | FR-31 | `test_sso` (inloggning, grupper, Keycloak, LDAP, AD); end-to-end `test_sso_roles`, `test_keycloak_group_sync`, `test_active_directory` | Täckt |
 | FR-32 | `test_admin_manages_group_links`, `test_admin_group_link_and_bootstrap_admin_groups` | Täckt |
 | FR-33 | `test_init_creates_root_once_without_a_password`, `test_root_signs_in_without_groups_even_with_local_login_off`, `test_root_cannot_be_deactivated_or_demoted` | Täckt |
 | FR-34 | `test_requires_api_key`, `test_owner_creates_api_key_shown_once`, `test_admin_users_and_keys`, `test_create_user_and_key` | Täckt |
-| FR-35 | Lucka: uppgraderingsjobbet lägger in owners, reporters, admins och gruppkopplingar på 0.9.x och kontrollerar att alla har samma rättigheter efter migreringen; `test_old_role_names_are_accepted` | Lucka |
+| FR-35 | `test_old_role_names_are_accepted`, `test_create_user_and_key` (gamla namn på kommandoraden); uppgraderingsjobbet lägger in en owner och en reporter med varje release sedan 0.1.0 och kontrollerar att de har samma rättigheter efter migreringen | Täckt |
 | FR-40 | `test_notify`: `test_new_dependencies_once_per_package`, `test_project_becoming_blocked`, `test_new_vulnerability_on_a_version_in_use`, `test_decisions_and_admin_changes_come_from_the_audit_log`. Lucka: licenshändelser går till license-rollen | Delvis |
 | FR-41 | `test_webhook_is_signed_and_batched`, `test_slack_and_teams_messages`, `test_email_to_a_list`, `test_rule_filters`, `test_failures_are_retried_later_without_losing_events` | Täckt |
 | FR-42 | `test_reporters_get_no_notifications`, `test_owner_who_loses_the_role_stops_getting_email`. Lucka: `test_notices_follow_role` (security får beroendehändelser, license får licenshändelser, read får inga) | Delvis |
@@ -117,7 +117,7 @@ tillsammans med funktionen.
 | NFR-16 | Efter 1.0.0. Då: UC-3, UC-4 och UC-7 med enbart tangentbord, med skärmläsare; kontrastkontroll med axe | Senare |
 | NFR-17 | Manuellt: en person följer dokumentationen på en ren server och på kind/k3s | Manuellt återstår |
 | NFR-18 | LICENSE och NOTICE i repot. Lucka: licenskontroll av beroenden i CI (`pip-licenses`, fallerar på licenser som inte är förenliga med Apache-2.0) | Delvis |
-| NFR-19 | Granskning: ärendemallar och en CONTRIBUTING-fil finns (SECURITY.md finns; de andra två kommer i PR 46) | Återstår |
+| NFR-19 | Granskning: ärendemallar (`.github/ISSUE_TEMPLATE/`), CONTRIBUTING.md och SECURITY.md finns | Täckt |
 
 ## 5. Manuella tester före 1.0.0
 

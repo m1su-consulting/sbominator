@@ -6,7 +6,7 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
 - CI pipelines send CycloneDX (JSON or XML) or SPDX (JSON) SBOMs to an API and get a verdict back in
   milliseconds: `allowed` or `blocked`. Ready-made jobs for [GitHub Actions, GitLab CI and Jenkins](#ci-pipelines).
-- **Unknown dependencies pass until someone blocks them.** Until an owner has decided, their status is
+- **Unknown dependencies pass until someone blocks them.** Until the security role has decided, their status is
   `unverified` and they are highlighted as *new*.
 - Owners allow and block in a web UI: per package, per version, per version range (`<2.17.1`) or per namespace
   (maven `org.springframework`, npm `@acme`), on the **Rules** page or straight from the dependency list.
@@ -21,20 +21,25 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
 ## Roles
 
-| Role / right  | Can |
-|---------------|-----|
-| `owner`       | Everything a reporter can, plus approve/block packages, versions and namespaces. |
-| `reporter`    | View and filter dependencies, projects and history. |
-| administrator | Manage users, group links, API keys and settings. Separate from the role: an administrator who is a reporter makes no decisions. The `root` account created on first start is always one. |
+| Role | Can |
+|------|-----|
+| `security` | Allow and block packages, versions and namespaces, and import decisions. Gets dependency and vulnerability notifications. |
+| `license` | Approve and forbid licences, for all projects or per project *(the licence policy comes in 1.0)*. |
+| `admin` | Manage users, group links, API keys and settings. Makes no decisions. |
+| `read` | See and filter everything: dependencies, projects and history. Changes nothing. |
 
-People can sign in with **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Their role comes
+Roles combine: someone in both the security and the license group can do both. Everyone signed in can read.
+`owner` and `reporter`, the names from before 1.0, still work as security and read until 2.0.
+The `root` account created on first start has every role.
+
+People can sign in with **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Their roles come
 from their groups through *group links* that administrators set up on the Admin page, as in GitLab. Groups
 can be synced from **Keycloak** or **Active Directory** (nested groups included), and people who leave the
 groups are blocked. See [docs/sso.md](sso.md).
 
-Owners get **notifications** about new dependencies, projects that become blocked, new vulnerabilities and
-decisions. They go to Slack, Microsoft Teams, email or a signed webhook, and each owner can also get them by
-email. See [docs/notifications.md](notifications.md).
+Security staff get **notifications** about new dependencies, projects that become blocked, new vulnerabilities
+and decisions. They go to Slack, Microsoft Teams, email or a signed webhook, and everyone with the security role
+can also get them by email. See [docs/notifications.md](notifications.md).
 
 ## API
 
@@ -138,7 +143,7 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
   - `allowed`: someone allowed it, the package, the version or a rule covering it.
   - `unverified`: nobody has decided on it yet. It passes, but nobody has looked at it.
 - `new`: nobody has decided on the package or a namespace above it. `first_seen`: never seen before this SBOM.
-- `reason` says which rule decided; `note` is the owner's note on it.
+- `reason` says which rule decided; `note` is the note left with the decision.
 - `vulnerabilities`: known vulnerabilities from OSV.dev, worst first. They are only reported unless blocking is
   turned on (see [Vulnerabilities](#vulnerabilities)).
 - `job_id`: the SBOM is registered by a worker right after the answer. With `wait_for_vulnerabilities=true` it is
@@ -334,7 +339,7 @@ project pages (filter "Only vulnerable") and per version on the package page.
 
 - By default vulnerabilities are **only reported**, never blocked on. To turn blocking on, set
   `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
-  CVSS base score such as `9.0`, to **block** versions with a vulnerability at or above it (either one blocks). An owner can still accept the risk for one exact version with a version rule.
+  CVSS base score such as `9.0`, to **block** versions with a vulnerability at or above it (either one blocks). The security role can still accept the risk for one exact version with a version rule.
 - `POST /api/v1/sbom?project=…&wait_for_vulnerabilities=true` looks them up before answering, so a CI gate sees
   them on the very first run.
 - `python -m sbominator.cli scan-vulns` refreshes everything (e.g. nightly from cron); `--all` re-checks every version.
@@ -417,7 +422,7 @@ docker compose up -d
 ```
 
 Images are published as `ghcr.io/m1su-consulting/sbominator:<version>` (`latest` is the newest release,
-`edge` follows `main`). The first start creates a **root** account (owner and administrator) that can always
+`edge` follows `main`). The first start creates a **root** account (every role) that can always
 sign in. See the guide.
 
 Locally (Python 3.11+, PostgreSQL 14+):
@@ -433,8 +438,8 @@ python -m sbominator.cli create-api-key "local testing"          # add --scope a
 uvicorn sbominator.main:app --reload
 ```
 
-`python scripts/demo_data.py` fills an empty dev database with demo users (`owner`/`owner-demo-1234`,
-`reporter`/`reporter-demo-1234`), an API key and a few projects.
+`python scripts/demo_data.py` fills an empty dev database with demo users (`security`/`security-demo-1234`,
+`reader`/`reader-demo-1234`), an API key and a few projects.
 
 ### Configuration
 

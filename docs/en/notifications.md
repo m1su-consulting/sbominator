@@ -2,7 +2,8 @@
 
 *Svenska: [notifications.md](../notifications.md)*
 
-SBOMinator tells **owners** when something needs their attention. Reporters get no notifications.
+SBOMinator tells security staff (the **security** role) when something needs their attention. People with only
+the read role get no notifications. Licence events for the license role come with the licence policy *(1.0)*.
 
 ## What can be sent
 
@@ -52,11 +53,11 @@ carries `X-SBOMinator-Event` (the kinds in it) and `X-SBOMinator-Signature: sha2
 the raw body with the rule's signing secret. The secret is shown once, when the rule is created. Check the
 signature with a constant-time compare before you trust the body.
 
-## Owners' own email (Account page)
+## Own email for the security role (Account page)
 
-Owners can turn on email for themselves under **Account → Email notifications**, with the same filters.
-SSO users get mail at the address their identity provider sends; local users enter one. If someone stops
-being an owner, their notifications stop.
+Everyone with the security role can turn on email for themselves under **Account → Email notifications**, with the same filters.
+SSO users get mail at the address their identity provider sends; local users enter one. If someone loses
+the security role, their notifications stop.
 
 ## Delivery
 

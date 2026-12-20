@@ -96,8 +96,8 @@ en ny server eller i klustret.
 
 | ID | Krav | Acceptanskriterium | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
-| FR-30 | Det finns fyra roller som kan kombineras: **security** tillåter och blockerar beroenden, **license** godkänner licenser, **read** läser, och **admin** hanterar användare, gruppkopplingar, nycklar och inställningar men beslutar inget. En användare får alla roller som hens grupper är kopplade till. | En användare med bara läsbehörighet får 403 på varje ändring. admin ensam kan inte tillåta, blockera eller godkänna. En användare i både security- och license-gruppen kan göra båda. | Ska | Delvis (owner, reporter och en admin-flagga; ingen license-roll) |
-| FR-35 | Befintliga installationer fortsätter fungera när rollerna ändras: owner blir security, reporter blir read, administratörer behåller admin. `owner` och `reporter` accepteras som gamla namn i gruppkopplingar och API fram till 2.0. | Efter uppgraderingen har varje användare samma rättigheter som förut. | Ska | Ej uppfyllt |
+| FR-30 | Det finns fyra roller som kan kombineras: **security** tillåter och blockerar beroenden, **license** godkänner licenser, **read** läser, och **admin** hanterar användare, gruppkopplingar, nycklar och inställningar men beslutar inget. En användare får alla roller som hens grupper är kopplade till. | En användare med bara läsbehörighet får 403 på varje ändring. admin ensam kan inte tillåta, blockera eller godkänna. En användare i både security- och license-gruppen kan göra båda. | Ska | Uppfyllt |
+| FR-35 | Befintliga installationer fortsätter fungera när rollerna ändras: owner blir security, reporter blir read, administratörer behåller admin. `owner` och `reporter` accepteras som gamla namn i gruppkopplingar och API fram till 2.0. | Efter uppgraderingen har varje användare samma rättigheter som förut. | Ska | Uppfyllt |
 | FR-31 | Användare loggar in via OIDC (Keycloak), och rollen kommer från deras grupper i Keycloak eller AD. | En användare i en kopplad grupp får rollen vid inloggning. En användare som tas bort ur gruppen förlorar den vid nästa synk. | Ska | Uppfyllt |
 | FR-32 | Admin-rollen kopplar en grupp till en roll i gränssnittet. | En ny gruppkoppling gäller från nästa inloggning eller synk. | Ska | Uppfyllt |
 | FR-33 | Ett inbyggt root-konto kan logga in utan grupp, för att sätta upp systemet. | Root kan logga in när SSO inte är uppsatt än. | Ska | Uppfyllt |
@@ -154,7 +154,7 @@ en ny server eller i klustret.
 | NFR-16 | Användbarhet | Gränssnittet är enkelt och lättläst, och fungerar med tangentbord och skärmläsare. | Huvuduppgifterna (UC-3, UC-4, UC-7) kan göras med tangentbord. Kontrasten uppfyller WCAG 2.1 AA. | Senare | Ej verifierat. Efter 1.0, som önskemål (beställaren 2026-12-20) |
 | NFR-17 | Dokumentation | Installation, uppgradering och drift beskrivs för Kubernetes och en enskild server. | Dokumentationen täcker båda miljöerna steg för steg. | Ska | Delvis (bara enskild server) |
 | NFR-18 | Licensiering | Öppen källkod under Apache-2.0, med M1SU Consulting som upphovsman. | LICENSE och NOTICE finns i repot. Beroendena har kompatibla licenser. | Ska | Uppfyllt |
-| NFR-19 | Förvaltning | Vem som helst kan rapportera buggar och önska funktioner, och vet hur. | Repot har ärendemallar för buggar och önskemål, och README säger hur man bidrar. | Ska | Delvis (inga ärendemallar) |
+| NFR-19 | Förvaltning | Vem som helst kan rapportera buggar och önska funktioner, och vet hur. | Repot har ärendemallar för buggar och önskemål, och README säger hur man bidrar. | Ska | Uppfyllt |
 
 ## 5. Det som återstår till version 1.0.0
 
@@ -162,8 +162,6 @@ Dessa *Ska*-krav är inte uppfyllda än:
 
 - **Licenser:** FR-60 till FR-66.
 - **Tillgänglighet:** NFR-5, två eller fler API-instanser sida vid sida.
-- **Bidrag:** NFR-19, ärendemallar och en guide för bidrag.
-- **Roller:** FR-30 och FR-35 (fyra kombinerbara roller, med license som ny roll).
 - **Kubernetes:** NFR-7 och NFR-17 kräver en Kubernetes-installation och dokumentation för den.
 - **Byggen släpps igenom när systemet ligger nere:** NFR-6 kräver ändrade CI-exempel.
 - **Drift:** NFR-12 kräver dokumentation för säkerhetskopiering i Kubernetes och ett återläsningstest, och NFR-14

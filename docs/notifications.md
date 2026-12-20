@@ -2,9 +2,8 @@
 
 *English: [docs/en/notifications.md](en/notifications.md)*
 
-SBOMinator meddelar **owners** när något behöver deras uppmärksamhet. Reporters får inga notiser. Från version 1.0
-går notiser till rollerna de gäller: security får händelser om beroenden och sårbarheter, license får
-licenshändelser.
+SBOMinator meddelar säkerhetspersonalen (**security**-rollen) när något behöver deras uppmärksamhet. Den som bara
+har read-rollen får inga notiser. Licenshändelser till license-rollen kommer med licenspolicyn *(1.0)*.
 
 ## Vad som kan skickas
 
@@ -53,11 +52,11 @@ för sårbarheter, och hur ofta den skickar. Använd **Test** för att skicka et
 bodyn med regelns signeringshemlighet. Hemligheten visas en gång, när regeln skapas. Kontrollera signaturen med en
 jämförelse i konstant tid innan du litar på bodyn.
 
-## Owners egen e-post (sidan Account)
+## Egen e-post för security-rollen (sidan Account)
 
-Owners kan slå på e-post för sig själva under **Account → Email notifications**, med samma filter. SSO-användare
-får e-post till adressen som deras identitetsleverantör skickar; lokala användare anger en. Om någon slutar vara
-owner upphör deras notiser.
+Den som har security-rollen kan slå på e-post för sig själv under **Account → Email notifications**, med samma filter. SSO-användare
+får e-post till adressen som deras identitetsleverantör skickar; lokala användare anger en. Om någon förlorar
+security-rollen upphör hens notiser.
 
 ## Leverans
 

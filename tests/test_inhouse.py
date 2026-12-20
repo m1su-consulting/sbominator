@@ -11,7 +11,7 @@ def H(k):
 
 def test_mark_namespace_in_house(client, session, api_key):
     client.post("/api/v1/sbom?project=java/app", content=fixture("maven.json"), headers=H(api_key))
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     r = client.post("/tree/internal", data={"csrf": csrf, "type": "maven", "path": "org.apache", "internal": "1"})
     assert "org.apache is in-house; 2 package(s) updated" in r.text

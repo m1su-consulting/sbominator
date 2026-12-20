@@ -6,9 +6,8 @@ For the people who use SBOMinator day to day: security staff who allow and block
 reviewers who approve licences, and everyone who only reads. Installing and running the system is in
 [install.md](install.md); managing users, keys and settings is in the [administrator guide](admin-guide.md).
 
-> **Roles in 0.9 and 1.0.** This guide uses the role names of 1.0: **security**, **license**, **read** and
-> **admin**. In 0.9 the security role is called `owner` and the read role `reporter`, and there is no license
-> role yet. Sections marked *1.0* describe features that come with version 1.0.0.
+> The roles are **security**, **license**, **read** and **admin**, and they combine. Before 1.0 security was called
+> `owner` and read `reporter`. Sections marked *1.0* describe features that come with version 1.0.0.
 
 ## 1. What SBOMinator does
 

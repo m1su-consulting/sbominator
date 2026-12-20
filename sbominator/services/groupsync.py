@@ -1,12 +1,12 @@
 """Roles from groups, the way GitLab does it.
 
 * Administrators add *group links* on the admin page: a group at the identity provider or directory gives
-  its members a role (admin, owner or reporter). A user gets the highest of owner/reporter from all links
-  that match, and administrator rights if any matching link is an admin link.
+  its members a role (admin, security, license or read; owner and reporter are old names for security and
+  read). A user gets every role of every link that matches (ADR 0013).
 * At sign-in the groups come from the directory when group sync is on (Keycloak or LDAP/Active Directory),
   otherwise from the groups claim in the token.
 * Group sync also runs on a schedule (hourly by default, like GitLab's LDAP group sync). It updates every
-  SSO user's role, and blocks users who left all linked groups or were disabled or removed at the
+  SSO user's roles, and blocks users who left all linked groups or were disabled or removed at the
   directory. They are unblocked as soon as they are back in a linked group.
 * If the directory cannot be reached, nothing is changed and nobody is blocked.
 """
@@ -22,11 +22,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from sbominator.config import get_settings
-from sbominator.models import AuditEvent, GroupLink, Role, User
+from sbominator.models import AuditEvent, GroupLink, Role, User, parse_role, role_list
 
 log = logging.getLogger("sbominator.groupsync")
 
-LINK_ROLES = ("admin", "owner", "reporter")
 AD_IN_CHAIN = "1.2.840.113556.1.4.1941"  # LDAP_MATCHING_RULE_IN_CHAIN: nested group membership
 AD_DISABLED = 0x2  # userAccountControl ACCOUNTDISABLE
 
@@ -55,8 +54,7 @@ def expand(groups: set[str]) -> set[str]:
 
 @dataclass(frozen=True)
 class Access:
-    role: Role
-    is_admin: bool
+    roles: tuple[str, ...]  # as stored on the user (role_list)
 
 
 def resolve(session: Session, groups: set[str]) -> tuple[Access | None, list[str]]:
@@ -64,32 +62,26 @@ def resolve(session: Session, groups: set[str]) -> tuple[Access | None, list[str
     names = expand(groups)
     matched = [link for link in session.scalars(select(GroupLink)) if normalise(link.group_name) in names]
     bootstrap = bool(names & {normalise(g) for g in get_settings().sso_admin_set})
-    roles = {link.role for link in matched}
-    is_admin = "admin" in roles or bootstrap
-    if "owner" in roles:
-        role = Role.owner
-    elif "reporter" in roles or is_admin:
-        role = Role.reporter  # an administrator can always look, but only owners decide
-    else:
+    roles: set[Role] = {Role.admin} if bootstrap else set()
+    for link in matched:
+        try:
+            roles.add(parse_role(link.role))
+        except ValueError:
+            log.warning("Group link %r has an unknown role %r; ignored", link.group_name, link.role)
+    if not roles:
         return None, []
     labels = [f"{link.group_name}={link.role}" for link in matched] + (["SBOMINATOR_SSO_ADMIN_GROUPS"] * bootstrap)
-    return Access(role, is_admin), labels
+    return Access(tuple(role_list(roles))), labels  # every role of every matching link (ADR 0013)
 
 
 def apply(session: Session, user: User, access: Access, via: str) -> bool:
     """Give the user this access; returns True if anything changed. Writes audit events for changes."""
     changed = False
-    if user.role != access.role:
+    if list(user.roles or []) != list(access.roles):
         session.add(AuditEvent(actor_user_id=None, action="role_changed", target_type="user", target_id=user.id,
-                               details={"username": user.username, "from": user.role.value,
-                                        "to": access.role.value, "via": via}))
-        user.role = access.role
-        changed = True
-    if user.is_admin != access.is_admin:
-        session.add(AuditEvent(actor_user_id=None, action="admin_" + ("granted" if access.is_admin else "revoked"),
-                               target_type="user", target_id=user.id,
-                               details={"username": user.username, "via": via}))
-        user.is_admin = access.is_admin
+                               details={"username": user.username, "before": list(user.roles or []),
+                                        "after": list(access.roles), "via": via}))
+        user.roles = list(access.roles)
         changed = True
     if user.sync_blocked:
         session.add(AuditEvent(actor_user_id=None, action="user_sync_unblocked", target_type="user",

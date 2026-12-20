@@ -54,7 +54,7 @@ def test_verdict_first_then_worker_registers(client, session, api_key, queued):
     assert ingest.drain(session) == 1
     assert session.scalars(select(SbomSubmission).order_by(SbomSubmission.id.desc())).first().verdict == Status.blocked
 
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     login(client, "olle")
     page = client.get("/admin").text
     assert "registered by a worker" in page and "Waiting</dt><dd>0" in page

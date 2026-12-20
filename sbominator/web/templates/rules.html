@@ -9,7 +9,7 @@
   </div>
 </div>
 
-{% if user.role == Role.owner %}
+{% if user.has(Role.security) %}
 <div class="card">
   <h2>Block or allow</h2>
   <form method="post" action="/rules" class="rule-form">
@@ -48,7 +48,7 @@
 <div class="card flush">
   <h2>Namespace rules</h2>
   <table>
-    <thead><tr><th style="width:90px">Type</th><th>Namespace</th><th>Status</th><th class="num">Packages today</th><th>Reason</th><th>Since</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th style="width:90px">Type</th><th>Namespace</th><th>Status</th><th class="num">Packages today</th><th>Reason</th><th>Since</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for r in namespace_rules %}
       <tr>
@@ -58,7 +58,7 @@
         <td class="num">{{ covered[r.id] }}</td>
         <td class="muted">{{ r.note }}</td>
         <td class="muted">{{ r.created_at|ago }}</td>
-        {% if user.role == Role.owner %}<td class="num">
+        {% if user.has(Role.security) %}<td class="num">
           <form method="post" action="/rules/namespace/{{ r.id }}/delete" data-confirm="Remove the rule on {{ r.prefix }}?">
             <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td>{% endif %}
       </tr>
@@ -70,7 +70,7 @@
 <div class="card flush">
   <h2>Package decisions</h2>
   <table>
-    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Status</th><th>Reason</th><th>Decided</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Status</th><th>Reason</th><th>Decided</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for p in decided %}
       <tr>
@@ -79,7 +79,7 @@
         <td>{{ status(p.status) }}</td>
         <td class="muted">{{ p.note|truncate(80) }}</td>
         <td class="muted">{{ p.reviewed_at|ago }}{% if p.reviewed_by %} by {{ p.reviewed_by.username }}{% endif %}</td>
-        {% if user.role == Role.owner %}<td class="num">
+        {% if user.has(Role.security) %}<td class="num">
           <form method="post" action="/rules/package/{{ p.id }}/reset" data-confirm="Remove the decision on {{ p.display_name }}?">
             <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small" title="A namespace rule or the default applies again">Remove</button></form></td>{% endif %}
       </tr>
@@ -92,18 +92,18 @@
 <div class="card flush">
   <h2>Version rules</h2>
   <table>
-    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Versions</th><th>Status</th><th>Reason</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th style="width:90px">Type</th><th>Package</th><th>Versions</th><th>Status</th><th>Reason</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for v in versions %}
       <tr><td><span class="badge b-type">{{ v.package.purl_type }}</span></td>
         <td><a class="mono" href="/packages/{{ v.package.id }}">{{ v.package.display_name }}</a></td>
-        <td class="mono">{{ v.version }}</td><td>{{ status(v.status_override) }}</td><td class="muted">{{ v.note }}</td>{% if user.role == Role.owner %}<td></td>{% endif %}</tr>
+        <td class="mono">{{ v.version }}</td><td>{{ status(v.status_override) }}</td><td class="muted">{{ v.note }}</td>{% if user.has(Role.security) %}<td></td>{% endif %}</tr>
     {% endfor %}
     {% for r in ranges %}
       <tr><td><span class="badge b-type">{{ r.package.purl_type }}</span></td>
         <td><a class="mono" href="/packages/{{ r.package.id }}">{{ r.package.display_name }}</a></td>
         <td class="mono">{{ r.spec|replace('|', ' and ') }}</td><td>{{ status(r.status) }}</td><td class="muted">{{ r.note }}</td>
-        {% if user.role == Role.owner %}<td class="num"><form method="post" action="/ranges/{{ r.id }}/delete?return_to=/rules" data-confirm="Remove this version rule?">
+        {% if user.has(Role.security) %}<td class="num"><form method="post" action="/ranges/{{ r.id }}/delete?return_to=/rules" data-confirm="Remove this version rule?">
           <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td>{% endif %}</tr>
     {% endfor %}
     </tbody>

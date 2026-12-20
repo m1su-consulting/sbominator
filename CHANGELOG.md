@@ -6,6 +6,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Upgrade notes
 - Migration 0013 adds an index to `project_dependencies`; it runs in seconds even on large installs.
+- **Roles (migration 0014).** The roles are now `admin`, `security`, `license` and `read`, and a user can have
+  several. The upgrade turns owners into security, reporters into read and administrators into admin, so everyone
+  keeps the same rights; group links are renamed the same way. `owner` and `reporter` still work in group links and
+  in `create-user --role` until 2.0, with a warning in the log.
 
 ### Added
 - Issue forms for bug reports and feature requests, and CONTRIBUTING.md on how to contribute.
@@ -21,6 +25,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ### Changed
 - CI runs `ruff` (rules in `pyproject.toml`).
+- Roles combine: someone in several linked groups gets every role those groups give, instead of only the
+  highest. The Admin page sets a local user's roles with checkboxes (replacing **Make admin**), and
+  `create-user --role` can be given more than once. The new `license` role is for the licence policy, which comes
+  in a later release.
+- Personal email notifications are for the security role (before: owners).
 
 ## [0.9.4] - 2026-12-20
 

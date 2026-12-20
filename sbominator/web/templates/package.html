@@ -19,7 +19,7 @@
       <dt>Reviewed</dt><dd>{% if pkg.reviewed_at %}{{ pkg.reviewed_at|dt }} by {{ pkg.reviewed_by.display_name if pkg.reviewed_by else '?' }}{% else %}<span class="muted">never</span>{% endif %}</dd>
       <dt>Note</dt><dd>{{ pkg.note or '—' }}</dd>
     </dl>
-    {% if user.role == Role.owner %}
+    {% if user.has(Role.security) %}
     <form method="post" action="/packages/{{ pkg.id }}" class="stack" style="margin-top:16px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <textarea name="note" rows="2" placeholder="Reason / note">{{ pkg.note }}</textarea>
@@ -54,17 +54,17 @@
   <p class="muted" style="padding:0 20px">Allow or block every version in a range, compared the way {{ pkg.purl_type }} orders versions.
   A rule on an exact version wins over ranges, and a blocking range wins over an allowing one.</p>
   <table>
-    <thead><tr><th>Range</th><th>Status</th><th>Note</th><th>Added</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th>Range</th><th>Status</th><th>Note</th><th>Added</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for r in pkg.range_rules %}
       <tr><td class="mono">{{ r.spec|replace('|', ' and ') }}</td><td>{{ status(r.status) }}</td><td class="muted">{{ r.note }}</td>
         <td class="muted">{{ r.created_at|dt }}</td>
-        {% if user.role == Role.owner %}<td><form method="post" action="/ranges/{{ r.id }}/delete" class="row-actions" data-confirm="Remove this range rule?">
+        {% if user.has(Role.security) %}<td><form method="post" action="/ranges/{{ r.id }}/delete" class="row-actions" data-confirm="Remove this range rule?">
           <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td>{% endif %}</tr>
     {% else %}<tr><td colspan="5" class="empty">No range rules.</td></tr>{% endfor %}
     </tbody>
   </table>
-  {% if user.role == Role.owner %}
+  {% if user.has(Role.security) %}
   <form method="post" action="/packages/{{ pkg.id }}/ranges" class="bulk" style="border-top:1px solid var(--line);border-bottom:0">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="text" name="spec" placeholder="e.g. <2.17.1  or  >=2.0.0, <2.17.1" required style="max-width:260px" class="mono">
@@ -78,7 +78,7 @@
 <div class="card flush">
   <h2>Versions</h2>
   <table>
-    <thead><tr><th>Version</th><th>Effective</th><th>Rule</th><th>Vulnerabilities</th><th>First seen</th><th>Note</th>{% if user.role == Role.owner %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th>Version</th><th>Effective</th><th>Rule</th><th>Vulnerabilities</th><th>First seen</th><th>Note</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for v in versions %}
       <tr>
@@ -88,7 +88,7 @@
         <td>{{ vulns(v) }}{% if not v.vulnerabilities %}<span class="muted">{{ 'none known' if v.vulns_checked_at else 'not checked' }}</span>{% endif %}</td>
         <td class="muted">{{ v.first_seen_at|ago }}</td>
         <td class="muted">{{ v.note }}</td>
-        {% if user.role == Role.owner %}
+        {% if user.has(Role.security) %}
         <td>
           <form method="post" action="/versions/{{ v.id }}" class="row-actions">
             <input type="hidden" name="csrf" value="{{ csrf }}">

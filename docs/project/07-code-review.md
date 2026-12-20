@@ -67,7 +67,7 @@ förvaltning, **Låg** är förbättringar.
 | K-6 | Gränserna för inloggningsförsök och anonym /check ligger i processens minne. Med två API-instanser dubbleras gränsen. | Hög för NFR-5 | 1.0: flytta räknarna till en PostgreSQL-tabell; test med två instanser. |
 | K-7 | `GET /api/v1/packages` med `status=allowed` eller `blocked` hämtar alla oprövade paket under en namnrymdsregel till Python för att räkna ut status. Långsamt med många paket. | Medel | 1.0: räkna ut status i SQL (samma villkor som `covered_clause`). |
 | K-8 | `web/routes.py` har 1 169 rader och cirka 100 funktioner. Svårt att hitta och ändra. | Medel | Rättat: uppdelad i `web/auth.py`, `projects.py`, `packages.py`, `rules.py`, `admin.py` och `common.py`. |
-| K-9 | Behörighet kontrolleras på flera sätt (`Role.owner`, `is_admin`). ADR 0013 kräver en uppsättning roller. | Medel | 1.0: ett beroende `require(roll)` i `deps.py` som alla sidor och API-anrop använder. |
+| K-9 | Behörighet kontrolleras på flera sätt (`Role.owner`, `is_admin`). ADR 0013 kräver en uppsättning roller. | Medel | Rättat: `require(roll)` i `deps.py`, som alla sidor använder via typerna `Security`, `License` och `Admin`. |
 | K-10 | Den periodiska OSV-uppdateringen läser in alla versioner som ska kontrolleras på en gång. Första gången OSV slås på i en stor databas blir det mycket minne. | Låg | 1.0: kontrollera i omgångar om 1 000. |
 | K-11 | Jobb som misslyckats fem gånger ligger kvar i kön och syns bara i statistiken. | Låg | 1.0: visa dem på admin-sidan och som mätvärde (NFR-14). |
 | K-12 | `mypy` ger 74 fel. De flesta är typningsbrus (SQLAlchemy, pydantic), inga visade sig vara buggar. | Låg | Efter 1.0: typkontroll i CI för nya moduler först. |

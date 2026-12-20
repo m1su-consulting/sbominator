@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from sbominator import __version__
 from sbominator.config import get_settings
-from sbominator.deps import admin_user, current_user, owner_user
+from sbominator.deps import current_user, require
 from sbominator.models import (
     AuditEvent,
     Role,
@@ -28,8 +28,9 @@ _settings = get_settings()
 login_throttle = LoginThrottle(_settings.login_max_failures, _settings.login_window_seconds)
 
 CurrentUser = Annotated[User, Depends(current_user)]
-Owner = Annotated[User, Depends(owner_user)]
-Admin = Annotated[User, Depends(admin_user)]
+Security = Annotated[User, Depends(require(Role.security))]  # allow and block dependencies
+License = Annotated[User, Depends(require(Role.license))]  # approve licences
+Admin = Annotated[User, Depends(require(Role.admin))]  # users, group links, keys, settings
 
 
 def _ago(dt: datetime | None) -> str:
@@ -44,6 +45,13 @@ def _ago(dt: datetime | None) -> str:
 
 templates.env.filters["ago"] = _ago
 templates.env.globals["version"] = __version__
+templates.env.globals["Role"] = Role
+templates.env.globals["role_help"] = {
+    "admin": "users, group links, keys, settings",
+    "security": "allow and block dependencies",
+    "license": "approve licences",
+    "read": "look, change nothing",
+}
 templates.env.filters["purl"] = lambda k: unquote(k or "")
 templates.env.filters["purl_type"] = lambda p: (p or "").removeprefix("pkg:").split("/", 1)[0]
 templates.env.filters["purl_name"] = lambda p: unquote((p or "").removeprefix("pkg:").split("/", 1)[-1])

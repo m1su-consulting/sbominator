@@ -6,10 +6,9 @@ För dem som använder SBOMinator i vardagen: säkerhetspersonal som tillåter o
 som godkänner licenser, och alla som bara läser. Installation och drift finns i [install.md](install.md);
 hantering av användare, nycklar och inställningar finns i [administratörshandboken](admin-guide.md).
 
-> **Roller i 0.9 och 1.0.** Handboken använder rollnamnen från 1.0: **security**, **license**, **read** och
-> **admin**. I 0.9 heter security-rollen `owner` och read-rollen `reporter`, och det finns ingen license-roll än.
-> Avsnitt märkta *1.0* beskriver funktioner som kommer med version 1.0.0. Gränssnittet är på engelska, så
-> knappar och sidor anges med sina engelska namn.
+> Rollerna är **security**, **license**, **read** och **admin**, och de kan kombineras. Före 1.0 hette security
+> `owner` och read `reporter`. Avsnitt märkta *1.0* beskriver funktioner som kommer med version 1.0.0.
+> Gränssnittet är på engelska, så knappar och sidor anges med sina engelska namn.
 
 ## 1. Vad SBOMinator gör
 

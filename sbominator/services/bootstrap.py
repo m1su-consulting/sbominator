@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from sbominator.config import get_settings
-from sbominator.models import AuditEvent, Role, User
+from sbominator.models import AuditEvent, Role, User, role_list
 from sbominator.security import MIN_LENGTH, hash_password
 
 ROOT = "root"
@@ -29,7 +29,7 @@ def ensure_root(session: Session) -> str | None:
     if given and len(given) < MIN_LENGTH:
         raise RuntimeError(f"SBOMINATOR_INITIAL_ROOT_PASSWORD must be at least {MIN_LENGTH} characters")
     user = User(username=ROOT, display_name="Administrator", password_hash=hash_password(given) if given else "!",
-                role=Role.owner, is_admin=True)
+                roles=role_list(Role))
     session.add(user)
     try:
         session.flush()
@@ -37,7 +37,7 @@ def ensure_root(session: Session) -> str | None:
         session.rollback()
         return None
     session.add(AuditEvent(actor_user_id=None, action="user_created", target_type="user", target_id=user.id,
-                           details={"username": ROOT, "role": "owner", "admin": True, "via": "first start"}))
+                           details={"username": ROOT, "roles": role_list(Role), "via": "first start"}))
     session.commit()
     log.warning("Created the root account%s", "" if given else " without a password: run set-password root")
     return "created" if given else "locked"

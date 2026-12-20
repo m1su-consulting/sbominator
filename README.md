@@ -22,22 +22,25 @@ Hantering av tillåtna och blockerade beroenden för säkerhetsteam, utifrån SB
 
 ## Roller
 
-| Roll / rättighet | Får |
-|------------------|-----|
-| `owner`          | Allt som en reporter får, och dessutom godkänna/blockera paket, versioner och namespaces. |
-| `reporter`       | Se och filtrera beroenden, projekt och historik. |
-| administratör    | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Skild från rollen: en administratör som är reporter fattar inga beslut. `root`-kontot som skapas vid första start är alltid administratör. |
+| Roll | Får |
+|------|-----|
+| `security` | Tillåta och blockera paket, versioner och namespaces, och importera beslut. Får notiser om beroenden och sårbarheter. |
+| `license` | Godkänna och förbjuda licenser, globalt eller per projekt *(licenspolicyn kommer i 1.0)*. |
+| `admin` | Hantera användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut. |
+| `read` | Se och filtrera allt: beroenden, projekt och historik. Ändrar inget. |
 
-Från version 1.0 blir rollerna **security** (i dag owner), **license** (godkänner licenser), **read** (i dag
-reporter) och **admin**, och de kan kombineras. Se [användarhandboken](docs/user-guide.md).
+Rollerna kan kombineras: den som finns i både security- och license-gruppen får göra båda. Alla inloggade kan läsa.
+`owner` och `reporter`, namnen före 1.0, fungerar fortfarande som security och read fram till 2.0.
+`root`-kontot som skapas vid första start har alla roller.
 
-Användare kan logga in med **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Rollen kommer från
+Användare kan logga in med **single sign-on** (OpenID Connect: Keycloak, Entra ID, Okta, ...). Rollerna kommer från
 deras grupper, via *gruppkopplingar* som administratörer sätter upp på sidan Admin, som i GitLab. Grupper kan
 synkas från **Keycloak** eller **Active Directory** (även nästlade grupper), och den som lämnar grupperna spärras.
 Se [docs/sso.md](docs/sso.md).
 
-Owners får **notiser** om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut. De går till
-Slack, Microsoft Teams, e-post eller en signerad webhook, och varje owner kan också få dem via e-post. Se
+Säkerhetspersonalen får **notiser** om nya beroenden, projekt som blir blockerade, nya sårbarheter och beslut. De
+går till Slack, Microsoft Teams, e-post eller en signerad webhook, och var och en med security-rollen kan också få
+dem via e-post. Se
 [docs/notifications.md](docs/notifications.md).
 
 ## API
@@ -429,7 +432,7 @@ docker compose up -d
 ```
 
 Avbildningar publiceras som `ghcr.io/m1su-consulting/sbominator:<version>` (`latest` är den senaste releasen,
-`edge` följer `main`). Första starten skapar ett **root**-konto (owner och administratör) som alltid kan logga in.
+`edge` följer `main`). Första starten skapar ett **root**-konto (alla roller) som alltid kan logga in.
 Se guiden.
 
 Lokalt (Python 3.11+, PostgreSQL 14+):
@@ -445,8 +448,8 @@ python -m sbominator.cli create-api-key "local testing"          # lägg till --
 uvicorn sbominator.main:app --reload
 ```
 
-`python scripts/demo_data.py` fyller en tom utvecklingsdatabas med demoanvändare (`owner`/`owner-demo-1234`,
-`reporter`/`reporter-demo-1234`), en API-nyckel och några projekt.
+`python scripts/demo_data.py` fyller en tom utvecklingsdatabas med demoanvändare (`security`/`security-demo-1234`,
+`reader`/`reader-demo-1234`), en API-nyckel och några projekt.
 
 ### Konfiguration
 

@@ -28,7 +28,7 @@ to every package under it that has no decision of its own; the most specific rul
   </div>
 </div>
 
-{% if path and user.role == Role.owner %}
+{% if path and user.has(Role.security) %}
 <div class="card">
   <h2>Rule for everything under <span class="mono">{{ path }}</span></h2>
   <p class="muted">Packages with their own decision, version rules or ranges are not affected. New packages that show up under

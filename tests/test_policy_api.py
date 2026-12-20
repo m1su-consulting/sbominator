@@ -60,7 +60,7 @@ def test_import_rejects_versioned_package(client, session):
 
 
 def test_ui_import(client, session):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     doc = json.dumps({"packages": [{"package": "pkg:npm/left-pad", "status": "blocked"}]}).encode()
     r = client.post("/admin/policy", data={"csrf": csrf}, files={"file": ("p.json", doc)})

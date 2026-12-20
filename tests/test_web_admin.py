@@ -6,7 +6,7 @@ from tests.conftest import fixture, login, make_user
 
 def _setup(client, session, api_key):
     client.post("/api/v1/sbom?project=acme/app", content=fixture("cyclonedx.json"), headers={"X-API-Key": api_key})
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     return login(client, "olle")
 
 
@@ -45,10 +45,10 @@ def test_project_pages_and_filters(client, session, api_key):
 def test_admin_users_and_keys(client, session, api_key):
     csrf = _setup(client, session, api_key)
     r = client.post("/admin/users", data={"csrf": csrf, "username": "rita", "password": "a-long-password",
-                                          "role": "reporter", "display_name": "Rita"})
-    assert "Created reporter rita" in r.text
+                                          "roles": ["read"], "display_name": "Rita"})
+    assert "Created rita (read)" in r.text
     assert "already exists" in client.post("/admin/users", data={
-        "csrf": csrf, "username": "rita", "password": "a-long-password", "role": "reporter"}).text
+        "csrf": csrf, "username": "rita", "password": "a-long-password", "roles": ["read"]}).text
     rita = session.scalars(select(User).where(User.username == "rita")).one()
     assert "rita deactivated" in client.post(f"/admin/users/{rita.id}/toggle", data={"csrf": csrf}).text
     me = session.scalars(select(User).where(User.username == "olle")).one()
@@ -63,7 +63,7 @@ def test_admin_users_and_keys(client, session, api_key):
 
 
 def test_logout_and_login_redirect(client, session):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     assert client.get("/login", follow_redirects=False).status_code == 303
     r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)

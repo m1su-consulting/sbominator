@@ -19,7 +19,7 @@ from sbominator.models import (
 from sbominator.services import namespaces as ns
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
-from sbominator.web.common import CSRF, CurrentUser, Owner, _audit, _qs, back, render
+from sbominator.web.common import CSRF, CurrentUser, Security, _audit, _qs, back, render
 from sbominator.web.packages import _set_package_status
 
 router = APIRouter(include_in_schema=False)
@@ -99,7 +99,7 @@ def tree(request: Request, session: DB, user: CurrentUser, type: str = "", path:
 
 @router.post("/tree/rule", dependencies=[CSRF])
 def tree_rule(
-    request: Request, session: DB, user: Owner,
+    request: Request, session: DB, user: Security,
     type: Annotated[str, Form()], path: Annotated[str, Form()], action: Annotated[str, Form()],
     note: Annotated[str, Form()] = "",
 ):
@@ -133,7 +133,7 @@ def tree_rule(
 
 @router.post("/tree/internal", dependencies=[CSRF])
 def tree_internal(
-    request: Request, session: DB, user: Owner,
+    request: Request, session: DB, user: Security,
     type: Annotated[str, Form()], path: Annotated[str, Form()], internal: Annotated[str, Form()],
 ):
     try:
@@ -179,7 +179,7 @@ def rules_page(request: Request, session: DB, user: CurrentUser):
 
 
 @router.get("/rules/suggest")
-def rules_suggest(session: DB, user: Owner, type: str = "", scope: str = "package", q: str = ""):
+def rules_suggest(session: DB, user: Security, type: str = "", scope: str = "package", q: str = ""):
     """Suggestions for the Rules form: namespaces or packages already seen, as JSON."""
     from fastapi.responses import JSONResponse
 
@@ -190,7 +190,7 @@ def rules_suggest(session: DB, user: Owner, type: str = "", scope: str = "packag
 
 @router.post("/rules", dependencies=[CSRF])
 def rules_add(
-    request: Request, session: DB, user: Owner,
+    request: Request, session: DB, user: Security,
     type: Annotated[str, Form()], scope: Annotated[str, Form()], value: Annotated[str, Form()],
     action: Annotated[str, Form()], note: Annotated[str, Form()] = "", versions: Annotated[str, Form()] = "",
 ):
@@ -256,7 +256,7 @@ def rules_add(
 
 
 @router.post("/rules/namespace/{rule_id}/delete", dependencies=[CSRF])
-def rules_delete_namespace(request: Request, session: DB, user: Owner, rule_id: int):
+def rules_delete_namespace(request: Request, session: DB, user: Security, rule_id: int):
     rule = session.get(NamespaceRule, rule_id)
     if rule is None:
         raise HTTPException(404)
@@ -268,7 +268,7 @@ def rules_delete_namespace(request: Request, session: DB, user: Owner, rule_id: 
 
 
 @router.post("/rules/package/{package_id}/reset", dependencies=[CSRF])
-def rules_reset_package(request: Request, session: DB, user: Owner, package_id: int):
+def rules_reset_package(request: Request, session: DB, user: Security, package_id: int):
     pkg = session.get(Package, package_id)
     if pkg is None:
         raise HTTPException(404)

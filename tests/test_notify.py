@@ -121,7 +121,7 @@ def test_check_only_stores_no_events(client, session, api_key):
 
 def test_decisions_and_admin_changes_come_from_the_audit_log(client, session, api_key):
     submit(client, api_key)
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     pkg = session.scalars(select(Package)).first()
     client.post(f"/packages/{pkg.id}", data={"csrf": csrf, "action": "blocked", "note": "bad"})
@@ -250,7 +250,7 @@ def test_prune_keeps_recent_events(session):
 
 # ------------------------------------------------------------------ admin UI
 def test_admin_creates_tests_pauses_and_removes_rules(client, session, receiver):
-    make_user(session, "root", Role.owner)
+    make_user(session, "root", Role.security)
     csrf = login(client, "root")
     r = client.post("/admin/notifications", data={
         "csrf": csrf, "name": "Security team", "channel": "webhook", "target": "https://hooks.example.com/x",
@@ -271,7 +271,7 @@ def test_admin_creates_tests_pauses_and_removes_rules(client, session, receiver)
 
 
 def test_admin_rule_validation(client, session):
-    make_user(session, "root", Role.owner)
+    make_user(session, "root", Role.security)
     csrf = login(client, "root")
     base = {"csrf": csrf, "name": "x", "channel": "slack", "target": "https://hooks.slack.com/x",
             "kinds": ["new_dependencies"]}
@@ -285,7 +285,7 @@ def test_admin_rule_validation(client, session):
 
 
 def test_reporters_and_non_admins_cannot_manage_rules(client, session):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     csrf = login(client, "rita")
     assert client.post("/admin/notifications", data={"csrf": csrf, "name": "x", "channel": "slack",
                                                      "target": "https://x", "kinds": ["admin"]}).status_code == 403
@@ -293,7 +293,7 @@ def test_reporters_and_non_admins_cannot_manage_rules(client, session):
 
 # ------------------------------------------------------------------ owners' own email
 def test_owner_turns_on_email_for_themselves(client, session, api_key, smtp):
-    make_user(session, "olle", Role.owner, admin=False)
+    make_user(session, "olle", Role.security, admin=False)
     csrf = login(client, "olle")
     page = client.get("/account").text
     assert "Email notifications" in page and "Administration" not in page
@@ -311,19 +311,19 @@ def test_owner_turns_on_email_for_themselves(client, session, api_key, smtp):
 
 
 def test_reporters_get_no_notifications(client, session):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     csrf = login(client, "rita")
     assert "Email notifications" not in client.get("/account").text
     r = client.post("/account/notifications", data={"csrf": csrf, "enabled": "1", "email": "r@example.com",
                                                     "kinds": ["new_dependencies"]})
-    assert "for owners" in r.text and session.scalars(select(NotificationRule)).first() is None
+    assert "for the security role" in r.text and session.scalars(select(NotificationRule)).first() is None
 
 
 def test_owner_who_loses_the_role_stops_getting_email(client, session, api_key, smtp):
-    u = make_user(session, "olle", Role.owner)
+    u = make_user(session, "olle", Role.security)
     u.email = "olle@example.com"
     session.add(NotificationRule(name="olle", channel="email", user_id=u.id, kinds=["new_dependencies"]))
-    u.role = Role.reporter
+    u.roles = ["admin", "read"]
     session.commit()
     submit(client, api_key)
     assert notify.dispatch(session)["sent"] == 0 and smtp.sent == []

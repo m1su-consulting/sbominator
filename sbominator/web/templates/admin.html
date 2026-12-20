@@ -2,7 +2,7 @@
 {% block title %}Admin{% endblock %}
 {% block content %}
 <h1>Admin</h1>
-<p class="sub">Administrators manage access, keys and settings. Owners decide on dependencies. Reporters can view and filter everything.</p>
+<p class="sub">Roles combine: <b>security</b> allows and blocks dependencies, <b>license</b> approves licences, <b>admin</b> manages access, keys and settings, and everyone signed in can read everything.</p>
 
 {% if new_key %}
 <div class="card">
@@ -20,8 +20,9 @@
       <input type="text" name="username" placeholder="Username" required>
       <input type="text" name="display_name" placeholder="Display name">
       <input type="password" name="password" placeholder="Password (min 12 characters)" minlength="12" required>
-      <select name="role"><option value="reporter">Reporter</option><option value="owner">Owner</option></select>
-      <label class="check"><input type="checkbox" name="is_admin" value="1"> Administrator</label>
+      <fieldset class="roles"><legend>Roles</legend>
+        {% for r in Role %}<label class="check"><input type="checkbox" name="roles" value="{{ r.value }}"{% if r.value == 'read' %} checked{% endif %}> {{ r.value }} <span class="muted">{{ role_help[r.value] }}</span></label>{% endfor %}
+      </fieldset>
       <button class="primary">Create user</button>
     </form>
   </div>
@@ -48,14 +49,12 @@
     {% if settings.group_sync %}<dt>Last sync</dt><dd>{{ last_sync|ago if last_sync else 'not yet' }}</dd>{% endif %}
     {% if settings.sso_admin_groups %}<dt>Always administrators</dt><dd class="mono">{{ settings.sso_admin_groups }}</dd>{% endif %}
   </dl>
-  <p class="muted">Members of a linked group get its role. With several links the highest role wins, and an admin link adds administrator rights. People in no linked group cannot sign in with SSO{% if settings.group_sync %}, and synced users who leave every linked group or are disabled in the directory are blocked until they are back{% endif %}. Use the group's name, a Keycloak path such as <span class="mono">/security/owners</span>, an AD group CN, or an Entra ID group object id.</p>
+  <p class="muted">Members of a linked group get its role. Someone in several linked groups gets every role they link to, so a person in both the security and the license group can do both. People in no linked group cannot sign in with SSO{% if settings.group_sync %}, and synced users who leave every linked group or are disabled in the directory are blocked until they are back{% endif %}. Use the group's name, a Keycloak path such as <span class="mono">/security/owners</span>, an AD group CN, or an Entra ID group object id.</p>
   <form method="post" action="/admin/group-links" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="text" name="group_name" placeholder="Group, e.g. sbominator-owners" required maxlength="500" style="flex:1">
+    <input type="text" name="group_name" placeholder="Group, e.g. sbominator-security" required maxlength="500" style="flex:1">
     <select name="role" aria-label="Role">
-      <option value="reporter">Reporter (view)</option>
-      <option value="owner">Owner (decide on dependencies)</option>
-      <option value="admin">Admin (users, links, keys, settings)</option>
+      {% for r in Role %}<option value="{{ r.value }}"{% if r.value == 'read' %} selected{% endif %}>{{ r.value }} ({{ role_help[r.value] }})</option>{% endfor %}
     </select>
     <button class="primary">Add link</button>
   </form>
@@ -77,7 +76,7 @@
 
 <div class="card">
   <h2>Notifications</h2>
-  <p class="muted">Send events to a shared channel: the security team's Slack or Teams channel, an email list, or a webhook (for example into a ticket system). Owners can also turn on email for themselves under Account{% if personal_rules %} ({{ personal_rules }} do){% endif %}. Events that happen together are sent as one message.{% if not settings.public_url %} Set SBOMINATOR_PUBLIC_URL to get links in the messages.{% endif %}</p>
+  <p class="muted">Send events to a shared channel: the security team's Slack or Teams channel, an email list, or a webhook (for example into a ticket system). People with the security role can also turn on email for themselves under Account{% if personal_rules %} ({{ personal_rules }} do){% endif %}. Events that happen together are sent as one message.{% if not settings.public_url %} Set SBOMINATOR_PUBLIC_URL to get links in the messages.{% endif %}</p>
   {% if new_secret %}
   <div class="keybox">Signing secret for "{{ new_secret.name }}": {{ new_secret.secret }}</div>
   <p class="muted">Webhook requests carry <span class="mono">X-SBOMinator-Signature: sha256=HMAC(secret, body)</span>. Copy the secret now; it is not shown again.</p>
@@ -133,7 +132,7 @@
     <dt>Source</dt><dd>{% if not settings.osv_enabled %}turned off (SBOMINATOR_OSV_ENABLED=false){% elif settings.osv_source == 'local' %}local copy of the <a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> database, no network needed{% else %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> API, refreshed every {{ settings.osv_max_age_hours }} h{% endif %}</dd>
     <dt>Automatic blocking</dt><dd>{% if settings.block_on_severity or settings.block_on_cvss is not none %}versions are blocked with a vulnerability that is {% if settings.block_on_severity %}<span class="sev sev-{{ settings.block_on_severity|upper }}">{{ settings.block_on_severity|upper }}</span> or worse{% endif %}{% if settings.block_on_severity and settings.block_on_cvss is not none %}, or {% endif %}{% if settings.block_on_cvss is not none %}CVSS {{ '%.1f'|format(settings.block_on_cvss) }} or higher{% endif %}{% else %}off, vulnerabilities are only reported (set SBOMINATOR_BLOCK_ON_SEVERITY or SBOMINATOR_BLOCK_ON_CVSS to turn it on){% endif %}</dd>
   </dl>
-  <p class="muted">An owner can still allow a specific vulnerable version with a version rule on the package page.</p>
+  <p class="muted">The security role can still allow a specific vulnerable version with a version rule on the package page.</p>
   {% if settings.osv_source == 'local' or osv_imports %}
   <h3>Local OSV database</h3>
   {% if osv_imports %}
@@ -160,27 +159,27 @@
     <a class="btn" href="/api/v1/policy">Download export</a>
     <a class="btn" href="/api/v1/policy?include_unreviewed=true">Export including unreviewed</a>
   </div>
-  {% if user.role == Role.owner %}
+  {% if user.has(Role.security) %}
   <form method="post" action="/admin/policy" enctype="multipart/form-data" class="inline" style="margin-top:14px">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="file" name="file" accept="application/json,.json" required>
     <label class="check"><input type="checkbox" name="dry_run" value="1" checked> Dry run first</label>
     <button class="primary">Import</button>
   </form>
-  {% else %}<p class="muted">Importing changes decisions, so it needs the owner role.</p>{% endif %}
+  {% else %}<p class="muted">Importing changes decisions, so it needs the security role.</p>{% endif %}
 </div>
 
 <div class="card flush">
   <h2>Users</h2>
   <table>
-    <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Sign-in</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Username</th><th>Name</th><th>Roles</th><th>Sign-in</th><th>Status</th><th></th></tr></thead>
     <tbody>
     {% for u in users %}
       <tr><td class="mono">{{ u.username }}</td><td>{{ u.display_name }}{% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
-        <td><span class="badge b-muted">{{ u.role.value }}</span>{% if u.is_admin %} <span class="badge b-new">admin</span>{% endif %}</td>
+        <td>{% if u.is_sso or u.id == user.id or (u.username == 'root' and not u.is_sso) %}{% for r in u.roles %}<span class="badge {{ 'b-new' if r == 'admin' else 'b-muted' }}">{{ r }}</span> {% endfor %}{% else %}<form method="post" action="/admin/users/{{ u.id }}/roles" class="row-actions roles-inline"><input type="hidden" name="csrf" value="{{ csrf }}">{% for r in Role %}<label class="check"><input type="checkbox" name="roles" value="{{ r.value }}"{% if u.has(r) %} checked{% endif %}> {{ r.value }}</label>{% endfor %}<button class="small">Save</button></form>{% endif %}</td>
         <td class="muted">{{ 'SSO' if u.is_sso else 'password' }}{% if u.last_login_at %}, {{ u.last_login_at|ago }}{% endif %}</td>
         <td>{% if not u.is_active %}deactivated{% elif u.sync_blocked %}<span class="badge b-blocked">blocked by group sync</span>{% else %}active{% endif %}</td>
-        <td>{% if u.id != user.id %}<div class="row-actions">{% if not u.is_sso %}<form method="post" action="/admin/users/{{ u.id }}/admin"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Remove admin' if u.is_admin else 'Make admin' }}</button></form>{% endif %}<form method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Deactivate' if u.is_active else 'Activate' }}</button></form></div>{% endif %}</td></tr>
+        <td>{% if u.id != user.id %}<div class="row-actions"><form method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Deactivate' if u.is_active else 'Activate' }}</button></form></div>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

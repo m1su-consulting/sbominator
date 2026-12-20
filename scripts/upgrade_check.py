@@ -27,6 +27,7 @@ from sbominator.main import create_app  # noqa: E402
 
 PROJECT = "acme/payments/api"
 OWNER, OWNER_PASSWORD = "olivia", "upgrade-check-password-1"
+REPORTER, REPORTER_PASSWORD = "rami", "upgrade-check-password-2"
 SBOM = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
     {"type": "library", "name": n, "purl": p} for n, p in [
         ("lodash", "pkg:npm/lodash@4.17.20"),
@@ -72,6 +73,7 @@ def decisions(c: TestClient, key: str) -> dict:
 
 def seed(path: str) -> None:
     cli("create-user", OWNER, "--role", "owner", "--password", OWNER_PASSWORD)
+    cli("create-user", REPORTER, "--role", "reporter", "--password", REPORTER_PASSWORD)
     key = re.search(r"sbom_[A-Za-z0-9_-]+", cli("create-api-key", "upgrade-check", "--scope", "admin")).group(0)
     c = client()
     r = c.post("/api/v1/policy", json=POLICY, headers={"X-API-Key": key})
@@ -98,7 +100,20 @@ def verify(path: str) -> None:
     assert r.status_code in (302, 303) and r.headers["location"] == "/", (r.status_code, r.text[:300])
     page = c.get("/packages")
     assert page.status_code == 200 and "left-pad" in page.text, page.status_code  # the UI is not a stable surface
-    print(f"Verified: {now}, {len(new)} decisions kept, {OWNER} can sign in")
+    # Everyone keeps the rights they had (FR-35): the owner still decides and administers, the reporter only looks.
+    assert can(OWNER, OWNER_PASSWORD) == {"admin": True, "decide": True}
+    assert can(REPORTER, REPORTER_PASSWORD) == {"admin": False, "decide": False}
+    print(f"Verified: {now}, {len(new)} decisions kept, {OWNER} and {REPORTER} keep their rights")
+
+
+def can(username: str, password: str) -> dict:
+    """What a user may do after the upgrade, found by trying (403 means no)."""
+    c = client()
+    r = c.post("/login", data={"username": username, "password": password, "next": "/"}, follow_redirects=False)
+    assert r.status_code in (302, 303), (username, r.status_code)
+    csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/").text).group(1)
+    decide = c.post("/packages/review", data={"csrf": csrf, "action": "allowed"}, follow_redirects=False)
+    return {"admin": c.get("/admin").status_code == 200, "decide": decide.status_code != 403}
 
 
 if __name__ == "__main__":

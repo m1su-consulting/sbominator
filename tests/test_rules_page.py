@@ -24,7 +24,7 @@ def _seed(client, api_key):
 
 
 def test_namespace_block_shows_on_every_package_under_it(client, session, api_key):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     _seed(client, api_key)
     csrf = login(client, "olle")
     r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "namespace", "value": "ch",
@@ -45,7 +45,7 @@ def test_namespace_block_shows_on_every_package_under_it(client, session, api_ke
 
 
 def test_live_filter_returns_only_the_results(client, session, api_key):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     _seed(client, api_key)
     login(client, "rita")
     part = client.get("/packages?q=slf4j", headers={"X-Partial": "1"}).text
@@ -54,7 +54,7 @@ def test_live_filter_returns_only_the_results(client, session, api_key):
 
 
 def test_block_a_package_before_it_is_seen_and_remove_rules(client, session, api_key):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     r = client.post("/rules", data={"csrf": csrf, "type": "npm", "scope": "package", "value": "event-stream",
                                     "action": "blocked", "note": "compromised"})
@@ -74,7 +74,7 @@ def test_block_a_package_before_it_is_seen_and_remove_rules(client, session, api
 
 
 def test_reporters_see_rules_but_cannot_change_them(client, session, api_key):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     csrf = login(client, "rita")
     page = client.get("/rules").text
     assert "Namespace rules" in page and "Block or allow" not in page
@@ -83,7 +83,7 @@ def test_reporters_see_rules_but_cannot_change_them(client, session, api_key):
 
 
 def test_version_ranges_from_the_rules_page(client, session, api_key):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
                                     "value": "org.apache.logging.log4j/log4j-core", "versions": "<2.17.1",
@@ -119,7 +119,7 @@ def test_rules_form_suggests_what_is_in_the_database(client, session, api_key):
     client.post("/api/v1/sbom?project=acme/web", headers={"X-API-Key": api_key}, content=json.dumps(
         {"bomFormat": "CycloneDX", "specVersion": "1.6", "components": [
             {"type": "library", "name": "ui-kit", "purl": "pkg:npm/%40acme/ui-kit@1.0.0"}]}))
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     login(client, "olle")
 
     def suggest(type_, scope, q):
@@ -142,6 +142,6 @@ def test_rules_form_suggests_what_is_in_the_database(client, session, api_key):
 
 def test_only_owners_get_rule_suggestions(client, session, api_key):
     _seed(client, api_key)
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     login(client, "rita")
     assert client.get("/rules/suggest", params={"type": "maven", "q": "qos"}).status_code == 403

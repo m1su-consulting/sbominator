@@ -9,9 +9,9 @@ license-rollernas arbete, som beskrivs i [användarhandboken](user-guide.md).
 Installation, konfiguration, uppgradering och säkerhetskopiering finns i [install.md](install.md). Den här
 handboken tar upp det du gör när systemet väl är igång, mest på sidan **Admin**.
 
-> **Roller i 0.9 och 1.0.** I 0.9 är rollerna `owner` och `reporter`, och administratör är en separat flagga
-> (**Make admin** på sidan Admin). Från 1.0 är rollerna **admin**, **security**, **license** och **read**, och de
-> kan kombineras. Uppgraderingen gör owners till security, reporters till read, och behåller administratörerna.
+> **Från 0.9.** Före 1.0 hette rollerna `owner` och `reporter`, och administratör var en separat flagga.
+> Uppgraderingen gör owners till security, reporters till read och administratörerna till admin, så alla behåller
+> samma rättigheter. De gamla namnen fungerar i gruppkopplingar och på kommandoraden fram till 2.0.
 
 ## 1. Komma in första gången
 
@@ -50,7 +50,9 @@ direkt. Utan synk uppdateras rollerna vid varje inloggning.
 
 ### Lokala användare
 
-Utan single sign-on lägger du till användare under **Admin → Add user**. **Deactivate** hindrar en person från att
+Utan single sign-on lägger du till användare under **Admin → Add user** och kryssar i deras roller. Rollerna ändras
+i listan **Users**; för SSO-användare följer de grupperna. Du kan inte ta bort din egen admin-roll, och `root` har
+alltid alla roller. **Deactivate** hindrar en person från att
 logga in. Användare byter sitt eget lösenord under **Account**; återställ ett glömt lösenord med
 `python -m sbominator.cli set-password <användare>`.
 

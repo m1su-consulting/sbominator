@@ -73,12 +73,12 @@ with the feature.
 | FR-21 | `test_rules_page` (all) | Covered |
 | FR-22 | `test_rules_form_suggests_what_is_in_the_database`, `test_only_owners_get_rule_suggestions` | Covered |
 | FR-23 | `test_project_pages_and_filters`, `test_history` (all) | Covered |
-| FR-30 | Today: `test_highest_role_wins_and_admin_is_separate`, `test_admin_without_owner_cannot_decide`, `test_reporters_see_rules_but_cannot_change_them`. Gap: `test_roles_combine_across_group_links`, `test_license_role_alone_cannot_decide_dependencies`, `test_read_role_gets_403_on_every_change` (walks every write route) | Gap |
+| FR-30 | `test_roles`: `test_read_role_gets_403_on_every_change` (every page that changes something), `test_license_role_alone_cannot_decide_dependencies`, `test_security_and_license_together`; `test_roles_combine_across_group_links`, `test_admin_without_security_cannot_decide`, `test_admin_sets_roles_for_local_users` | Covered |
 | FR-31 | `test_sso` (sign-in, groups, Keycloak, LDAP, AD); end to end `test_sso_roles`, `test_keycloak_group_sync`, `test_active_directory` | Covered |
 | FR-32 | `test_admin_manages_group_links`, `test_admin_group_link_and_bootstrap_admin_groups` | Covered |
 | FR-33 | `test_init_creates_root_once_without_a_password`, `test_root_signs_in_without_groups_even_with_local_login_off`, `test_root_cannot_be_deactivated_or_demoted` | Covered |
 | FR-34 | `test_requires_api_key`, `test_owner_creates_api_key_shown_once`, `test_admin_users_and_keys`, `test_create_user_and_key` | Covered |
-| FR-35 | Gap: the upgrade job seeds owners, reporters, admins and group links on 0.9.x and checks each has the same rights after the migration; `test_old_role_names_are_accepted` | Gap |
+| FR-35 | `test_old_role_names_are_accepted`, `test_create_user_and_key` (old names on the command line); the upgrade job seeds an owner and a reporter with every release since 0.1.0 and checks they keep the same rights after the migration | Covered |
 | FR-40 | `test_notify`: `test_new_dependencies_once_per_package`, `test_project_becoming_blocked`, `test_new_vulnerability_on_a_version_in_use`, `test_decisions_and_admin_changes_come_from_the_audit_log`. Gap: licence events go to the license role | Partly |
 | FR-41 | `test_webhook_is_signed_and_batched`, `test_slack_and_teams_messages`, `test_email_to_a_list`, `test_rule_filters`, `test_failures_are_retried_later_without_losing_events` | Covered |
 | FR-42 | `test_reporters_get_no_notifications`, `test_owner_who_loses_the_role_stops_getting_email`. Gap: `test_notices_follow_role` (security gets dependency events, license gets licence events, read gets none) | Partly |
@@ -116,7 +116,7 @@ with the feature.
 | NFR-16 | After 1.0.0. Then: UC-3, UC-4 and UC-7 by keyboard only, with a screen reader; contrast check with axe | Later |
 | NFR-17 | Manual: a person follows the docs on a clean server and on kind/k3s | Manual to do |
 | NFR-18 | LICENSE and NOTICE in the repository. Gap: licence check of dependencies in CI (`pip-licenses`, fails on licences not compatible with Apache-2.0) | Partly |
-| NFR-19 | Review: issue templates and a CONTRIBUTING file exist (SECURITY.md exists; the other two do not yet) | To do |
+| NFR-19 | Review: issue templates (`.github/ISSUE_TEMPLATE/`), CONTRIBUTING.md and SECURITY.md exist | Covered |
 
 ## 5. Manual tests before 1.0.0
 

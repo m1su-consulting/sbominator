@@ -16,13 +16,13 @@ def test_redirects_to_login(client):
 
 
 def test_wrong_password(client, session):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     r = client.post("/login", data={"username": "rita", "password": "wrong"})
     assert "Wrong username or password" in r.text
 
 
 def test_reporter_can_view_and_filter_but_not_decide(client, session, api_key):
-    make_user(session, "rita", Role.reporter)
+    make_user(session, "rita", Role.read)
     _seed(client, api_key)
     csrf = login(client, "rita")
     page = client.get("/packages?project=acme/").text
@@ -37,7 +37,7 @@ def test_reporter_can_view_and_filter_but_not_decide(client, session, api_key):
 
 
 def test_owner_bulk_block_and_audit(client, session, api_key):
-    owner = make_user(session, "olle", Role.owner)
+    owner = make_user(session, "olle", Role.security)
     _seed(client, api_key)
     csrf = login(client, "olle")
     ids = [p.id for p in session.scalars(select(Package).where(Package.purl_type == "pypi"))]
@@ -56,7 +56,7 @@ def test_owner_bulk_block_and_audit(client, session, api_key):
 
 
 def test_csrf_required(client, session, api_key):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     _seed(client, api_key)
     login(client, "olle")
     r = client.post("/packages/review", data={"csrf": "bad", "action": "allowed", "ids": [1]})
@@ -64,7 +64,7 @@ def test_csrf_required(client, session, api_key):
 
 
 def test_owner_creates_api_key_shown_once(client, session):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     page = client.post("/admin/keys", data={"csrf": csrf, "name": "gha"}).text
     assert "sbom_" in page and "Copy it now" in page
@@ -72,7 +72,7 @@ def test_owner_creates_api_key_shown_once(client, session):
 
 
 def test_redirects_stay_on_this_site(client, session, api_key):
-    make_user(session, "olle", Role.owner)
+    make_user(session, "olle", Role.security)
     _seed(client, api_key)
     csrf = login(client, "olle")
     for evil in ["https://evil.example/", "//evil.example/", "/\\evil.example/", "evil"]:

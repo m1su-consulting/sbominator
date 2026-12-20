@@ -3,7 +3,7 @@
 {% block title %}Overview{% endblock %}
 {% block content %}
 <h1>Overview</h1>
-<p class="sub">Unknown dependencies are allowed until someone blocks them. New ones are highlighted until an owner reviews them.</p>
+<p class="sub">Unknown dependencies are allowed until someone blocks them. New ones are highlighted until someone with the security role reviews them.</p>
 <div class="grid stats">
   <a class="card stat new" href="/packages?new=1"><div class="n">{{ new_count }}</div><div class="l">New, awaiting review</div></a>
   <a class="card stat bad" href="/packages?status=blocked"><div class="n">{{ blocked_pkgs }}</div><div class="l">Blocked packages</div></a>

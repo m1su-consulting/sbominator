@@ -9,9 +9,9 @@ that is the security and license roles' work, described in the [user guide](user
 Installing, configuring, upgrading and backing up are in [install.md](install.md). This guide covers what you do
 once the system runs, mostly on the **Admin** page.
 
-> **Roles in 0.9 and 1.0.** In 0.9 the roles are `owner` and `reporter`, and administrator is a separate flag
-> (**Make admin** on the Admin page). From 1.0 the roles are **admin**, **security**, **license** and **read**, and
-> can be combined. The upgrade turns owners into security, reporters into read, and keeps administrators.
+> **From 0.9.** Before 1.0 the roles were called `owner` and `reporter`, and administrator was a separate flag.
+> The upgrade turns owners into security, reporters into read and administrators into admin, so everyone keeps
+> the same rights. The old names work in group links and on the command line until 2.0.
 
 ## 1. Getting in the first time
 
@@ -48,7 +48,9 @@ runs it at once. Without sync, roles are updated at each sign-in.
 
 ### Local users
 
-Without single sign-on, add people under **Admin → Add user**. **Deactivate** stops a person from signing in. People change their own password under **Account**; reset a forgotten one with
+Without single sign-on, add people under **Admin → Add user** and tick their roles. Change roles in the
+**Users** list; for SSO users they follow their groups. You cannot remove your own admin role, and `root` always
+has every role. **Deactivate** stops a person from signing in. People change their own password under **Account**; reset a forgotten one with
 `python -m sbominator.cli set-password <user>`.
 
 ## 3. API keys for builds
