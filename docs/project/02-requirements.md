@@ -10,7 +10,7 @@
 This specification turns the order into requirements that can be tested. Each requirement has an ID, a
 priority, an acceptance criterion and its status in version 0.9.4, so the remaining work is visible.
 
-- **Priority:** *Must* is needed for version 1.0.0. *Should* is wanted for 1.0.0, but does not stop the release.
+- **Priority:** *Must* is needed for version 1.0.0. *Should* is wanted for 1.0.0, but does not stop the release. *Later* comes after 1.0.0, as a feature request.
   *Could* comes later.
 - **Status in 0.9.4:** *Met*, *Partly* or *Not met*. The test plan (step 5) links each requirement to the tests
   that prove it.
@@ -124,10 +124,10 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | FR-60 | The licence of each dependency is read from the SBOM and shown. | A component with an SPDX licence ID or expression shows it in the UI and the API. | Must | Not met |
 | FR-61 | A licence policy, on its own Licences page, lists the approved licences. It can be turned on, and is off by default. With it on, a licence is approved only when someone has approved it, the opposite of dependencies: an unverified licence blocks. | With the policy off, the verdict is unchanged. With it on, a licence nobody has approved blocks the build, and the reason names it. Each licence in an expression is judged on its own: `MIT OR GPL-3.0` passes only if both are approved. | Must | Not met |
 | FR-64 | The license role approves licences either for all projects or only for some, by project path. A licence can also be withdrawn for a project path where it is approved more widely. | With `MIT` approved for all and `GPL-3.0-only` approved only for `acme/tools/`, a GPL dependency passes in `acme/tools/cli` and is blocked in `acme/shop`. | Must | Not met |
-| FR-65 | Before the policy is turned on, the license role sees which licences are in use, in which projects, and which builds would be blocked. | The Rules page lists every licence in use with its number of packages and projects, and whether it is approved. | Should | Not met |
+| FR-65 | Before the policy is turned on, the license role sees which licences are in use, in which projects, and which builds would be blocked. | The Licences page lists every licence in use with its number of packages and projects, and whether it is approved. | Must | Not met |
 | FR-66 | Licences are stored like dependencies: per version, per project and in each SBOM's history, whether or not the policy is on. Anyone who can read can see which projects and packages use a given licence, and filter the dependency list by licence. | Searching for a licence on the Licences page lists every project and package that uses it, with the latest SBOM it came from. The history shows when a licence first appeared in a project. | Must | Not met |
-| FR-62 | A package's own decision can make an exception to the licence policy. | An allowed package with a forbidden licence is allowed, and the reason shows the exception. | Should | Not met |
-| FR-63 | Dependencies with a missing or unreadable licence are shown as *unknown licence*. With the policy on they are not approved, like any unverified licence. | A component without a licence is marked and, with the policy on, blocks unless the package has its own decision (FR-62). | Should | Not met |
+| FR-62 | With the licence policy on, no dependency decision overrides it: an allowed package or version is still blocked when its licence is not approved. An exception, such as a separate agreement by legal, is made by approving the licence, for all projects or for the projects concerned (FR-64). | An allowed package with a licence that is not approved is blocked, and the reason names the licence. | Must | Not met |
+| FR-63 | Dependencies with a missing or unreadable licence get the licence *unknown*. It is listed and approved like any other licence: not approved until the license role approves it, for all projects or by project path. | A component without a licence shows *unknown*, blocks with the policy on, and passes once *unknown* is approved for its project. | Must | Not met |
 
 ## 4. Non-functional requirements
 
@@ -137,7 +137,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | NFR-2 | Performance | It handles many builds at once. | 100 SBOMs per second on one server with 4 vCPU, without errors. | Must | Met (137/s) |
 | NFR-3 | Capacity | It handles the design target in section 1, and its limits are published. | A load test on a database of that size meets NFR-1, and the installation guide has a sizing table. | Should | Not verified |
 | NFR-4 | Performance | Registering new dependencies does not slow down the verdict. | The verdict does not wait for registration or for vulnerability lookups. | Must | Met |
-| NFR-5 | Availability | Several instances can run side by side, so one can be upgraded or fail without an outage. | Two API instances behind a load balancer give the same answers, and one can stop without errors. | Should | Partly |
+| NFR-5 | Availability | Several instances can run side by side, so one can be upgraded or fail without an outage. | Two API instances behind a load balancer give the same answers, and one can stop without errors. | Must | Partly |
 | NFR-6 | Availability | A build that cannot reach the system passes, and its log says the check was skipped. Only a verdict of blocked stops a build. | The CI examples let the build pass on a timeout, a connection error or a 5xx answer, and stop it only on a blocked verdict. | Must | Not met (the examples stop the build) |
 | NFR-7 | Environment | It runs both in Kubernetes and on a single Linux server. | Installation following the docs works in both. | Must | Partly (no Kubernetes package) |
 | NFR-8 | Environment | It runs on x86 and ARM. | The images run on amd64 and arm64. | Must | Met |
@@ -148,23 +148,28 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | NFR-13 | Operations | Upgrades keep all data, and the database is migrated automatically. | The CI upgrade test from every release since 0.1.0 passes. | Must | Met |
 | NFR-14 | Operations | Health can be checked, and errors are logged. | A health endpoint answers. Errors are logged with enough context to act on. | Must | Partly (no metrics) |
 | NFR-15 | Maintainability | Public interfaces (API, settings, command line, webhooks) change only by the stability promise. | [stability.md](../stability.md) is followed. Breaking changes come only in a new major version. | Must | Met |
-| NFR-16 | Usability | The interface is simple and readable, and works with keyboard and screen readers. | The main tasks (UC-3, UC-4, UC-7) can be done by keyboard. Contrast meets WCAG 2.1 AA. | Should | Not verified |
+| NFR-16 | Usability | The interface is simple and readable, and works with keyboard and screen readers. | The main tasks (UC-3, UC-4, UC-7) can be done by keyboard. Contrast meets WCAG 2.1 AA. | Later | Not verified. After 1.0, as a feature request (ordering party, 2026-12-20) |
 | NFR-17 | Documentation | Installation, upgrade and operation are described for Kubernetes and a single server. | The docs cover both environments step by step. | Must | Partly (single server only) |
 | NFR-18 | Licensing | Open source under Apache-2.0, with M1SU Consulting as author. | LICENSE and NOTICE are in the repository. Dependencies have compatible licences. | Must | Met |
-| NFR-19 | Maintenance | Anyone can report bugs and ask for features, and knows how. | The repository has issue templates for bugs and feature requests, and the README says how to contribute. | Should | Partly (no issue templates) |
+| NFR-19 | Maintenance | Anyone can report bugs and ask for features, and knows how. | The repository has issue templates for bugs and feature requests, and the README says how to contribute. | Must | Partly (no issue templates) |
 
 ## 5. What is left for version 1.0.0
 
 These *Must* requirements are not met yet:
 
-- **Licences:** FR-60, FR-61, FR-64 and FR-66.
+- **Licences:** FR-60 to FR-66.
+- **Availability:** NFR-5, two or more API instances side by side.
+- **Contributing:** NFR-19, issue templates and a contributing guide.
 - **Roles:** FR-30 and FR-35 (four combinable roles, with license as a new one).
 - **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
 - **Builds pass when the system is down:** NFR-6 needs the CI examples changed.
 - **Operations:** NFR-12 needs backup docs for Kubernetes and a restore test, and NFR-14 needs metrics.
 
-These *Should* requirements still need work or verification: FR-1a, FR-62, FR-63, FR-65, NFR-3, NFR-5, NFR-16 and
-NFR-19.
+These *Should* requirements still need work or verification: FR-1a and NFR-3.
+
+The ordering party went through the *Should* requirements on 2026-12-20: FR-62, FR-63, FR-65, NFR-5 and NFR-19
+became *Must*, FR-62 and FR-63 were changed (no package exceptions; *unknown* is a licence like any other), and
+NFR-16 moved to after 1.0.0.
 
 ## 6. Approval
 

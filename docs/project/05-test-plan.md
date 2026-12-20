@@ -81,8 +81,8 @@ with the feature.
 | FR-53 | `test_block_on_cvss_is_off_by_default_and_can_be_turned_on`, `test_block_on_severity_and_override` | Covered |
 | FR-60 | Gap: `test_licences_read_from_cyclonedx_and_spdx` (ID, expression, free text) | Gap |
 | FR-61 | Gap: `test_licence_policy_off_changes_nothing`, `test_unapproved_licence_blocks_and_reason_names_it`, `test_each_licence_in_an_or_expression_must_be_approved` | Gap |
-| FR-62 | Gap: `test_allowed_package_is_an_exception_to_the_licence_policy` | Gap |
-| FR-63 | Gap: `test_missing_licence_is_unknown_and_never_approved` | Gap |
+| FR-62 | Gap: `test_allowed_package_with_unapproved_licence_is_blocked`, also for an allowed exact version | Gap |
+| FR-63 | Gap: `test_missing_licence_is_unknown`, `test_unknown_licence_can_be_approved_per_project` | Gap |
 | FR-64 | Gap: `test_most_specific_licence_rule_wins`, `test_check_with_project_uses_its_licence_rules` | Gap |
 | FR-65 | Gap: `test_licence_overview_counts_packages_and_projects` | Gap |
 | FR-66 | Gap: `test_projects_using_a_licence`, `test_filter_dependencies_by_licence`, `test_history_shows_when_a_licence_appeared` | Gap |
@@ -106,7 +106,7 @@ with the feature.
 | NFR-13 | Upgrade job from every release since 0.1.0; `alembic check` | Covered |
 | NFR-14 | `/healthz` in `test_api_and_web_run_separately`. Gap: `test_metrics_endpoint` (Prometheus format, verdict counts and latency, queue length) | Partly |
 | NFR-15 | Upgrade job (public interfaces only), `test_api_specification_is_up_to_date`, `test_example_file_is_valid_and_complete` | Covered |
-| NFR-16 | Manual: UC-3, UC-4 and UC-7 by keyboard only, with a screen reader; contrast check with an automated tool (axe) | Manual to do |
+| NFR-16 | After 1.0.0. Then: UC-3, UC-4 and UC-7 by keyboard only, with a screen reader; contrast check with axe | Later |
 | NFR-17 | Manual: a person follows the docs on a clean server and on kind/k3s | Manual to do |
 | NFR-18 | LICENSE and NOTICE in the repository. Gap: licence check of dependencies in CI (`pip-licenses`, fails on licences not compatible with Apache-2.0) | Partly |
 | NFR-19 | Review: issue templates and a CONTRIBUTING file exist (SECURITY.md exists; the other two do not yet) | To do |
@@ -119,8 +119,7 @@ Each is recorded in the test report with date, version, who ran it and the resul
 2. **Kubernetes installation.** A clean kind or k3s cluster with an external PostgreSQL, following the Helm instructions. Same goal.
 3. **Offline installation.** A network with no internet. Images and OSV data come from an internal registry and Nexus. Done when a verdict and a vulnerability show.
 4. **Restore drill.** On each environment: take the nightly backup, delete the database, restore, and time it. Done when it takes under 4 hours and nothing is lost but changes since the backup.
-5. **Keyboard and screen reader.** Sign in, allow and block a package, add a namespace rule and approve a licence using only the keyboard, then again with VoiceOver or NVDA. Run axe on every page.
-6. **SSO against the organisation's own Keycloak or AD**, if available, with the admin role linking real groups.
+5. **SSO against the organisation's own Keycloak or AD**, if available, with the admin role linking real groups.
 
 ## 6. Bugs
 
@@ -147,7 +146,7 @@ New automated tests for 1.0.0, written together with the features they test:
 - **Roles:** FR-30, FR-35 and FR-42, a role walk over every write route and a role check in the upgrade job.
 - **Operations:** NFR-6 (CI examples fail open), NFR-11 (no secrets in logs), NFR-12 (backup and restore job), NFR-14 (metrics).
 - **Kubernetes:** NFR-7 (Helm on kind in CI).
-- **Load and capacity:** NFR-3 (design-size database), NFR-5 (two API instances).
+- **Load and capacity:** NFR-3 (design-size database), NFR-5 (two API instances; the login throttle and the anonymous /check limit are kept per process today and must be shared through the database).
 - **Other:** FR-1a (SPDX tag-value), NFR-18 (dependency licence check).
 
-Manual tests: section 5, items 1 to 6.
+Manual tests: section 5, items 1 to 5.

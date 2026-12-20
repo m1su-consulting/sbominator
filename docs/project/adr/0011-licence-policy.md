@@ -12,10 +12,12 @@ Licences must be shown (FR-60), and a policy of approved licences can be turned 
   each submission's history snapshot. Projects link to versions as for dependencies, so the Licences page can show
   which projects and packages use a licence, also with the policy off (FR-66).
 - Normalise them to SPDX expressions. A missing licence, or free text that can't be normalised, is shown as
-  *unknown licence*.
+  the licence `unknown`.
 - **Approved means approved by someone.** This is the opposite of dependencies: with the policy on, a licence
   nobody has approved is not approved, and blocks (FR-61). A dependency is let through until someone blocks it;
-  a licence is stopped until someone approves it. An unknown licence is never approved.
+  a licence is stopped until someone approves it.
+- A missing licence, or one that can't be read, gets the licence `unknown`. It is approved like any other
+  licence, and is not approved until someone does (FR-63).
 - The policy is a set of licence rules. Each rule approves a licence ID, or withdraws it, either for all
   projects or for one project path and everything under it (`acme/tools/` covers `acme/tools/cli`) (FR-64).
 - For a project, the most specific rule for a licence wins: a rule for `acme/tools/` beats one for `acme/`,
@@ -28,8 +30,9 @@ Licences must be shown (FR-60), and a policy of approved licences can be turned 
 - The rules are edited on the Licences page, listed by licence and project path, and exported with the other
   decisions (FR-15). Before turning the policy on, that page shows every licence in use, how many packages and
   projects use it, and whether it is approved (FR-65).
-- The policy comes third in [0006](0006-decision-precedence.md). A decision on the exact version wins, and a
-  package's own *allowed* decision wins over the policy, so an exception for one package is possible (FR-62).
+- No dependency decision overrides the policy: an allowed package or version is still blocked if its licence is not
+  approved (FR-62, decided by the ordering party 2026-12-20). An exception, such as a separate agreement made by
+  legal, is made by approving the licence for the projects concerned.
 - Off by default (`SBOMINATOR_LICENCE_POLICY=false`).
 
 ## Consequences
