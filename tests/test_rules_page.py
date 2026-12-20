@@ -112,3 +112,36 @@ def test_version_ranges_from_the_rules_page(client, session, api_key):
     rule = next(r for p in session.scalars(select(Package)) for r in p.range_rules if r.spec == "<2.17.1")
     r = client.post(f"/ranges/{rule.id}/delete?return_to=/rules", data={"csrf": csrf}, follow_redirects=False)
     assert r.headers["location"].startswith("/rules")
+
+
+def test_rules_form_suggests_what_is_in_the_database(client, session, api_key):
+    _seed(client, api_key)
+    client.post("/api/v1/sbom?project=acme/web", headers={"X-API-Key": api_key}, content=json.dumps(
+        {"bomFormat": "CycloneDX", "specVersion": "1.6", "components": [
+            {"type": "library", "name": "ui-kit", "purl": "pkg:npm/%40acme/ui-kit@1.0.0"}]}))
+    make_user(session, "olle", Role.owner)
+    login(client, "olle")
+
+    def suggest(type_, scope, q):
+        r = client.get("/rules/suggest", params={"type": type_, "scope": scope, "q": q})
+        assert r.status_code == 200
+        return r.json()
+
+    ns_ = suggest("maven", "namespace", "qos")
+    assert [s["value"] for s in ns_] == ["ch.qos", "ch.qos.logback"]
+    assert ns_[0]["label"] == "2 packages"
+    assert [s["value"] for s in suggest("maven", "package", "LOGBACK")] == [
+        "ch.qos.logback/logback-core", "ch.qos.logback/logback-classic"]
+    assert [s["value"] for s in suggest("maven", "package", "core")] == ["ch.qos.logback/logback-core"]
+    assert [s["value"] for s in suggest("npm", "namespace", "@ac")] == ["@acme"]
+    assert [s["value"] for s in suggest("npm", "package", "pad")] == ["left-pad"]
+    assert suggest("npm", "package", "logback") == []  # only the chosen type
+    assert suggest("maven", "package", "%") == []  # LIKE wildcards are plain text
+    assert suggest("maven", "package", "") == []
+
+
+def test_only_owners_get_rule_suggestions(client, session, api_key):
+    _seed(client, api_key)
+    make_user(session, "rita", Role.reporter)
+    login(client, "rita")
+    assert client.get("/rules/suggest", params={"type": "maven", "q": "qos"}).status_code == 403

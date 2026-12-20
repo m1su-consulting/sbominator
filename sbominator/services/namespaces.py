@@ -172,3 +172,51 @@ def set_internal(session: Session, purl_type: str, prefix: str, internal: bool, 
             p.origin = want
             changed += 1
     return changed
+
+
+def _like(text: str) -> str:
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def suggest(session: Session, purl_type: str, scope: str, q: str, limit: int = 15) -> list[dict]:
+    """What the Rules form suggests while someone types: namespaces (every level, e.g. ``ch.qos`` and
+    ``ch.qos.logback``) or packages already in the database that contain the text, best matches first."""
+    from collections import Counter
+    from urllib.parse import unquote
+
+    from sqlalchemy import func
+
+    q = q.strip().lower()
+    if not q:
+        return []
+    stored = q.replace("@", "%40")  # npm scopes are kept percent-encoded
+    pattern = [_like(q)] + ([_like(stored)] if stored != q else [])
+    if scope == "namespace":
+        rows = session.execute(
+            select(Package.namespace, func.count()).where(
+                Package.purl_type == purl_type, Package.namespace != "", _any_ilike(Package.namespace, pattern))
+            .group_by(Package.namespace).limit(500)).all()
+        counts: Counter[str] = Counter()
+        for namespace, n in rows:
+            segs = split(purl_type, unquote(namespace))
+            for i in range(1, len(segs) + 1):
+                prefix = join(purl_type, segs[:i])
+                if q in prefix.lower():
+                    counts[prefix] += n
+        found = [{"value": p, "label": f"{n} package{'' if n == 1 else 's'}"} for p, n in counts.items()]
+        found.sort(key=lambda s: (not s["value"].lower().startswith(q), len(s["value"]), s["value"]))
+        return found[:limit]
+    full = func.concat(Package.namespace, "/", Package.name)
+    pkgs = session.scalars(
+        select(Package).where(Package.purl_type == purl_type, _any_ilike(full, pattern))
+        .order_by(func.length(Package.name), Package.name).limit(200)).all()
+    found = [{"value": p.display_name, "label": p.status.value if p.reviewed_at else ""} for p in pkgs]
+    found.sort(key=lambda s: (not s["value"].lower().split("/")[-1].startswith(q),
+                              not s["value"].lower().startswith(q), len(s["value"]), s["value"]))
+    return found[:limit]
+
+
+def _any_ilike(column, patterns: list[str]):
+    from sqlalchemy import or_
+
+    return or_(*[column.ilike(p, escape="\\") for p in patterns])

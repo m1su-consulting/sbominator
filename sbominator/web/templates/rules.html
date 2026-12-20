@@ -23,7 +23,9 @@
       <label><input type="radio" name="scope" value="package"> One package</label>
     </fieldset>
     <label class="grow">Namespace or package
-      <input type="text" name="value" required placeholder="e.g. ch.qos.logback  or  ch.qos.logback/logback-classic  or  @acme  or  left-pad">
+      <input type="text" name="value" required autocomplete="off" list="rule-suggestions" data-suggest="/rules/suggest"
+             placeholder="e.g. ch.qos.logback  or  ch.qos.logback/logback-classic  or  @acme  or  left-pad">
+      <datalist id="rule-suggestions"></datalist>
     </label>
     <label class="versions-field">Versions <span class="muted">(only for one package)</span>
       <input type="text" name="versions" placeholder="all versions, or e.g. <2.17.1  >=2.0.0|<2.17.1  1.2.3">
