@@ -120,10 +120,11 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
 | FR-60 | The licence of each dependency is read from the SBOM and shown. | A component with an SPDX licence ID or expression shows it in the UI and the API. | Must | Not met |
-| FR-61 | A licence policy lists allowed and forbidden licences. It can be turned on, and is off by default. | With the policy off, the verdict is unchanged. With it on, a forbidden licence blocks the build and gives the reason. | Must | Not met |
-| FR-64 | A decision maker chooses which licences are allowed, either for all projects or only for some, by project path. A rule for a project path wins over the rule for all projects. | With `GPL-3.0-only` forbidden for all and allowed for `acme/tools/`, a build in `acme/tools/cli` passes and one in `acme/shop` is blocked. | Must | Not met |
+| FR-61 | A licence policy lists the approved licences. It can be turned on, and is off by default. With it on, a licence is approved only when someone has approved it, the opposite of dependencies: an unverified licence blocks. | With the policy off, the verdict is unchanged. With it on, a licence nobody has approved blocks the build, and the reason names it. | Must | Not met |
+| FR-64 | A decision maker approves licences either for all projects or only for some, by project path. A licence can also be withdrawn for a project path where it is approved more widely. | With `MIT` approved for all and `GPL-3.0-only` approved only for `acme/tools/`, a GPL dependency passes in `acme/tools/cli` and is blocked in `acme/shop`. | Must | Not met |
+| FR-65 | Before the policy is turned on, a decision maker sees which licences are in use, in which projects, and which builds would be blocked. | The Rules page lists every licence in use with its number of packages and projects, and whether it is approved. | Should | Not met |
 | FR-62 | A package's own decision can make an exception to the licence policy. | An allowed package with a forbidden licence is allowed, and the reason shows the exception. | Should | Not met |
-| FR-63 | Dependencies with an unknown licence are shown, and the policy says whether they pass. | An unknown licence is marked, and is treated as the policy says. | Should | Not met |
+| FR-63 | Dependencies with a missing or unreadable licence are shown as *unknown licence*. With the policy on they are not approved, like any unverified licence. | A component without a licence is marked and, with the policy on, blocks unless the package has its own decision (FR-62). | Should | Not met |
 
 ## 4. Non-functional requirements
 
@@ -158,7 +159,7 @@ These *Must* requirements are not met yet:
 - **Builds pass when the system is down:** NFR-6 needs the CI examples changed.
 - **Operations:** NFR-12 needs backup docs for Kubernetes and a restore test, and NFR-14 needs metrics.
 
-These *Should* requirements still need work or verification: FR-1a, FR-62, FR-63, NFR-3, NFR-5, NFR-16 and
+These *Should* requirements still need work or verification: FR-1a, FR-62, FR-63, FR-65, NFR-3, NFR-5, NFR-16 and
 NFR-19.
 
 ## 6. Approval

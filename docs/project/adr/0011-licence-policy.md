@@ -4,22 +4,33 @@
 
 ## Context
 
-Licences must be shown (FR-60), and a policy of allowed and forbidden licences can be turned on (FR-61), for all projects or only for some (FR-64). It is off by default. SBOMs carry licences as SPDX IDs, SPDX expressions (`MIT OR Apache-2.0`) or free text.
+Licences must be shown (FR-60), and a policy of approved licences can be turned on (FR-61), for all projects or only for some (FR-64). It is off by default. SBOMs carry licences as SPDX IDs, SPDX expressions (`MIT OR Apache-2.0`) or free text.
 
 ## Decision
 
 - Read the licences per component from the SBOM and store them per version, with the SBOM as the source.
-- Normalise them to SPDX expressions. Free text that can't be normalised is shown as *unknown*.
-- The policy is a set of licence rules. Each rule says that a licence ID is allowed or forbidden, either for all projects or for one project path and everything under it (`acme/tools/` covers `acme/tools/cli`). How unknown licences are treated is a rule too (FR-63, FR-64).
-- For a project, the most specific rule for a licence wins: a rule for `acme/tools/` beats one for `acme/`, which beats the rule for all projects. A licence with no rule anywhere counts as unknown.
-- A call without a project, such as `/check` without `project` or `/lookup`, uses only the rules for all projects. `/check` accepts an optional `project` so a developer can check against their project's rules.
-- The rules are edited on the Rules page, listed by licence and project path, and exported with the other decisions (FR-15).
-- An expression with `OR` passes if one choice is allowed. One with `AND` passes only if every part is allowed.
-- The policy comes third in [0006](0006-decision-precedence.md). A decision on the exact version wins, so an exception for one version is possible. A package's own decision wins over the policy (FR-62).
+- Normalise them to SPDX expressions. A missing licence, or free text that can't be normalised, is shown as
+  *unknown licence*.
+- **Approved means approved by someone.** This is the opposite of dependencies: with the policy on, a licence
+  nobody has approved is not approved, and blocks (FR-61). A dependency is let through until someone blocks it;
+  a licence is stopped until someone approves it. An unknown licence is never approved.
+- The policy is a set of licence rules. Each rule approves a licence ID, or withdraws it, either for all
+  projects or for one project path and everything under it (`acme/tools/` covers `acme/tools/cli`) (FR-64).
+- For a project, the most specific rule for a licence wins: a rule for `acme/tools/` beats one for `acme/`,
+  which beats the rule for all projects. With no rule anywhere, the licence is not approved.
+- An expression with `OR` passes if one choice is approved. One with `AND` passes only if every part is approved.
+- A call without a project, such as `/check` without `project` or `/lookup`, uses only the rules for all
+  projects. `/check` accepts an optional `project` so a developer can check against their project's rules.
+- The rules are edited on the Rules page, listed by licence and project path, and exported with the other
+  decisions (FR-15). Before turning the policy on, the page shows every licence in use, how many packages and
+  projects use it, and whether it is approved (FR-65).
+- The policy comes third in [0006](0006-decision-precedence.md). A decision on the exact version wins, and a
+  package's own *allowed* decision wins over the policy, so an exception for one package is possible (FR-62).
 - Off by default (`SBOMINATOR_LICENCE_POLICY=false`).
 
 ## Consequences
 
+- Turning the policy on with no approved licences would block every build. The overview (FR-65) and a warning on the settings page prevent that.
 - A new database migration (licences per version, licence rules with an optional project path) and a new section on the Rules page.
-- The verdict for the same SBOM can differ between projects. The answer's reason names the rule, for example `licence GPL-3.0-only forbidden (all projects)`.
+- The verdict for the same SBOM can differ between projects. The answer's reason names the rule, for example `licence GPL-3.0-only not approved for acme/shop`.
 - Shown everywhere a status is shown: UI, API and notices.
