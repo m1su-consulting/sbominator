@@ -17,6 +17,8 @@
 # block_on_severity = ""                # LOW, MODERATE, HIGH or CRITICAL; empty = only report
 # check_requires_key = false           # true: /check needs an API key too
 # anonymous_check_per_minute = 60       # checks without a key per minute and IP address; 0 = no limit
+# metrics_enabled = true                # Prometheus metrics on the API's /metrics
+# metrics_token: use a secret file (SBOMINATOR_METRICS_TOKEN) to require a bearer token for /metrics
 # block_on_cvss = 9.0                   # block on a CVSS base score this high or higher; leave out = off
 # licence_policy = true                 # block licences not approved for the project (see the Licences page first)
 # public_url = "https://sbominator.example.com"   # example; used for links in notifications

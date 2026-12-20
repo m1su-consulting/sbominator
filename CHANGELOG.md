@@ -13,6 +13,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - **Licences (migration 0015).** Adds licence columns to `package_versions` and `submission_dependencies` and a
   `license_rules` table. Versions registered before the upgrade get their licence from the next SBOM that names
   them; until then they count as `unknown`. The licence policy is off, so nothing changes for builds.
+- **Shared rate limits (migration 0016).** Adds the unlogged table `rate_limits`. The limits on failed sign-ins and
+  on `/check` without a key now hold for all API and web processes together; counters start from zero after the
+  upgrade.
+- **CI examples.** The examples in the README and `examples/` changed: copy the new check step. A build now goes
+  on when SBOMinator gives no verdict (down, too slow, an error, a refused key) and logs
+  `WARNING: no verdict from SBOMinator`; only `blocked` stops it.
 
 ### Added
 - Issue forms for bug reports and feature requests, and CONTRIBUTING.md on how to contribute.
@@ -33,6 +39,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `license_decision`, for the license role; it can also turn on email for them on the Account page.
 - The CI examples pass the project path to `/check` for merge and pull requests, so the project's licence rules
   apply.
+- Prometheus metrics on the API's `/metrics`: requests and response times per route, verdicts, the ingest queue,
+  failed jobs, age of the vulnerability data, the last group sync, failing notification rules and whether the
+  database answered. `SBOMINATOR_METRICS_TOKEN` requires a bearer token, `SBOMINATOR_METRICS_ENABLED=false` turns
+  it off. Compose sets `PROMETHEUS_MULTIPROC_DIR` so the API's worker processes are added up.
+- CI job *Restore*: backs up a filled installation with `pg_dump`, restores it into an empty database and checks
+  that users, roles, keys, decisions and verdicts are all there.
+- Several API instances can run side by side: sign-in and `/check` limits are shared through the database.
+- The CI examples' timeout is `SBOMINATOR_TIMEOUT` (default 30 seconds per attempt, two retries).
 
 ### Fixed
 - Registering an SBOM no longer scans the whole `project_dependencies` table to find the submission's rows

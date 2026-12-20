@@ -70,6 +70,8 @@ def create_app(parts: str = "all") -> FastAPI:
         else:
             response.headers.setdefault("Cache-Control", "no-store")
         return response
+    if with_api and settings.metrics_enabled:
+        _add_metrics(app, settings)
     if with_web:
         app.mount("/static", StaticFiles(directory=Path(__file__).parent / "web" / "static"), name="static")
     if with_api:
@@ -86,6 +88,39 @@ def create_app(parts: str = "all") -> FastAPI:
         return {"ok": True, "version": __version__}
 
     return app
+
+
+def _add_metrics(app: FastAPI, settings) -> None:
+    """/metrics in Prometheus format, and timing of every API request (NFR-14)."""
+    import hmac
+
+    from fastapi import HTTPException
+    from fastapi.responses import Response
+
+    from sbominator import metrics
+
+    @app.middleware("http")
+    async def _measure(request: Request, call_next):
+        if not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        start = metrics.clock()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            route = request.scope.get("route")
+            metrics.observe(request.method, getattr(route, "path", "unmatched"), status, metrics.clock() - start)
+
+    @app.get("/metrics", include_in_schema=False)
+    def prometheus(request: Request):
+        if settings.metrics_token:
+            sent = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+            if not hmac.compare_digest(sent.encode(), settings.metrics_token.encode()):
+                raise HTTPException(401, "Send the metrics token as a bearer token")
+        body, content_type = metrics.render()
+        return Response(body, media_type=content_type)
 
 
 def create_api_app() -> FastAPI:

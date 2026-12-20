@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import selectinload
 
+from sbominator import metrics
 from sbominator.config import get_settings
 from sbominator.db import session_scope
 from sbominator.deps import DB, admin_api_key, api_client, api_key, check_client
@@ -80,6 +81,7 @@ def _check(raw: bytes, project: str | None) -> Response:
     with session_scope() as session:
         report = check(session, parsed, project)
     report.project = project
+    metrics.verdict("check", report.verdict)
     return _json(report)
 
 
@@ -108,6 +110,7 @@ def _verdict_then_queue(raw: bytes, path: str, key_id: int | None, meta: dict) -
         report = check(session, parsed, path)
         report.job_id = ingest.enqueue(session, parsed, path, key_id, meta)
     report.project = path
+    metrics.verdict("sbom", report.verdict)
     return _json(report)
 
 
@@ -118,6 +121,8 @@ def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabi
         report = submit(session, parsed, path, api_key_id=key_id, meta=meta)
         version_ids = list(session.scalars(select(ProjectDependency.version_id).where(
             ProjectDependency.last_submission_id == report.submission_id)))
+        if not get_settings().osv_enabled or not version_ids or not wait_for_vulnerabilities:
+            metrics.verdict("sbom", report.verdict)
         if not get_settings().osv_enabled or not version_ids:
             return _json(report)
         if not wait_for_vulnerabilities:
@@ -135,6 +140,7 @@ def _submit_inline(raw: bytes, path: str, key_id: int | None, wait_for_vulnerabi
         sub.verdict, sub.blocked_count, sub.new_count = Status(again.verdict), again.blocked, again.new
         record_snapshot(session, sub.id, again.dependencies)
         session.commit()
+        metrics.verdict("sbom", again.verdict)
         return _json(again)
 
 

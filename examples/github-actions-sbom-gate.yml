@@ -30,9 +30,15 @@ jobs:
             ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT&ref=$GITHUB_REF_NAME&commit=$GITHUB_SHA"
             ENDPOINT="$ENDPOINT&pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
-          curl -sS --fail-with-body -X POST "$ENDPOINT" \
+          # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
+          STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \
+            -w '%{http_code}' -X POST "$ENDPOINT" \
             -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
-            --data-binary @target/bom.json > sbominator.json
+            --data-binary @target/bom.json) || STATUS=000
+          if [ "$STATUS" != 200 ] || ! VERDICT=$(jq -er .verdict sbominator.json 2>/dev/null); then
+            echo "WARNING: no verdict from SBOMinator (HTTP $STATUS), dependency check skipped: $(head -c 300 sbominator.json 2>/dev/null)"
+            exit 0
+          fi
           jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
           jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
-          test "$(jq -r .verdict sbominator.json)" = allowed
+          test "$VERDICT" != blocked

@@ -44,8 +44,8 @@ behörighetskontroller då.
 | Flera workers | ADR 0004, NFR-5 | Uppfyllt för kön och notiser (`SKIP LOCKED`). Periodiska jobb rättade i #47 (K-2). |
 | Beslutsordning | ADR 0006 | Uppfyllt för det som finns. Licensregeln läggs in på sin plats när FR-60–66 byggs. |
 | Okänt beroende tillåts men markeras | FR-3 | Uppfyllt (status `unverified`). |
-| Fail open i CI | NFR-6 | Inte i koden; gäller CI-exemplen. Planerat till 1.0. |
-| Flera API-instanser | NFR-5 | Delvis. Begränsningen av inloggningsförsök och anonym /check räknas per process (K-6). |
+| Fail open i CI | NFR-6 | Uppfyllt i CI-exemplen, testat i `test_ci_examples`. |
+| Flera API-instanser | NFR-5 | Uppfyllt i koden: gränserna räknas i databasen (K-6). |
 | Roller | FR-30, FR-35, ADR 0013 | Ej byggt. Koden har fortfarande `owner`/`reporter` plus `is_admin` (K-9). |
 | Licenspolicy | FR-60–66, ADR 0011 | Ej byggt. |
 | Inga hemligheter i loggar | NFR-11 | Inga fynd vid läsningen; test planeras (05). |
@@ -64,7 +64,7 @@ förvaltning, **Låg** är förbättringar.
 | K-3 | Om OSV svarade med färre resultat än frågor markerades de saknade paketen som kontrollerade utan sårbarheter. | Medel | Rättat i #47: svaret måste vara komplett, annars görs ett nytt försök senare. |
 | K-4 | Uppladdning utan multipart kopierade hela kroppen för varje del (`bytes +=`), kvadratisk tid för stora SBOM:er. | Låg | Rättat i #47 (`bytearray`). |
 | K-5 | Ingen lint i CI. | Medel | Rättat i #47: `ruff` (fel, buggmönster, komplexitet högst 17). |
-| K-6 | Gränserna för inloggningsförsök och anonym /check ligger i processens minne. Med två API-instanser dubbleras gränsen. | Hög för NFR-5 | 1.0: flytta räknarna till en PostgreSQL-tabell; test med två instanser. |
+| K-6 | Gränserna för inloggningsförsök och anonym /check ligger i processens minne. Med två API-instanser dubbleras gränsen. | Hög för NFR-5 | Rättat: räknarna ligger i den ologgade tabellen `rate_limits` (glidande fönster), testat med två instanser och en annan process. |
 | K-7 | `GET /api/v1/packages` med `status=allowed` eller `blocked` hämtar alla oprövade paket under en namnrymdsregel till Python för att räkna ut status. Långsamt med många paket. | Medel | 1.0: räkna ut status i SQL (samma villkor som `covered_clause`). |
 | K-8 | `web/routes.py` har 1 169 rader och cirka 100 funktioner. Svårt att hitta och ändra. | Medel | Rättat: uppdelad i `web/auth.py`, `projects.py`, `packages.py`, `rules.py`, `admin.py` och `common.py`. |
 | K-9 | Behörighet kontrolleras på flera sätt (`Role.owner`, `is_admin`). ADR 0013 kräver en uppsättning roller. | Medel | Rättat: `require(roll)` i `deps.py`, som alla sidor använder via typerna `Security`, `License` och `Admin`. |

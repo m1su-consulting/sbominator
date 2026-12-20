@@ -522,6 +522,9 @@ docker compose up -d
 Behåll också en kopia av `.env`, `config/` och eventuella hemlighetsfiler, på ett säkert ställe, eftersom de
 innehåller lösenord.
 
+Samma `pg_dump` och `pg_restore` provas i CI-jobbet *Restore*: en installation fylls, säkerhetskopieras, läses tillbaka i en
+tom databas och kontrolleras (användare och roller, API-nyckel, beslut, projekt och svar).
+
 ---
 
 ## 11. Kapacitet och skalning
@@ -535,7 +538,9 @@ du behöver mer:
 | Snabbare registrering av SBOM:er | `docker compose up -d --scale worker=3` |
 | Ett mer belastat webbgränssnitt | `WEB_WORKERS=4` |
 
-Varje extra process använder fler databasanslutningar (se del 2, extern databas).
+Varje extra process använder fler databasanslutningar (se del 2, extern databas). Flera API-instanser kan köras
+sida vid sida bakom en lastbalanserare: gränserna för inloggningsförsök och för `/check` utan nyckel räknas i
+databasen och gäller alla instanser tillsammans.
 
 ---
 
@@ -585,7 +590,8 @@ kan nås utan att gå via proxyn: då kan vem som helst påstå vilken adress so
 (`uvicorn --factory sbominator.main:create_api_app ...`), `web` (`... create_web_app`) och `worker`
 (`python -m sbominator.worker`), plus ett jobb för `alembic upgrade head && python -m sbominator.cli init` före
 varje uppgradering. `docker-compose.yml` visar de exakta kommandona och inställningarna. Lägg inställningar i en
-ConfigMap monterad på `/etc/sbominator/config.toml`, och lösenord i ett Secret monterat på `/run/secrets`. Ett
-Helm-chart kommer i version 1.0.
+ConfigMap monterad på `/etc/sbominator/config.toml`, och lösenord i ett Secret monterat på `/run/secrets`. Kör
+`api` med flera `--workers`, sätt `PROMETHEUS_MULTIPROC_DIR` till en tom katalog (t.ex. en `emptyDir`), så att
+`/metrics` räknar ihop alla processer. Ett Helm-chart kommer i version 1.0.
 
 **Från källkod** (för utveckling): se [Köra](../README.md#köra) i README.

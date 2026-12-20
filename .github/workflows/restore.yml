@@ -1,0 +1,57 @@
+name: Restore
+# NFR-12: a backup taken the way docs/install.md (part 10) says can be restored into an empty installation, and
+# everything is still there: users and their rights, the API key, decisions, projects and verdicts.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["migrations/**", "sbominator/models.py", "scripts/upgrade_check.py", ".github/workflows/restore.yml",
+             "docs/install.md"]
+  schedule:
+    - cron: "17 4 * * 1"   # weekly, so a new PostgreSQL 16 patch release is tried too
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sbominator
+          POSTGRES_PASSWORD: sbominator
+          POSTGRES_DB: sbominator
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U sbominator" --health-interval 3s --health-retries 20
+    env:
+      PGPASSWORD: sbominator
+      PG: docker run --rm -i --network host -e PGPASSWORD=sbominator postgres:16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q .
+      - name: Fill an installation
+        env:
+          SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator
+        run: |
+          alembic upgrade head
+          python scripts/upgrade_check.py seed state.json
+      - name: Back up as in docs/install.md
+        run: $PG pg_dump -h localhost -U sbominator -Fc sbominator > sbominator.dump
+      - name: Restore into an empty installation
+        run: |
+          start=$(date +%s)
+          $PG psql -h localhost -U sbominator -d postgres -qc "CREATE DATABASE restored"
+          $PG pg_restore -h localhost -U sbominator -d restored --clean --if-exists --no-owner < sbominator.dump
+          echo "Restore took $(( $(date +%s) - start )) s (RTO: 4 h)"
+      - name: Everything is there and works
+        env:
+          SBOMINATOR_DATABASE_URL: postgresql+psycopg://sbominator:sbominator@localhost:5432/restored
+        run: |
+          alembic check
+          python scripts/upgrade_check.py verify state.json

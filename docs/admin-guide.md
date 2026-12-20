@@ -114,11 +114,31 @@ så de kan flyttas mellan installationer. Utvecklare som kontrollerar en SBOM lo
 | Är det uppe? | `GET /healthz` på API:et och webbgränssnittet svarar `{"ok": true, "version": "…"}` |
 | Kön med mottagna SBOM:er | **Admin → Processing**: mottagna, väntande och misslyckade jobb. Ett misslyckat jobb har gett upp efter 5 försök; worker-loggen säger varför |
 | Gruppsynk, sårbarhetsdata, notiser | Deras avsnitt på **Admin** visar senaste körningen och eventuella fel |
-| Mätvärden *(1.0)* | Prometheus-format: svar, svarstider, köns längd |
+| Mätvärden | `/metrics` på API:et, i Prometheus-format (se nedan) |
 | Loggar | `docker compose logs -f api web worker`, eller `kubectl logs` |
 
 Byggen släpps igenom när SBOMinator inte går att nå (CI-exemplen behandlar det som en överhoppad kontroll), så ett
 avbrott stoppar inte utvecklingen, men byggen kontrolleras inte medan det pågår. Larma på `/healthz`.
+
+### Mätvärden
+
+API:et har `/metrics` i Prometheus-format. Den nås inte genom Caddy utifrån, bara direkt på `api:8000` inifrån
+nätverket, så låt Prometheus skrapa containern eller podden. Sätt `SBOMINATOR_METRICS_TOKEN` för att kräva en
+bearer-token, eller `SBOMINATOR_METRICS_ENABLED=false` för att stänga av den.
+
+| Mätvärde | Vad |
+| --- | --- |
+| `sbominator_http_requests_total{method,route,status}` | API-anrop |
+| `sbominator_http_request_duration_seconds{route}` | Svarstider (histogram), t.ex. p99 för `/api/v1/sbom` |
+| `sbominator_verdicts_total{endpoint,verdict}` | Svar från `/check` och `/sbom`, `allowed` eller `blocked` |
+| `sbominator_ingest_queue_jobs`, `sbominator_ingest_queue_oldest_seconds` | SBOM:er som väntar på en worker, och hur länge den äldsta har väntat |
+| `sbominator_ingest_failed_jobs` | SBOM:er som gett upp efter 5 försök |
+| `sbominator_vulnerability_data_age_seconds` | Sårbarhetsdatans ålder |
+| `sbominator_group_sync_last_success_timestamp_seconds` | När gruppsynken senast uppdaterade en användare |
+| `sbominator_notification_rules_failing` | Notisregler vars senaste leverans misslyckades |
+| `sbominator_database_up` | 0 om databasen inte svarade när Prometheus skrapade |
+
+Larmgränser finns i [driftöverlämningen](project/08-handover.md#larm).
 
 ## 8. Flytta och spara beslut
 

@@ -109,6 +109,9 @@ def run(stop: threading.Event | None = None) -> None:
                                 from sbominator.services.evaluate import prune_history
 
                                 prune_history(session)  # SBOMINATOR_HISTORY_RETENTION_DAYS
+                                from sbominator import throttle
+
+                                throttle.prune()  # expired rate-limit counters
         except Exception:  # noqa: BLE001 - e.g. the database restarting; try again shortly
             log.exception("Worker loop failed")
             handled = 0

@@ -74,11 +74,17 @@ services:
   # The verdict path for CI pipelines. Read-only per request: judges the SBOM and queues it for the worker.
   api:
     <<: *app
-    command: >-
-      uvicorn --factory sbominator.main:create_api_app --host 0.0.0.0 --port 8000
-      --workers ${API_WORKERS:-4} --proxy-headers --forwarded-allow-ips=* --no-access-log
+    # The worker processes add up their Prometheus metrics in PROMETHEUS_MULTIPROC_DIR, emptied at every start.
+    command:
+      - sh
+      - -c
+      - >-
+        rm -rf "$$PROMETHEUS_MULTIPROC_DIR" && mkdir -p "$$PROMETHEUS_MULTIPROC_DIR" &&
+        exec uvicorn --factory sbominator.main:create_api_app --host 0.0.0.0 --port 8000
+        --workers ${API_WORKERS:-4} --proxy-headers --forwarded-allow-ips=* --no-access-log
     environment:
       <<: *env
+      PROMETHEUS_MULTIPROC_DIR: /tmp/sbominator-metrics
       SBOMINATOR_DB_POOL_SIZE: 10
       SBOMINATOR_DB_MAX_OVERFLOW: 10
 

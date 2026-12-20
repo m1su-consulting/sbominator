@@ -46,8 +46,8 @@ anyway.
 | Several workers | ADR 0004, NFR-5 | Met for the queue and notifications (`SKIP LOCKED`). Periodic jobs fixed in #47 (K-2). |
 | Decision order | ADR 0006 | Met for what exists. The licence rule goes in its place when FR-60–66 are built. |
 | Unknown dependency allowed but flagged | FR-3 | Met (status `unverified`). |
-| Fail open in CI | NFR-6 | Not in the code; applies to the CI examples. Planned for 1.0. |
-| Several API instances | NFR-5 | Partly. Sign-in throttling and anonymous /check are counted per process (K-6). |
+| Fail open in CI | NFR-6 | Met in the CI examples, tested in `test_ci_examples`. |
+| Several API instances | NFR-5 | Met in the code: the limits are counted in the database (K-6). |
 | Roles | FR-30, FR-35, ADR 0013 | Not built. The code still has `owner`/`reporter` plus `is_admin` (K-9). |
 | Licence policy | FR-60–66, ADR 0011 | Not built. |
 | No secrets in logs | NFR-11 | No findings when reading; a test is planned (05). |
@@ -66,7 +66,7 @@ maintenance, **Low** are improvements.
 | K-3 | If OSV answered with fewer results than queries, the missing packages were marked as checked with no vulnerabilities. | Medium | Fixed in #47: the answer must be complete, otherwise it is retried later. |
 | K-4 | Non-multipart uploads copied the whole body for every chunk (`bytes +=`), quadratic time for large SBOMs. | Low | Fixed in #47 (`bytearray`). |
 | K-5 | No lint in CI. | Medium | Fixed in #47: `ruff` (errors, bug patterns, complexity at most 17). |
-| K-6 | Sign-in throttling and the anonymous /check limit live in process memory. With two API instances the limit doubles. | High for NFR-5 | 1.0: move the counters to a PostgreSQL table; test with two instances. |
+| K-6 | Sign-in throttling and the anonymous /check limit live in process memory. With two API instances the limit doubles. | High for NFR-5 | Fixed: the counters live in the unlogged table `rate_limits` (sliding window), tested with two instances and another process. |
 | K-7 | `GET /api/v1/packages` with `status=allowed` or `blocked` loads every unreviewed package under a namespace rule into Python to work out its status. Slow with many packages. | Medium | 1.0: work out the status in SQL (same condition as `covered_clause`). |
 | K-8 | `web/routes.py` has 1,169 lines and about 100 functions. Hard to find and change things. | Medium | Fixed: split into `web/auth.py`, `projects.py`, `packages.py`, `rules.py`, `admin.py` and `common.py`. |
 | K-9 | Permissions are checked in several ways (`Role.owner`, `is_admin`). ADR 0013 needs a set of roles. | Medium | Fixed: `require(role)` in `deps.py`, used by every page through the `Security`, `License` and `Admin` types. |

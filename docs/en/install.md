@@ -524,6 +524,9 @@ docker compose up -d
 
 Also keep a copy of `.env`, `config/` and any secret files, safely, since they contain passwords.
 
+The same `pg_dump` and `pg_restore` are tried in the CI job *Restore*: an installation is filled, backed up,
+restored into an empty database and checked (users and roles, API key, decisions, projects and verdicts).
+
 ---
 
 ## 11. Capacity and scaling
@@ -537,7 +540,9 @@ need more:
 | SBOMs registered faster | `docker compose up -d --scale worker=3` |
 | A busier web interface | `WEB_WORKERS=4` |
 
-Each extra process uses more database connections (see part 2, external database).
+Each extra process uses more database connections (see part 2, external database). Several API instances can
+run side by side behind a load balancer: the limits on sign-in attempts and on `/check` without a key are counted
+in the database and hold for all instances together.
 
 ---
 
@@ -587,6 +592,8 @@ container's port can be reached without going through the proxy: anyone could th
 (`uvicorn --factory sbominator.main:create_api_app ...`), `web` (`... create_web_app`) and `worker`
 (`python -m sbominator.worker`), plus a job for `alembic upgrade head && python -m sbominator.cli init` before
 each upgrade. `docker-compose.yml` shows the exact commands and settings. Put settings in a ConfigMap mounted
-at `/etc/sbominator/config.toml`, and passwords in a Secret mounted at `/run/secrets`.
+at `/etc/sbominator/config.toml`, and passwords in a Secret mounted at `/run/secrets`. When `api` runs with
+several `--workers`, set `PROMETHEUS_MULTIPROC_DIR` to an empty directory (e.g. an `emptyDir`) so `/metrics` adds
+up all processes.
 
 **From source** (for development): see [Running](README.md#running) in the README.

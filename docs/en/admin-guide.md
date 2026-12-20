@@ -110,11 +110,31 @@ they can be moved between installations. Developers checking an SBOM locally wit
 | Is it up? | `GET /healthz` on the API and the web interface answers `{"ok": true, "version": "…"}` |
 | Queue of received SBOMs | **Admin → Processing**: received, waiting and failed jobs. A failed job has given up after 5 attempts; the worker log says why |
 | Group sync, vulnerability data, notifications | Their sections on **Admin** show the last run and any error |
-| Metrics *(1.0)* | Prometheus format: verdicts, latency, queue length |
+| Metrics | `/metrics` on the API, in Prometheus format (see below) |
 | Logs | `docker compose logs -f api web worker`, or `kubectl logs` |
 
 Builds pass when SBOMinator cannot be reached (the CI examples treat it as a skipped check), so an outage does
 not stop development, but builds go unchecked while it lasts. Alert on `/healthz`.
+
+### Metrics
+
+The API has `/metrics` in Prometheus format. It can't be reached through Caddy from outside, only directly on
+`api:8000` inside the network, so let Prometheus scrape the container or pod. Set `SBOMINATOR_METRICS_TOKEN` to
+require a bearer token, or `SBOMINATOR_METRICS_ENABLED=false` to turn it off.
+
+| Metric | What |
+| --- | --- |
+| `sbominator_http_requests_total{method,route,status}` | API calls |
+| `sbominator_http_request_duration_seconds{route}` | Response times (histogram), e.g. p99 for `/api/v1/sbom` |
+| `sbominator_verdicts_total{endpoint,verdict}` | Verdicts from `/check` and `/sbom`, `allowed` or `blocked` |
+| `sbominator_ingest_queue_jobs`, `sbominator_ingest_queue_oldest_seconds` | SBOMs waiting for a worker, and how long the oldest has waited |
+| `sbominator_ingest_failed_jobs` | SBOMs that gave up after 5 attempts |
+| `sbominator_vulnerability_data_age_seconds` | Age of the vulnerability data |
+| `sbominator_group_sync_last_success_timestamp_seconds` | When group sync last updated a user |
+| `sbominator_notification_rules_failing` | Notification rules whose last delivery failed |
+| `sbominator_database_up` | 0 if the database didn't answer when Prometheus scraped |
+
+Alert thresholds are in the [operations handover](project/08-handover.md#alerts).
 
 ## 8. Moving and keeping decisions
 

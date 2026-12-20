@@ -76,7 +76,7 @@ database is done (NFR-3) *(1.0)*.
 | --- | --- | --- |
 | Look at the **Admin** page | Daily, or when an alert fires | The queue, vulnerability data, group sync and notifications should show no errors. |
 | Backup | Every night, kept 30 days | `pg_dump -Fc` (see the [installation guide, part 10](../install.md#10-backup-and-restore)), or the database platform's own backups. In Kubernetes: a CronJob with `pg_dump` *(1.0)*. Copy `.env`, `config/` and the secret files to the same safe place. |
-| Test restore | Every quarter and after every major version | Restore last night's copy into an empty installation and check that decisions and projects are there. Must take under 4 hours (RTO). An automatic test in CI *(1.0)*. |
+| Test restore | Every quarter and after every major version | Restore last night's copy into an empty installation and check that decisions and projects are there. Must take under 4 hours (RTO). The CI job *Restore* does the same automatically on every database schema change and every week. |
 | Upgrade | When a release comes out | Read the release notes, back up, change the version, start. `migrate` updates the database. Versions can be skipped. See [stability.md](../stability.md) for what may change. |
 | Vulnerability data without internet | Every night | `osv-download` on the machine with internet and `osv-upload` to the mirror; the servers fetch it themselves with `osv-sync` ([vulnerability-data.md](../vulnerability-data.md)). |
 | Rotate secrets | Per the organisation's rules, and when someone with access leaves | `SBOMINATOR_SECRET_KEY` (signs everyone out), the database password, the OIDC client secret, the LDAP password, the SMTP password. Change the secret file or `.env` and restart. |
@@ -104,10 +104,19 @@ FROM ingest_jobs;
 SELECT max(vulns_checked_at) FROM package_versions;
 ```
 
-### Metrics *(1.0)*
+### Metrics
 
-Prometheus metrics on `/metrics` (NFR-14): response times per endpoint, queue length and age, failed jobs, age of
-the vulnerability data, the last successful group sync and notifications that failed.
+Prometheus metrics on the API's `/metrics` (NFR-14); the list is in the
+[administrator's guide](../admin-guide.md#metrics). The alerts below as PromQL:
+
+```
+histogram_quantile(0.99, sum by (le) (rate(sbominator_http_request_duration_seconds_bucket{route="/api/v1/sbom"}[10m]))) > 0.5
+sbominator_ingest_queue_oldest_seconds > 900
+sbominator_ingest_failed_jobs > 0
+sbominator_vulnerability_data_age_seconds > 172800
+time() - sbominator_group_sync_last_success_timestamp_seconds > 3 * <sync interval in seconds>
+sbominator_database_up == 0
+```
 
 ### Alerts
 
@@ -130,8 +139,7 @@ errors are in the [installation guide, part 12](../install.md#12-troubleshooting
 ### The database is down
 
 - **Seen as:** `/sbom` and `/check` answer 5xx, the web UI shows errors.
-- **Effect:** builds using the CI examples pass, and the log says the check was skipped (NFR-6) *(1.0: today's
-  examples stop the build)*.
+- **Effect:** builds using the CI examples pass, and the log says the check was skipped (NFR-6).
 - **Do:** start the database. api, web and worker reconnect by themselves. Jobs in the queue stay. If the database
   must be restored, follow the routine in section 2.
 

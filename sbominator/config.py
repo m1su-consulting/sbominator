@@ -150,8 +150,11 @@ class Settings(BaseSettings):
     # POST /api/v1/check without an API key, e.g. for developers checking an SBOM from their own machine.
     # It stores nothing. Set to true to require a key, as for every other endpoint.
     check_requires_key: bool = False
-    # Calls to /check without a key, per minute and IP address (per process). 0 = no limit.
+    # Calls to /check without a key, per minute and IP address, shared by every API instance. 0 = no limit.
     anonymous_check_per_minute: int = 60
+    # Prometheus metrics on the API's /metrics. With a token set, scrapes must send it as a bearer token.
+    metrics_enabled: bool = True
+    metrics_token: str = ""
     # PEM file with internal CAs to trust for every outgoing connection (SSO, Keycloak, LDAP, OSV mirror,
     # webhooks, email), in addition to the public ones.
     ca_bundle: str = ""
