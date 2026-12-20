@@ -29,6 +29,8 @@ lösenordet i ert lösenordsvalv.
 
 ## 2. Användare och roller
 
+![Admin: lägga till användare med roller, skapa API-nycklar och länka grupper till roller](images/admin.png)
+
 ### Med single sign-on
 
 Användarnas roller kommer från deras grupper i Keycloak, Active Directory eller en annan OpenID Connect-leverantör.

@@ -17,6 +17,8 @@ Hantering av tillåtna och blockerade beroenden för säkerhetsteam, utifrån SB
 - Single sign-on med roller från grupper i Keycloak eller Active Directory, notiser till Slack, Teams, e-post eller
   webhooks, och en fullständig historik över varje beslut.
 
+![Översikten: nya beroenden att granska, projekt med blockerade beroenden och kända sårbarheter](docs/images/dashboard.png)
+
 **Handböcker:** [användarhandbok](docs/user-guide.md) för säkerhetspersonal och läsare,
 [administratörshandbok](docs/admin-guide.md), och [installation](docs/install.md) för driften.
 

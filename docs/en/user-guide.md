@@ -47,6 +47,8 @@ A person can have several roles, for example both security and license.
 | **History** | Every decision and administrative change: who, when and why |
 | **Licences** | Licences in use, which projects and packages use them, the licence rules, and which projects the policy blocks (or would block) |
 
+![Dependencies: every package with type, licence and status, filters, and selection for deciding on many at once](../images/packages.png)
+
 ## 4. Deciding on dependencies (security role)
 
 ### What can be decided
@@ -71,6 +73,8 @@ which rule decided, so a developer can see why a build was stopped.
 To decide on many at once, tick them in the **Dependencies** list and choose **Allow selected** or
 **Block selected**.
 
+![A package: the decision, a blocked version range, the projects using it, and the versions with licence and vulnerabilities](../images/package.png)
+
 ### Adding a rule before a package is seen
 
 On **Rules**, under *Block or allow*:
@@ -82,6 +86,8 @@ On **Rules**, under *Block or allow*:
 
 Rules are removed from the same page. On a package page you can also add version ranges and allow or block a
 single version.
+
+![Rules: the form to block or allow, namespace rules and package decisions](../images/rules.png)
 
 ### In-house code
 
@@ -112,6 +118,8 @@ Licences are read from each SBOM and stored like dependencies, whether the licen
 The **licence policy** is off by default. Before turning it on, look at the overview on the **Licences** page:
 every licence in use, how many packages and projects use it, and which builds would be blocked.
 
+![Licences: with the policy off it shows which projects would be blocked, and every licence in use](../images/licenses.png)
+
 With the policy on, licences work the opposite way to dependencies:
 
 - **A licence is approved only when someone has approved it.** A licence nobody has approved stops the build.
@@ -133,6 +141,10 @@ branch, commit and a link to the pipeline. Open one to see its dependencies at t
 SBOM before it on the same branch.
 
 **History** lists every decision and administrative change with who, when and the reason.
+
+![A project: the dependencies in the latest SBOM with status and vulnerabilities](../images/project.png)
+
+![An SBOM in the history: what changed since the previous SBOM on the same branch, and the dependencies at the time](../images/submission.png)
 
 ## 8. Notifications
 
