@@ -14,6 +14,6 @@ Each record explains one architectural choice: the situation, the decision and w
 | [0008](0008-identity-and-group-links.md) | Sign-in with OIDC, and roles from group links | Accepted (roles replaced by 0013) |
 | [0009](0009-api-key-storage.md) | API keys stored as SHA-256 hashes | Accepted |
 | [0010](0010-configuration.md) | Configuration through environment, secret files and an optional file | Accepted |
-| [0011](0011-licence-policy.md) | Licence information and an optional licence policy | Proposed |
-| [0012](0012-kubernetes-helm-chart.md) | A Helm chart for Kubernetes, without a database | Proposed |
+| [0011](0011-licence-policy.md) | Licence information and an optional licence policy | Accepted |
+| [0012](0012-kubernetes-helm-chart.md) | A Helm chart for Kubernetes, without a database | Accepted |
 | [0013](0013-combinable-roles.md) | Four roles that can be combined: security, license, read, admin | Accepted |

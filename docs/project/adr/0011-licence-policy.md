@@ -1,6 +1,6 @@
 # ADR 0011: Licence information and an optional licence policy
 
-**Status:** Proposed
+**Status:** Accepted (decided by the ordering party, 2026-12-20)
 
 ## Context
 
@@ -18,7 +18,9 @@ Licences must be shown (FR-60), and a policy of approved licences can be turned 
   projects or for one project path and everything under it (`acme/tools/` covers `acme/tools/cli`) (FR-64).
 - For a project, the most specific rule for a licence wins: a rule for `acme/tools/` beats one for `acme/`,
   which beats the rule for all projects. With no rule anywhere, the licence is not approved.
-- An expression with `OR` passes if one choice is approved. One with `AND` passes only if every part is approved.
+- Every licence named in an expression is judged on its own, and each must be approved. This holds for `OR` as well as
+  `AND`: `MIT OR GPL-3.0` passes only if both MIT and GPL-3.0 are approved (decided by the ordering party, 2026-12-20).
+  The reason names each licence that is not approved.
 - A call without a project, such as `/check` without `project` or `/lookup`, uses only the rules for all
   projects. `/check` accepts an optional `project` so a developer can check against their project's rules.
 - The rules are edited on the Rules page, listed by licence and project path, and exported with the other

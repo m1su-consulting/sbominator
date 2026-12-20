@@ -1,6 +1,6 @@
 # ADR 0012: A Helm chart for Kubernetes, without a database
 
-**Status:** Proposed
+**Status:** Accepted (Helm without a bundled database, decided by the ordering party in step 3, 2026-12-20)
 
 ## Context
 

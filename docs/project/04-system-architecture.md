@@ -135,9 +135,9 @@ The requirements not yet met (02, section 5) need these changes. Each is describ
 
 | Change | Requirements | Design |
 | --- | --- | --- |
-| Licences in the SBOM parser, a licence column per version, and approved-licence rules for all projects or per project path, on a Licences page for the license role | FR-60–65 | [ADR 0011](adr/0011-licence-policy.md) (proposed) |
+| Licences in the SBOM parser, a licence column per version, and approved-licence rules for all projects or per project path, on a Licences page for the license role | FR-60–65 | [ADR 0011](adr/0011-licence-policy.md) |
 | Four combinable roles (security, license, read, admin) instead of owner, reporter and an admin flag. Migration of existing users | FR-30, FR-35 | [ADR 0013](adr/0013-combinable-roles.md) |
-| Helm chart, tested in CI on kind | NFR-7, NFR-17 | [ADR 0012](adr/0012-kubernetes-helm-chart.md) (proposed) |
+| Helm chart, tested in CI on kind | NFR-7, NFR-17 | [ADR 0012](adr/0012-kubernetes-helm-chart.md) |
 | CI examples that let the build pass when SBOMinator can't be reached | NFR-6 | Each example treats a timeout, a connection error or a 5xx answer as a skipped check and prints a warning. Only `verdict: blocked` fails the job. |
 | Metrics | NFR-14 | A `/metrics` endpoint in Prometheus format: request count and duration per route, verdicts by outcome, queue length, worker lag, notice failures. Served by the API only, and can be switched off. |
 | SPDX tag-value | FR-1a | A second SPDX parser for the text form, producing the same dependencies. |
@@ -145,6 +145,6 @@ The requirements not yet met (02, section 5) need these changes. Each is describ
 
 ## 6. Open decisions for the ordering party
 
-- **ADR 0011, licence policy:** does an `OR` expression pass when one choice is approved? The proposal is yes, the
-  usual reading.
+- **ADR 0011, licence policy:** decided by the ordering party on 2026-12-20: two licences are treated as two licences.
+  Each licence in an expression must be approved, also with `OR`.
 - **Metrics:** decided by the ordering party on 2026-12-20: Prometheus format is enough for monitoring.
