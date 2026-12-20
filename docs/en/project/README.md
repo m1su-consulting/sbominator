@@ -14,5 +14,5 @@ party approves it before the next step starts.
 | 5 | Development and test | [Test plan](05-test-plan.md) traced to the requirements | Approved 2026-12-20 |
 | 6 | Documentation specialist | [Documentation plan](06-documentation.md), [user guide](../user-guide.md), [administrator guide](../admin-guide.md) | Approved 2026-12-20 |
 | 7 | Senior developer | [Code review](07-code-review.md) against the requirements and the architecture: performance, maintainability, findings and fixes | Approved 2026-12-20 |
-| 8 | Operations and maintenance | [Handover to operations](08-handover.md): environments, routines, monitoring and troubleshooting | Draft |
+| 8 | Operations and maintenance | [Handover to operations](08-handover.md): environments, routines, monitoring and troubleshooting | Approved 2026-12-20 |
 | 9 | Ordering party | Acceptance, then version 1.0.0 | Not started |

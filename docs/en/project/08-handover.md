@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Step | 8 of 9 (operations and maintenance) |
-| Status | Draft for the ordering party's review |
+| Status | Approved by the ordering party, 2026-12-20 |
 | Builds on | [02 – Requirements](02-requirements.md), [03 – Solution architecture](03-solution-architecture.md), [07 – Code review](07-code-review.md), [installation guide](../install.md), [administrator guide](../admin-guide.md) |
 | Next | 09 – Acceptance |
 

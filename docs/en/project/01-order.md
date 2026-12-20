@@ -106,7 +106,7 @@ step starts. The status refers to the documentation; the system itself already e
 | 5 | Development and test | Test plan traced to the requirements, security review and load test | Approved |
 | 6 | Documentation specialist | User guide, administrator guide, installation and release notes | Approved |
 | 7 | Senior developer | Code review against the requirements and the architecture, with fixes for performance and maintainability | Approved |
-| 8 | Operations and maintenance | Handover to operations (the maintenance plan belongs to development, ordering party 2026-12-20) | In progress |
+| 8 | Operations and maintenance | Handover to operations (the maintenance plan belongs to development, ordering party 2026-12-20) | Approved |
 | 9 | Ordering party | Acceptance against the requirements, then version 1.0.0 | Not started |
 
 Steps 2–8 are taken one at a time, at the pace of the ordering party's review. Version 1.0.0 is released after
