@@ -121,6 +121,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | --- | --- | --- | --- | --- |
 | FR-60 | The licence of each dependency is read from the SBOM and shown. | A component with an SPDX licence ID or expression shows it in the UI and the API. | Must | Not met |
 | FR-61 | A licence policy lists allowed and forbidden licences. It can be turned on, and is off by default. | With the policy off, the verdict is unchanged. With it on, a forbidden licence blocks the build and gives the reason. | Must | Not met |
+| FR-64 | A decision maker chooses which licences are allowed, either for all projects or only for some, by project path. A rule for a project path wins over the rule for all projects. | With `GPL-3.0-only` forbidden for all and allowed for `acme/tools/`, a build in `acme/tools/cli` passes and one in `acme/shop` is blocked. | Must | Not met |
 | FR-62 | A package's own decision can make an exception to the licence policy. | An allowed package with a forbidden licence is allowed, and the reason shows the exception. | Should | Not met |
 | FR-63 | Dependencies with an unknown licence are shown, and the policy says whether they pass. | An unknown licence is marked, and is treated as the policy says. | Should | Not met |
 
@@ -152,7 +153,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 
 These *Must* requirements are not met yet:
 
-- **Licences:** FR-60 and FR-61.
+- **Licences:** FR-60, FR-61 and FR-64.
 - **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
 - **Builds pass when the system is down:** NFR-6 needs the CI examples changed.
 - **Operations:** NFR-12 needs backup docs for Kubernetes and a restore test, and NFR-14 needs metrics.

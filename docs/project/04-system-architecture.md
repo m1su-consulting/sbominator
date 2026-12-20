@@ -135,7 +135,7 @@ The requirements not yet met (02, section 5) need these changes. Each is describ
 
 | Change | Requirements | Design |
 | --- | --- | --- |
-| Licences in the SBOM parser, a licence column per version, and a licence policy | FR-60–63 | [ADR 0011](adr/0011-licence-policy.md) (proposed) |
+| Licences in the SBOM parser, a licence column per version, and licence rules for all projects or per project path | FR-60–64 | [ADR 0011](adr/0011-licence-policy.md) (proposed) |
 | Helm chart, tested in CI on kind | NFR-7, NFR-17 | [ADR 0012](adr/0012-kubernetes-helm-chart.md) (proposed) |
 | CI examples that let the build pass when SBOMinator can't be reached | NFR-6 | Each example treats a timeout, a connection error or a 5xx answer as a skipped check and prints a warning. Only `verdict: blocked` fails the job. |
 | Metrics | NFR-14 | A `/metrics` endpoint in Prometheus format: request count and duration per route, verdicts by outcome, queue length, worker lag, notice failures. Served by the API only, and can be switched off. |
