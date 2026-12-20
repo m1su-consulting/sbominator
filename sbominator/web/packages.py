@@ -1,0 +1,289 @@
+"""Dependencies: the list, one package, its versions and version ranges."""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Annotated
+from urllib.parse import unquote
+
+from fastapi import APIRouter, Form, HTTPException, Request
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from sbominator.deps import DB
+from sbominator.models import (
+    UNVERIFIED,
+    AuditEvent,
+    NamespaceRule,
+    RangeRule,
+    Origin,
+    Package,
+    PackageVersion,
+    Project,
+    ProjectDependency,
+    Status,
+    User,
+)
+from sbominator.services import namespaces as ns
+from sbominator.services.namespaces import new_clause
+from sbominator.services.ranges import RangeError
+from sbominator.services.ranges import validate as validate_range
+from sbominator.web.common import CSRF, CurrentUser, Owner, _audit, _qs, back, render
+
+router = APIRouter(include_in_schema=False)
+
+
+# ------------------------------------------------------------------ packages
+def _current_usage(project: Project | None = None):
+    """Rows of (version_id, project_id) that are in each project's latest SBOM."""
+    q = (
+        select(ProjectDependency.version_id, ProjectDependency.project_id)
+        .join(Project, and_(Project.id == ProjectDependency.project_id,
+                            Project.last_submission_id == ProjectDependency.last_submission_id))
+    )
+    if project is not None:
+        q = q.where(ProjectDependency.project_id == project.id)
+    return q.subquery()
+
+
+def _live_project_stats(session: Session, project_ids: list[int] | None = None) -> dict[int, dict]:
+    """Counts per project based on the current list, not on the snapshot taken when the SBOM arrived.
+
+    Evaluated in Python because range rules need ecosystem-aware version comparison.
+    """
+    usage = _current_usage()
+    stmt = (
+        select(usage.c.project_id, PackageVersion)
+        .join(PackageVersion, PackageVersion.id == usage.c.version_id)
+        .options(selectinload(PackageVersion.package).selectinload(Package.range_rules))
+    )
+    if project_ids is not None:
+        stmt = stmt.where(usage.c.project_id.in_(project_ids or [-1]))
+    stats: dict[int, dict] = {}
+    for pid, ver in session.execute(stmt):
+        st = stats.setdefault(pid, {"total": 0, "blocked": 0, "new": 0})
+        st["total"] += 1
+        st["blocked"] += ver.effective_status == Status.blocked
+        st["new"] += ver.package.is_new
+    return stats
+
+
+PACKAGE_LIMIT = 2000  # rows shown on the Dependencies page; narrow the filter to see the rest
+
+
+@dataclass
+class PackageGroup:
+    """The packages of one namespace (a maven groupId, an npm scope, ...), shown as one foldable row."""
+    type: str
+    namespace: str
+    rows: list = field(default_factory=list)
+    rule: NamespaceRule | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.type}:{self.namespace}"
+
+    @property
+    def new(self) -> int:
+        return sum(1 for r in self.rows if r.new)
+
+    @property
+    def blocked(self) -> int:
+        return sum(1 for r in self.rows if r.status == Status.blocked)
+
+
+@dataclass
+class PackageRow:
+    pkg: Package
+    projects: int
+    status: str  # allowed, blocked or unverified
+    rule: NamespaceRule | None  # the namespace rule that decides the status, if any
+    new: bool
+
+
+@router.get("/packages")
+def packages(
+    request: Request, session: DB, user: CurrentUser,
+    q: str = "", type: str = "", status: str = "", origin: str = "", new: str = "", project: str = "",
+):
+    params = dict(q=q, type=type, status=status, origin=origin, new=new, project=project)
+    usage = _current_usage()
+    usage_count = (
+        select(PackageVersion.package_id, func.count(func.distinct(usage.c.project_id)).label("n"))
+        .join(usage, usage.c.version_id == PackageVersion.id).group_by(PackageVersion.package_id).subquery()
+    )
+    stmt = select(Package, func.coalesce(usage_count.c.n, 0)).outerjoin(usage_count, usage_count.c.package_id == Package.id)
+    if q:
+        like = f"%{q.strip().lower()}%"
+        stmt = stmt.where(or_(func.lower(Package.key).like(like), func.lower(Package.note).like(like),
+                              func.lower(func.replace(Package.key, "%40", "@")).like(like)))
+    if type:
+        stmt = stmt.where(Package.purl_type == type)
+    if origin in ("internal", "third_party"):
+        stmt = stmt.where(Package.origin == Origin(origin))
+    if new == "1":
+        stmt = stmt.where(new_clause(session))
+    if project:
+        like = f"{project.strip().strip('/')}%"
+        in_project = (
+            select(PackageVersion.package_id)
+            .join(ProjectDependency, ProjectDependency.version_id == PackageVersion.id)
+            .join(Project, and_(Project.id == ProjectDependency.project_id,
+                                Project.last_submission_id == ProjectDependency.last_submission_id))
+            .where(Project.path.like(like))
+        )
+        stmt = stmt.where(Package.id.in_(in_project))
+    rules = {t: ns.rules_for(session, t) for t in session.scalars(select(Package.purl_type).distinct())}
+    rows: list[PackageRow] = []
+    for pkg, n in session.execute(stmt.order_by(Package.purl_type, Package.namespace, Package.name)):
+        st, rule = ns.effective(pkg, rules.get(pkg.purl_type, []))
+        new = pkg.reviewed_at is None and rule is None
+        shown = UNVERIFIED if new else st.value
+        if status in ("allowed", "blocked", UNVERIFIED) and shown != status:  # the status that applies, rules included
+            continue
+        rows.append(PackageRow(pkg, n, shown, rule, new))
+    total = len(rows)
+    rows = rows[:PACKAGE_LIMIT]
+    groups: list[PackageGroup] = []
+    for r in rows:
+        nsp = unquote(r.pkg.namespace or "")
+        if not groups or (groups[-1].type, groups[-1].namespace) != (r.pkg.purl_type, nsp):
+            prefix_rule = next((x for x in rules.get(r.pkg.purl_type, []) if nsp and x.prefix == nsp), None)
+            groups.append(PackageGroup(r.pkg.purl_type, nsp, rule=prefix_rule))
+        groups[-1].rows.append(r)
+    filtering = any(params.values())
+    types = list(session.scalars(select(Package.purl_type).distinct().order_by(Package.purl_type)))
+    template = "_packages_results.html" if request.headers.get("x-partial") else "packages.html"
+    return render(request, template, user, groups=groups, total=total, shown=len(rows), limit=PACKAGE_LIMIT,
+                  params=params, qs=_qs, types=types, expanded=filtering)
+
+
+def _set_package_status(session: Session, user: User, pkg: Package, status: Status, note: str | None) -> None:
+    before = {"status": pkg.status.value, "reviewed": pkg.reviewed_at is not None}
+    pkg.status = status
+    pkg.reviewed_at = datetime.now(timezone.utc)
+    pkg.reviewed_by_id = user.id
+    if note is not None:
+        pkg.note = note
+    _audit(session, user, "package_" + status.value, "package", pkg.id, key=pkg.key, before=before,
+           note=pkg.note)
+
+
+@router.post("/packages/review", dependencies=[CSRF])
+def bulk_review(
+    request: Request, session: DB, user: Owner,
+    action: Annotated[str, Form()], ids: Annotated[list[int] | None, Form()] = None, note: Annotated[str, Form()] = "",
+    return_to: Annotated[str, Form()] = "/packages",
+):
+    if action not in ("allowed", "blocked"):
+        raise HTTPException(400, "Unknown action")
+    if not ids:
+        return back(request, return_to, "Nothing selected", default="/packages")
+    pkgs = session.scalars(select(Package).where(Package.id.in_(ids))).all()
+    for p in pkgs:
+        _set_package_status(session, user, p, Status(action), note or None)
+    session.commit()
+    verb = "Approved" if action == "allowed" else "Blocked"
+    return back(request, return_to, f"{verb} {len(pkgs)} package(s)", default="/packages")
+
+
+@router.get("/packages/{package_id}")
+def package_detail(request: Request, session: DB, user: CurrentUser, package_id: int):
+    pkg = session.get(Package, package_id, options=[selectinload(Package.versions).selectinload(PackageVersion.vulnerabilities),
+                                                    selectinload(Package.reviewed_by),
+                                                    selectinload(Package.range_rules)])
+    if pkg is None:
+        raise HTTPException(404)
+    usage = _current_usage()
+    projects = session.execute(
+        select(Project, PackageVersion.version)
+        .join(usage, usage.c.project_id == Project.id)
+        .join(PackageVersion, PackageVersion.id == usage.c.version_id)
+        .where(PackageVersion.package_id == pkg.id)
+        .order_by(Project.path)
+    ).all()
+    version_ids = [v.id for v in pkg.versions]
+    history = session.scalars(
+        select(AuditEvent).options(selectinload(AuditEvent.actor))
+        .where(or_(and_(AuditEvent.target_type.in_(["package", "range"]), AuditEvent.target_id == pkg.id),
+                   and_(AuditEvent.target_type == "version", AuditEvent.target_id.in_(version_ids or [-1]))))
+        .order_by(AuditEvent.at.desc()).limit(50)
+    ).all()
+    versions = sorted(pkg.versions, key=lambda v: v.first_seen_at, reverse=True)
+    ns_rule = ns.most_specific(ns.rules_for(session, pkg.purl_type), pkg)
+    return render(request, "package.html", user, pkg=pkg, versions=versions, projects=projects, history=history,
+                  ns_rule=ns_rule, tree_path=ns.split(pkg.purl_type, pkg.namespace.replace("%40", "@")))
+
+
+@router.post("/packages/{package_id}", dependencies=[CSRF])
+def package_update(
+    request: Request, session: DB, user: Owner, package_id: int,
+    action: Annotated[str, Form()], note: Annotated[str, Form()] = "", origin: Annotated[str, Form()] = "",
+):
+    pkg = session.get(Package, package_id)
+    if pkg is None:
+        raise HTTPException(404)
+    if action in ("allowed", "blocked"):
+        _set_package_status(session, user, pkg, Status(action), note)
+        msg = "Approved" if action == "allowed" else "Blocked"
+    elif action == "origin" and origin in ("internal", "third_party"):
+        _audit(session, user, "package_origin", "package", pkg.id, key=pkg.key, before=pkg.origin.value, after=origin)
+        pkg.origin = Origin(origin)
+        msg = "Origin updated"
+    else:
+        raise HTTPException(400, "Unknown action")
+    session.commit()
+    return back(request, f"/packages/{pkg.id}", msg)
+
+
+@router.post("/packages/{package_id}/ranges", dependencies=[CSRF])
+def range_add(
+    request: Request, session: DB, user: Owner, package_id: int,
+    spec: Annotated[str, Form()], status: Annotated[str, Form()], note: Annotated[str, Form()] = "",
+):
+    pkg = session.get(Package, package_id, options=[selectinload(Package.range_rules)])
+    if pkg is None:
+        raise HTTPException(404)
+    if status not in ("allowed", "blocked"):
+        raise HTTPException(400, "Unknown status")
+    try:
+        norm = validate_range(pkg.purl_type, spec)
+    except RangeError as e:
+        return back(request, f"/packages/{pkg.id}", str(e))
+    if any(r.spec == norm and r.status.value == status for r in pkg.range_rules):
+        return back(request, f"/packages/{pkg.id}", "That rule already exists")
+    pkg.range_rules.append(RangeRule(spec=norm, status=Status(status), note=note, created_by_id=user.id))
+    _audit(session, user, f"range_{status}", "range", pkg.id, key=pkg.key, range=norm, note=note)
+    session.commit()
+    return back(request, f"/packages/{pkg.id}", f"Range {norm}: {status}")
+
+
+@router.post("/ranges/{rule_id}/delete", dependencies=[CSRF])
+def range_delete(request: Request, session: DB, user: Owner, rule_id: int, return_to: str = ""):
+    rule = session.get(RangeRule, rule_id)
+    if rule is None:
+        raise HTTPException(404)
+    pid = rule.package_id
+    _audit(session, user, "range_removed", "range", pid, range=rule.spec, status=rule.status.value)
+    session.delete(rule)
+    session.commit()
+    return back(request, "/rules" if return_to == "/rules" else f"/packages/{pid}", f"Removed range {rule.spec}")
+
+
+@router.post("/versions/{version_id}", dependencies=[CSRF])
+def version_update(
+    request: Request, session: DB, user: Owner, version_id: int,
+    override: Annotated[str, Form()], note: Annotated[str, Form()] = "",
+):
+    ver = session.get(PackageVersion, version_id)
+    if ver is None:
+        raise HTTPException(404)
+    if override not in ("inherit", "allowed", "blocked"):
+        raise HTTPException(400, "Unknown override")
+    before = ver.status_override.value if ver.status_override else "inherit"
+    ver.status_override = None if override == "inherit" else Status(override)
+    ver.note = note
+    ver.reviewed_at = datetime.now(timezone.utc)
+    ver.reviewed_by_id = user.id
+    _audit(session, user, "version_" + override, "version", ver.id, purl=ver.purl, before=before, note=note)
+    session.commit()
+    return back(request, f"/packages/{ver.package_id}", f"Version {ver.version or '(none)'}: {override}")

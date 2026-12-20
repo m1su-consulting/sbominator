@@ -1,0 +1,96 @@
+"""Shared by the web UI modules: templates, rendering, CSRF and the role-checked user types."""
+
+import secrets
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import unquote, urlencode
+
+from fastapi import Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+
+from sbominator import __version__
+from sbominator.config import get_settings
+from sbominator.deps import admin_user, current_user, owner_user
+from sbominator.models import (
+    AuditEvent,
+    Role,
+    User,
+)
+from sbominator.throttle import LoginThrottle
+
+
+templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+PAGE_SIZE = 50
+_settings = get_settings()
+login_throttle = LoginThrottle(_settings.login_max_failures, _settings.login_window_seconds)
+
+CurrentUser = Annotated[User, Depends(current_user)]
+Owner = Annotated[User, Depends(owner_user)]
+Admin = Annotated[User, Depends(admin_user)]
+
+
+def _ago(dt: datetime | None) -> str:
+    if dt is None:
+        return "never"
+    s = int((datetime.now(timezone.utc) - dt).total_seconds())
+    for unit, n in (("d", 86400), ("h", 3600), ("m", 60)):
+        if s >= n:
+            return f"{s // n}{unit} ago"
+    return "just now"
+
+
+templates.env.filters["ago"] = _ago
+templates.env.globals["version"] = __version__
+templates.env.filters["purl"] = lambda k: unquote(k or "")
+templates.env.filters["purl_type"] = lambda p: (p or "").removeprefix("pkg:").split("/", 1)[0]
+templates.env.filters["purl_name"] = lambda p: unquote((p or "").removeprefix("pkg:").split("/", 1)[-1])
+templates.env.filters["dt"] = lambda d: d.strftime("%Y-%m-%d %H:%M") if d else ""
+
+
+def _csrf(request: Request) -> str:
+    tok = request.session.get("csrf")
+    if not tok:
+        tok = request.session["csrf"] = secrets.token_urlsafe(24)
+    return tok
+
+
+def check_csrf(request: Request, csrf: Annotated[str, Form()] = "") -> None:
+    if not csrf or not secrets.compare_digest(csrf, request.session.get("csrf", "")):
+        raise HTTPException(400, "Invalid form token, reload the page and try again")
+
+
+CSRF = Depends(check_csrf)
+
+
+def render(request: Request, name: str, user: User | None, **ctx) -> HTMLResponse:
+    flash = request.session.pop("flash", None)
+    return templates.TemplateResponse(
+        request, name, {"user": user, "csrf": _csrf(request), "flash": flash, "Role": Role, **ctx}
+    )
+
+
+def _safe_next(next: str | None, default: str = "/") -> str:
+    """Only paths on this site: not //host, and not /\\host, which browsers also read as another host."""
+    if not next or not next.startswith("/") or next.startswith("//") or "\\" in next or not next.isprintable():
+        return default
+    # rebuilt behind a fixed "/" so the result can only ever be a path here (and code scanning can see that)
+    return "/" + next[1:]
+
+
+def back(request: Request, url: str, msg: str | None = None, default: str = "/") -> RedirectResponse:
+    """Redirect to a path on this site (anything else goes to `default`) and show `msg` there."""
+    if msg:
+        request.session["flash"] = msg
+    return RedirectResponse(_safe_next(url, default), status_code=303)
+
+
+def _audit(session: Session, user: User, action: str, ttype: str, tid: int, **details) -> None:
+    session.add(AuditEvent(actor_user_id=user.id, action=action, target_type=ttype, target_id=tid, details=details))
+
+
+def _qs(params: dict, **override) -> str:
+    merged = {k: v for k, v in {**params, **override}.items() if v not in (None, "", False)}
+    return "?" + urlencode(merged) if merged else ""
