@@ -1,0 +1,149 @@
+# SBOMinator – Requirements specification
+
+| | |
+| --- | --- |
+| Step | 2 of 8 (requirements analyst) |
+| Status | Draft for the ordering party's review |
+| Based on | [01 – Order](01-order.md) |
+| Next | 03 – Solution architecture and security analysis |
+
+This specification turns the order into requirements that can be tested. Each requirement has an ID, a
+priority, an acceptance criterion and its status in version 0.9.4, so the remaining work is visible.
+
+- **Priority:** *Must* is needed for version 1.0.0. *Should* is wanted for 1.0.0, but does not stop the release.
+  *Could* comes later.
+- **Status in 0.9.4:** *Met*, *Partly* or *Not met*. The test plan (step 5) links each requirement to the tests
+  that prove it.
+
+## 1. Answers to the order's open questions
+
+These are proposed answers. Once the ordering party confirms them, they become requirements below.
+
+| Question | Proposed answer | Used in |
+| --- | --- | --- |
+| How fast must the answer be? | p99 under 500 ms per SBOM of 300 dependencies, at 100 SBOMs per second. | NFR-1, NFR-2 |
+| Volumes in the coming years? | 2,000 projects, 50,000 packages, 500,000 versions and 20,000 SBOMs a day, with no change in response time. | NFR-3 |
+| Availability, and what happens to builds when the system is down? | 99.5% during working hours. Each pipeline chooses: the examples stop the build by default (fail closed), and the docs show how to let it pass (fail open). | NFR-5, NFR-6 |
+| Backup and restore? | At most 24 hours of decisions may be lost (RPO). The system must be back within 4 hours (RTO). | NFR-12 |
+| SBOM formats? | CycloneDX (JSON and XML) and SPDX (JSON). | FR-1 |
+| Maintenance after 1.0.0? | M1SU Consulting maintains the open-source project. Each organisation runs its own installation. | Step 7 |
+
+## 2. Users and use cases
+
+| ID | Actor | Use case |
+| --- | --- | --- |
+| UC-1 | Build system | Sends the build's SBOM and gets allowed or blocked, with the reason per dependency. |
+| UC-2 | Developer | Checks an SBOM from their own machine without storing anything. |
+| UC-3 | Decision maker | Sees new and unverified dependencies, and allows or blocks them. |
+| UC-4 | Decision maker | Blocks a whole namespace, or a range of versions, ahead of time. |
+| UC-5 | Decision maker | When a vulnerability becomes known, finds the projects that use the component and blocks it. |
+| UC-6 | Decision maker | Gets notices about new dependencies, blocked builds and new vulnerabilities. |
+| UC-7 | Reader | Follows the status of their own projects and their history. |
+| UC-8 | Administrator | Manages users, group links, API keys and settings. |
+| UC-9 | Operations | Installs, upgrades, backs up and monitors the system, also without internet. |
+
+## 3. Functional requirements
+
+### SBOM intake and verdict
+
+| ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- |
+| FR-1 | The system accepts SBOMs in CycloneDX (JSON, XML) and SPDX (JSON). | One SBOM of each format gives the same dependencies. A broken or unknown file gets a clear 4xx answer. | Must | Met |
+| FR-2 | A build sends its SBOM with a project path and gets one verdict: allowed or blocked. | The answer has the verdict, and per dependency its status and reason. | Must | Met |
+| FR-3 | A dependency nobody has decided on is allowed, but shown as unverified and new. | An unknown dependency gives verdict allowed, status unverified, and is marked new in the UI. | Must | Met |
+| FR-4 | A check call gives the same answer without storing anything, and needs no API key. | After a check, the database has no new rows. A check without a key works, within a per-IP limit. | Must | Met |
+| FR-5 | A single package version can be looked up without an SBOM. | A lookup by purl gives the same status as in an SBOM. | Should | Met |
+| FR-6 | Dependencies in an SBOM are registered automatically. | After a submission, every dependency is in the register, linked to the project. | Must | Met |
+
+### Decisions
+
+| ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- |
+| FR-10 | A decision maker can allow or block a package. | The next SBOM with the package gets the new status. | Must | Met |
+| FR-11 | A decision maker can allow or block a version, or a range of versions. | A range such as `<2.17.1` blocks those versions and no others. | Must | Met |
+| FR-12 | A decision maker can allow or block a whole namespace, also before any package in it has been seen. | A package seen later under the namespace gets its status. The package's own decision wins over the namespace rule. | Must | Met |
+| FR-13 | In-house namespaces can be marked, so in-house packages are not treated as new. | A package under an in-house namespace is not marked new. | Should | Met |
+| FR-14 | Every decision records who, when and why. | The audit log shows the user, the time and the reason for every change. | Must | Met |
+| FR-15 | All decisions can be exported and imported. | An export imported into an empty installation gives the same verdicts. | Should | Met |
+
+### Web interface
+
+| ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- |
+| FR-20 | Dependencies can be listed and filtered by project, type, status and text, as you type. | The list updates without a page load and shows the effective status, namespace rules included. | Must | Met |
+| FR-21 | One page shows all rules: namespaces, packages and versions. | Every rule in force is on the Rules page and can be removed there. | Must | Met |
+| FR-22 | When you enter a rule, the system suggests namespaces and packages it already knows. | Typing part of a name lists matches from the register. | Should | Met |
+| FR-23 | A project page shows its dependencies and its SBOM history. | Each submission shows branch, commit and pipeline, and what changed since the previous one. | Must | Met |
+
+### Roles, sign-in and access
+
+| ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- |
+| FR-30 | There are three roles. A decision maker decides, a reader only reads, and an administrator manages the system but makes no decisions. | A reader gets 403 on every change. An administrator without the decision-maker role cannot allow or block. | Must | Met |
+| FR-31 | Users sign in through OIDC (Keycloak), and their role comes from their groups in Keycloak or AD. | A user in a linked group gets that role at sign-in. A user removed from the group loses it at the next sync. | Must | Met |
+| FR-32 | An administrator links a group to a role in the UI. | A new group link takes effect at the next sign-in or sync. | Must | Met |
+| FR-33 | A built-in root account can sign in without a group, to set the system up. | Root can sign in when SSO is not set up yet. | Must | Met |
+| FR-34 | Builds authenticate with API keys that an administrator creates and can revoke. | A revoked key gets 401. The key is shown only once. | Must | Met |
+
+### Notices
+
+| ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- |
+| FR-40 | Decision makers get notices about new dependencies, blocked builds, new vulnerabilities and decisions. | Each event reaches the configured channel. Events that arrive together come as one message. | Must | Met |
+| FR-41 | Notices go by webhook, Slack, Teams or email, with rules per project path. | One test message per channel arrives. A rule for `acme/` gets no events from other projects. | Must | Met |
+| FR-42 | Only decision makers get notices. | A reader cannot set up personal notices, and no rule sends to readers. | Must | Met |
+
+### Vulnerabilities
+
+| ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- |
+| FR-50 | Known vulnerabilities are shown per version, with severity and CVSS score. | A version with a known OSV entry shows its ID, severity and score. | Must | Met |
+| FR-51 | Vulnerability data can come from OSV.dev, or from a local copy that works without internet. | With the local source and no internet, the same vulnerabilities are found. | Must | Met |
+| FR-52 | A separate tool downloads OSV data on a machine with internet and uploads it to Nexus or Artifactory, without a database. | The download and upload work on a machine with no SBOMinator database. | Must | Met |
+| FR-53 | Blocking on vulnerabilities can be turned on, by severity or CVSS score. It is off by default. | With the setting off, a vulnerable version is allowed. With it on at 9.0, a version scoring 9.8 is blocked. | Must | Met |
+
+### Licences
+
+| ID | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- |
+| FR-60 | The licence of each dependency is read from the SBOM and shown. | A component with an SPDX licence ID or expression shows it in the UI and the API. | Must | Not met |
+| FR-61 | A licence policy lists allowed and forbidden licences. It can be turned on, and is off by default. | With the policy off, the verdict is unchanged. With it on, a forbidden licence blocks the build and gives the reason. | Must | Not met |
+| FR-62 | A package's own decision can make an exception to the licence policy. | An allowed package with a forbidden licence is allowed, and the reason shows the exception. | Should | Not met |
+| FR-63 | Dependencies with an unknown licence are shown, and the policy says whether they pass. | An unknown licence is marked, and is treated as the policy says. | Should | Not met |
+
+## 4. Non-functional requirements
+
+| ID | Area | Requirement | Acceptance criterion | Prio | 0.9.4 |
+| --- | --- | --- | --- | --- | --- |
+| NFR-1 | Performance | The verdict is fast enough not to be noticed in a pipeline. | p99 under 500 ms for an SBOM of 300 dependencies. | Must | Met (220 ms) |
+| NFR-2 | Performance | It handles many builds at once. | 100 SBOMs per second on one server with 4 vCPU, without errors. | Must | Met (137/s) |
+| NFR-3 | Capacity | It handles the volumes in section 1. | A load test on a database of that size meets NFR-1. | Should | Not verified |
+| NFR-4 | Performance | Registering new dependencies does not slow down the verdict. | The verdict does not wait for registration or for vulnerability lookups. | Must | Met |
+| NFR-5 | Availability | 99.5% during working hours. Several instances can run side by side. | Two API instances behind a load balancer give the same answers, and one can stop without errors. | Should | Partly |
+| NFR-6 | Availability | Each pipeline chooses whether a build passes or stops when the system cannot be reached. | The CI examples show both choices. | Should | Partly |
+| NFR-7 | Environment | It runs both in Kubernetes and on a single Linux server. | Installation following the docs works in both. | Must | Partly (no Kubernetes package) |
+| NFR-8 | Environment | It runs on x86 and ARM. | The images run on amd64 and arm64. | Must | Met |
+| NFR-9 | Environment | It works with no internet access. | A full installation with no internet gives verdicts, and vulnerabilities through the internal mirror. | Must | Met |
+| NFR-10 | Security | Every write needs a sign-in or an API key. Sessions, CSRF and redirects are protected. | A security review finds no high-severity problems. Code scanning is green. | Must | Met |
+| NFR-11 | Security | Secrets are never logged and can come from files (`/run/secrets`). | Logs contain no keys or passwords. Settings from secret files work. | Must | Met |
+| NFR-12 | Operations | Backup and restore within RPO 24 h and RTO 4 h. | The docs describe backup and restore, and a restore test meets the times. | Must | Partly (docs, no test) |
+| NFR-13 | Operations | Upgrades keep all data, and the database is migrated automatically. | The CI upgrade test from every release since 0.1.0 passes. | Must | Met |
+| NFR-14 | Operations | Health can be checked, and errors are logged. | A health endpoint answers. Errors are logged with enough context to act on. | Must | Partly (no metrics) |
+| NFR-15 | Maintainability | Public interfaces (API, settings, command line, webhooks) change only by the stability promise. | [stability.md](../stability.md) is followed. Breaking changes come only in a new major version. | Must | Met |
+| NFR-16 | Usability | The interface is simple and readable, and works with keyboard and screen readers. | The main tasks (UC-3, UC-4, UC-7) can be done by keyboard. Contrast meets WCAG 2.1 AA. | Should | Not verified |
+| NFR-17 | Documentation | Installation, upgrade and operation are described for Kubernetes and a single server. | The docs cover both environments step by step. | Must | Partly (single server only) |
+| NFR-18 | Licensing | Open source under Apache-2.0, with M1SU Consulting as author. | LICENSE and NOTICE are in the repository. Dependencies have compatible licences. | Must | Met |
+
+## 5. What is left for version 1.0.0
+
+These *Must* requirements are not met yet:
+
+- **Licences:** FR-60 and FR-61.
+- **Kubernetes:** NFR-7 and NFR-17 need a Kubernetes installation and its docs.
+- **Operations:** NFR-12 needs a restore test, and NFR-14 needs metrics.
+
+These *Should* requirements still need work or verification: FR-62, FR-63, NFR-3, NFR-5, NFR-6 and NFR-16.
+
+## 6. Approval
+
+The ordering party approves this specification, and the answers in section 1, before step 3 starts.

@@ -6,7 +6,7 @@ party approves it before the next step starts.
 | Step | Role | Document | Status |
 | --- | --- | --- | --- |
 | 1 | Ordering party | [Order](01-order.md) | Approved 2026-12-20 |
-| 2 | Requirements analyst | Requirements specification with acceptance criteria | In progress |
+| 2 | Requirements analyst | [Requirements specification](02-requirements.md) with acceptance criteria | Draft for review |
 | 3 | IT architect | Solution architecture and security analysis | Not started (see [architecture.md](../architecture.md), [SECURITY.md](../../SECURITY.md)) |
 | 4 | Software architect | System architecture, decision records (ADR), API specification | Not started (see [architecture.md](../architecture.md), [stability.md](../stability.md)) |
 | 5 | Development and test | Test plan traced to the requirements | Not started |

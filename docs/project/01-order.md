@@ -5,7 +5,7 @@
 | Step | 1 of 8 (ordering party) |
 | Status | Approved by the ordering party, 2026-12-20 |
 | Owner | M1SU Consulting (Mikael) |
-| Next | 02 – Requirements specification |
+| Next | [02 – Requirements specification](02-requirements.md) |
 
 ## Background and problem
 
