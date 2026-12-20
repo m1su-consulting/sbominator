@@ -333,52 +333,30 @@ project pages (filter "Only vulnerable") and per version on the package page.
 - By default the server needs outbound HTTPS to `api.osv.dev` (requests time out after
   `SBOMINATOR_OSV_TIMEOUT_SECONDS`). Turn lookups off with `SBOMINATOR_OSV_ENABLED=false`.
 
-### Offline / airgapped
+### Offline / airgapped, through Nexus or Artifactory
 
-OSV publishes its whole database as one zip per ecosystem. With `SBOMINATOR_OSV_SOURCE=local` SBOMinator imports
-those zips and matches versions locally, with no network access and no dependency on api.osv.dev being up.
-
-```sh
-# With internet access: download and import the ecosystems seen in your SBOMs (run e.g. nightly)
-python -m sbominator.cli osv-sync
-# or name them: osv-sync Maven npm PyPI Go
-
-# Airgapped: download on a connected machine ...
-python -m sbominator.cli osv-sync Maven npm PyPI --download-only ./osv
-#   (or plain: curl -O https://osv-vulnerabilities.storage.googleapis.com/Maven/all.zip)
-# ... carry the files in, and import them
-python -m sbominator.cli osv-import osv/Maven.zip osv/npm.zip osv/PyPI.zip
-```
-
-**Via Nexus (or another internal repository).** One machine with internet access copies the OSV database into a
-Nexus *raw (hosted)* repository; every SBOMinator inside the network syncs from that repository.
+With `SBOMINATOR_OSV_SOURCE=local` SBOMinator imports OSV's database (one zip per ecosystem) and matches
+versions locally, with no network access and no dependency on api.osv.dev. The command line tool moves the
+zips:
 
 ```sh
-# On the connected machine (needs no database), e.g. nightly from cron:
-export SBOMINATOR_OSV_UPLOAD_USERNAME=osv-uploader          # or SBOMINATOR_OSV_UPLOAD_TOKEN
-export SBOMINATOR_OSV_UPLOAD_PASSWORD=...
-python -m sbominator.cli osv-mirror --to https://nexus.example.com/repository/osv/
-#   uploads .../osv/<Ecosystem>/all.zip for every ecosystem SBOMinator uses; or name them: osv-mirror Maven npm --to ...
+# On a machine with internet access (needs no database): download from OSV and upload to your repository
+export SBOMINATOR_OSV_UPLOAD_URL=https://nexus.example.com/repository/osv/   # Nexus raw / Artifactory generic
+export SBOMINATOR_OSV_UPLOAD_USERNAME=osv-uploader SBOMINATOR_OSV_UPLOAD_PASSWORD=...
+python -m sbominator.cli osv-mirror Maven npm PyPI Go
+#   or in two steps, carrying the files in between:
+#   osv-download Maven npm PyPI Go --dir ./osv   and later   osv-upload ./osv/*.zip
 
-# On the internal SBOMinator server:
+# On the SBOMinator server: download from your repository and import
 export SBOMINATOR_OSV_SOURCE=local
 export SBOMINATOR_OSV_DOWNLOAD_URL=https://nexus.example.com/repository/osv/
-export SBOMINATOR_OSV_DOWNLOAD_USERNAME=sbominator          # if the repository needs a login (or _TOKEN)
-export SBOMINATOR_OSV_DOWNLOAD_PASSWORD=...
-export SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE=/etc/ssl/internal-ca.pem   # if Nexus uses an internal CA
 python -m sbominator.cli osv-sync
 ```
 
-In Nexus, create a repository of type *raw (hosted)*, give the uploading user `add` and `edit` on it and the
-SBOMinator user `read`. A raw *proxy* repository pointing at `https://osv-vulnerabilities.storage.googleapis.com/`
-works too, if Nexus itself may reach the internet; then `osv-mirror` isn't needed. If the files are laid out
-differently, put `{ecosystem}` in the URL (`https://nexus/repository/osv/{ecosystem}.zip`), or pass `--url` to
-`osv-sync` for a one-off. A response that isn't a zip (such as a login page) is rejected.
+Without a repository at all: `osv-download ... --dir ./osv` outside, carry the files in, `osv-import osv/*.zip`.
+**[docs/vulnerability-data.md](docs/vulnerability-data.md)** has the full guide: setting up the Nexus or
+Artifactory repository and its rights, every command and setting, running it with Docker, and internal CAs.
 
-With Docker: `docker compose exec worker python -m sbominator.cli osv-import /data/Maven.zip` (mount the folder).
-An import replaces earlier copies of the same records and re-checks every stored version. The Admin page shows
-when each ecosystem was last imported. Supported: npm, PyPI, Maven, Go, crates.io, RubyGems, NuGet, Packagist,
-Hex, Pub, CRAN and more. 
 ## How decisions work
 
 - A **package** is a purl without version (`pkg:npm/lodash`). Approving or blocking applies to all versions.
@@ -485,7 +463,8 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_OSV_DOWNLOAD_USERNAME` / `_PASSWORD` | empty | Basic auth for the mirror (Nexus user or user token). |
 | `SBOMINATOR_OSV_DOWNLOAD_TOKEN` | empty | Bearer token for the mirror, instead of username and password. |
 | `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | empty | PEM file with the CA that signed the mirror's certificate. |
-| `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | empty | Credentials `osv-mirror` uses to upload to the mirror. |
+| `SBOMINATOR_OSV_UPLOAD_URL` | empty | Where `osv-upload` and `osv-mirror` upload the OSV zips: a Nexus raw or Artifactory generic repository. `--to` overrides it. See [docs/vulnerability-data.md](docs/vulnerability-data.md). |
+| `SBOMINATOR_OSV_UPLOAD_USERNAME` / `_PASSWORD` / `_TOKEN` | empty | Credentials for that upload. |
 | `SBOMINATOR_OSV_MAX_AGE_HOURS` | 24 | Re-check a version when its data is older than this. |
 | `SBOMINATOR_OIDC_ISSUER`, `SBOMINATOR_GROUP_SYNC`, `SBOMINATOR_LDAP_*`, ... | empty | Single sign-on and group sync, see [docs/sso.md](docs/sso.md). |
 | `SBOMINATOR_PUBLIC_URL`, `SBOMINATOR_SMTP_*` | empty | Links and email for notifications, see [docs/notifications.md](docs/notifications.md). |

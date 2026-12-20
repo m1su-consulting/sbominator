@@ -59,7 +59,7 @@ not part of the promise.
 ### Command line
 
 The commands of `python -m sbominator.cli` (`init`, `create-user`, `set-password`, `create-api-key`,
-`group-sync`, `scan-vulns`, `osv-import`, `osv-sync`, `osv-mirror`), their options and their exit codes (0 is
+`group-sync`, `scan-vulns`, `osv-import`, `osv-sync`, `osv-mirror`, `osv-download`, `osv-upload`), their options and their exit codes (0 is
 success). Their human-readable output may change; don't parse it.
 
 ### Webhooks

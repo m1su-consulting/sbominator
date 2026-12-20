@@ -416,35 +416,38 @@ and load the data on a schedule (e.g. nightly with cron):
 docker compose exec worker python -m sbominator.cli osv-sync
 ```
 
-**Through an internal mirror such as Nexus**, for servers that can't reach the internet at all:
+**Through Nexus or Artifactory**, for servers that can't reach the internet at all: a machine with internet
+access downloads the database from OSV and uploads it to a Nexus *raw (hosted)* or Artifactory *generic*
+repository, and the SBOMinator server syncs from there.
 
-1. On a machine with internet access, copy the database into a Nexus *raw (hosted)* repository (needs no
-   database, e.g. nightly):
+1. On the machine with internet access (needs no database), e.g. nightly:
 
    ```sh
-   docker run --rm -e SBOMINATOR_OSV_UPLOAD_USERNAME=... -e SBOMINATOR_OSV_UPLOAD_PASSWORD=... \
-     ghcr.io/m1su-consulting/sbominator:0.9.2 \
-     python -m sbominator.cli osv-mirror Maven npm PyPI Go --to https://nexus.example.com/repository/osv/
+   docker run --rm \
+     -e SBOMINATOR_OSV_UPLOAD_URL=https://nexus.example.com/repository/osv/ \
+     -e SBOMINATOR_OSV_UPLOAD_USERNAME=osv-uploader -e SBOMINATOR_OSV_UPLOAD_PASSWORD \
+     ghcr.io/m1su-consulting/sbominator:latest \
+     python -m sbominator.cli osv-mirror Maven npm PyPI Go
    ```
 
-2. On the SBOMinator server, point at the mirror and sync from it:
+   `osv-mirror` is `osv-download` and `osv-upload` in one go; run those two separately to carry the files
+   across by hand.
+
+2. On the SBOMinator server, point at the repository and sync from it:
 
    ```toml
    [osv]
    source = "local"
-   download_url = "https://nexus.example.com/repository/osv"
+   download_url = "https://nexus.example.com/repository/osv/"
    ```
 
    ```sh
    docker compose exec worker python -m sbominator.cli osv-sync
    ```
 
-Use `download_username` (and the secret `SBOMINATOR_OSV_DOWNLOAD_PASSWORD`) if Nexus needs a login, and
-`ca_bundle` (part 4) if it has an internal certificate. A Nexus user that may only read the repository is
-enough here; the uploading user needs add and edit rights on it. A new Nexus 3.77 or later must have its
-license agreement accepted by an administrator before it accepts uploads. With no network at all, carry the files over by hand
-(`osv-sync --download-only DIR` on one side, `osv-import` on the other). See the README's
-[vulnerability section](../README.md#vulnerabilities).
+**[vulnerability-data.md](vulnerability-data.md)** walks through it all: creating the repository and its
+rights in Nexus or Artifactory, logins and tokens for upload and download, internal CAs, and doing it without
+any repository.
 
 By default vulnerabilities are only reported. To **block** vulnerable versions automatically, set
 `SBOMINATOR_BLOCK_ON_SEVERITY` to `CRITICAL`, `HIGH`, `MODERATE` or `LOW`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
