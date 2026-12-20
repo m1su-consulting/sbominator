@@ -16,6 +16,9 @@ Allow/block-list management of dependencies for security teams, fed by SBOMs.
 - Single sign-on with roles from Keycloak or Active Directory groups, notifications to Slack, Teams, email or
   webhooks, and a full history of every decision.
 
+**Guides:** [user guide](docs/user-guide.md) for security staff and readers,
+[administrator guide](docs/admin-guide.md), and [installation](docs/install.md) for operators.
+
 ## Roles
 
 | Role / right  | Can |
