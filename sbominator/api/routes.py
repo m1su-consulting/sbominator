@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from sbominator.config import get_settings
 from sbominator.db import session_scope
-from sbominator.deps import DB, admin_api_key, api_client, api_key
+from sbominator.deps import DB, admin_api_key, api_client, api_key, check_client
 from sbominator.models import (
     UNVERIFIED,
     ApiKey,
@@ -81,7 +81,7 @@ def _check(raw: bytes) -> Response:
 
 
 @router.post("/check", summary="Evaluate an SBOM without storing anything")
-async def check_sbom(request: Request, client: Client):
+async def check_sbom(request: Request, client: Annotated[ApiKey | User | None, Depends(check_client)]):
     raw = await _read_sbom(request)
     # parsing and database work run in a thread, so the event loop keeps serving other requests
     return await run_in_threadpool(_check, raw)

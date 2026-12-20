@@ -12,6 +12,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - [docs/vulnerability-data.md](docs/vulnerability-data.md): step-by-step guide to vulnerability data through
   Nexus or Artifactory.
 
+### Changed
+- `POST /api/v1/check` works **without an API key**, so developers can check an SBOM from their own machine.
+  It still stores nothing. Calls without a key are limited to `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` (60)
+  per IP address, and `SBOMINATOR_CHECK_REQUIRES_KEY=true` brings back the old behaviour. A wrong key is
+  still refused.
+
 ## [0.9.2] - 2026-12-20
 
 ### Upgrade notes

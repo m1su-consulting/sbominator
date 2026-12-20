@@ -8,6 +8,32 @@ import time
 from collections import defaultdict, deque
 
 
+class RateLimit:
+    """At most `limit` calls per `window` seconds per key (in memory, per process)."""
+
+    def __init__(self, limit: int, window_seconds: int = 60):
+        self.limit = limit
+        self.window = window_seconds
+        self._calls: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        if self.limit <= 0:
+            return True
+        now = time.monotonic()
+        with self._lock:
+            q = self._calls[key]
+            while q and now - q[0] > self.window:
+                q.popleft()
+            if len(q) >= self.limit:
+                return False
+            q.append(now)
+            if len(self._calls) > 10000:  # forget idle addresses so memory stays bounded
+                for k in [k for k, v in self._calls.items() if not v or now - v[-1] > self.window]:
+                    del self._calls[k]
+            return True
+
+
 class LoginThrottle:
     def __init__(self, max_failures: int, window_seconds: int):
         self.max_failures = max_failures
