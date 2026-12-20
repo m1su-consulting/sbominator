@@ -4,6 +4,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-20
+
+### Upgrade notes
+- No migrations.
+
 ### Added
 - The Rules page suggests namespaces (every level, with how many packages are under each) or packages already in
   the database while you type, for the chosen type.
