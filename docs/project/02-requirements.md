@@ -3,9 +3,9 @@
 | | |
 | --- | --- |
 | Step | 2 of 8 (requirements analyst) |
-| Status | Draft for the ordering party's review |
+| Status | Approved by the ordering party, 2026-12-20 |
 | Based on | [01 – Order](01-order.md) |
-| Next | 03 – Solution architecture and security analysis |
+| Next | [03 – Solution architecture and security analysis](03-solution-architecture.md) |
 
 This specification turns the order into requirements that can be tested. Each requirement has an ID, a
 priority, an acceptance criterion and its status in version 0.9.4, so the remaining work is visible.
@@ -25,7 +25,7 @@ proposed an answer, with the reasoning below the table.
 | How fast must the answer be? | p99 under 500 ms per SBOM of 300 dependencies, at 100 SBOMs per second. | NFR-1, NFR-2 |
 | Volumes in the coming years? | Not known. The system is sized for a design target (below), and its limits are measured and published, so each organisation can size its own installation. | NFR-3 |
 | What happens to builds when the system is down? | **The builds pass.** A build that cannot reach the system is let through, and the pipeline log says so. | NFR-5, NFR-6 |
-| Backup and restore? | Proposed: at most 24 hours of decisions may be lost (RPO), and the system is back within 4 hours (RTO). Nightly backups are kept for 30 days. | NFR-12 |
+| Backup and restore? | At most 24 hours of decisions may be lost (RPO), and the system is back within 4 hours (RTO). Nightly backups are kept for 30 days. | NFR-12 |
 | SBOM formats? | Both CycloneDX and SPDX. | FR-1 |
 | Who owns and maintains it? | The ordering party (M1SU Consulting) owns the open-source project. Anyone may take the code and build on it under Apache-2.0. Feature requests are sent as GitHub issues. | NFR-19 |
 | Language of the project documents? | English. | All |
