@@ -1,0 +1,39 @@
+// Jenkinsfile for a multibranch pipeline. Needs a Secret text credential with the ID sbominator-api-key,
+// and Maven, curl and jq on the agent.
+pipeline {
+  agent any
+  environment {
+    SBOMINATOR_URL = 'https://sbominator.example.com'
+    SBOMINATOR_PROJECT = 'acme/payments/ledger-service'
+  }
+  stages {
+    stage('Build SBOM') {
+      steps {
+        sh 'mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom'
+      }
+    }
+    stage('SBOMinator') {
+      steps {
+        withCredentials([string(credentialsId: 'sbominator-api-key', variable: 'SBOMINATOR_API_KEY')]) {
+          // Single quotes: the shell expands the variables, so Groovy never sees the key.
+          sh '''
+            if [ -n "$CHANGE_ID" ]; then
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+            else
+              ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT"
+            fi
+            curl -sS --fail-with-body -X POST "$ENDPOINT" \
+              -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
+              --data-binary @target/bom.json > sbominator.json
+            jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \\(.purl)  \\(.reason) \\(.note)"' sbominator.json
+            jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \\(.purl)"' sbominator.json
+            test "$(jq -r .verdict sbominator.json)" = allowed
+          '''
+        }
+      }
+    }
+  }
+  post {
+    always { archiveArtifacts artifacts: 'sbominator.json', allowEmptyArchive: true }
+  }
+}

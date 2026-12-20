@@ -4,12 +4,17 @@ Developed by **M1SU Consulting**.
 
 Allow/block-list management of dependencies for security teams, fed by SBOMs.
 
-- CI pipelines send CycloneDX (JSON or XML) or SPDX (JSON) SBOMs to an API.
-- Every dependency gets a verdict. **Unknown dependencies pass until someone blocks them**, but their status is
-  `unverified` (not `allowed`) and they are highlighted as *new* until an owner has decided on them.
-- Security staff review, approve and block dependencies in a web UI, per package or per version.
-- Both in-house and third-party dependencies are tracked. Owners mark in-house code per namespace in the
-  **Namespaces** tree (e.g. maven `se.acme`); `SBOMINATOR_INTERNAL_PURL_PREFIXES` still works as well.
+- CI pipelines send CycloneDX (JSON or XML) or SPDX (JSON) SBOMs to an API and get a verdict back in
+  milliseconds: `allowed` or `blocked`. Ready-made jobs for [GitHub Actions, GitLab CI and Jenkins](#ci-pipelines).
+- **Unknown dependencies pass until someone blocks them.** Until an owner has decided, their status is
+  `unverified` and they are highlighted as *new*.
+- Owners allow and block in a web UI: per package, per version, per version range (`<2.17.1`) or per namespace
+  (maven `org.springframework`, npm `@acme`), on the **Rules** page or straight from the dependency list.
+- Known vulnerabilities from [OSV.dev](https://osv.dev) are shown with severity and CVSS score. They are only
+  reported unless you turn blocking on. Works without internet too, through an internal mirror such as Nexus.
+- In-house and third-party dependencies are told apart, per namespace in the **Namespaces** tree.
+- Single sign-on with roles from Keycloak or Active Directory groups, notifications to Slack, Teams, email or
+  webhooks, and a full history of every decision.
 
 ## Roles
 
@@ -30,43 +35,274 @@ email. See [docs/notifications.md](docs/notifications.md).
 
 ## API
 
-Authenticate with an API key (created under **Admin**) in `Authorization: Bearer <key>` or `X-API-Key: <key>`.
-When you are signed in to the web interface, your browser may also read through the API, but submitting an
-SBOM (`POST /api/v1/sbom`) always needs an API key.
-Keys have a scope: `submit` (send/check SBOMs and read the list, for CI) or `admin` (also import decisions).
-The SBOM is the raw request body, or a multipart field named `file`.
+Every call needs an API key. Create one on the **Admin** page under **Create API key** and send it as `Authorization: Bearer <key>`
+(or `X-API-Key: <key>`). Keys have a scope: `submit` (send and check SBOMs, read the lists; for CI) or `admin`
+(also import decisions). A signed-in browser may read through the API, but sending an SBOM always needs a key.
 
 | Endpoint | What it does |
 |----------|--------------|
-| `POST /api/v1/sbom?project=<path>` | Evaluates the SBOM and answers at once; a worker then registers unseen packages/versions as allowed-but-new and records them as the project's current dependencies (the response has `job_id`). The project (e.g. `acme/payments/api`) is created on first use. `?wait_for_vulnerabilities=true` registers and looks up vulnerabilities before answering (`submission_id`). |
-| `POST /api/v1/check` | Evaluates the SBOM only. **Nothing is stored.** |
-| `GET /api/v1/lookup?purl=<purl>` | Verdict for a single purl, e.g. `pkg:npm/lodash@4.17.21`. Nothing is stored. |
-| `GET /api/v1/packages` | Lists packages and decisions. Filters: `status`, `origin`, `new`, `q`, `limit`, `offset`. |
-| `GET /api/v1/policy` | Exports all decisions (reviewed packages and version rules) as JSON. `?include_unreviewed=true` adds the rest. |
-| `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin-scoped** key. `?dry_run=true` reports what would change. |
+| `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and registers it as the project's current dependencies. The project (e.g. `acme/payments/api`) is created on first use. |
+| `POST /api/v1/check` | Verdict for an SBOM. **Nothing is stored.** |
+| `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. Nothing is stored. |
+| `GET /api/v1/packages` | Packages and their status. Filters: `status` (`allowed`, `blocked`, `unverified`), `origin`, `new`, `q`, `limit`, `offset`. |
+| `GET /api/v1/policy` | Exports all decisions as JSON. `?include_unreviewed=true` adds the rest. |
+| `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin** key. `?dry_run=true` only reports what would change. |
 
-Response (both endpoints):
+The SBOM is CycloneDX (JSON or XML) or SPDX (JSON), sent as the raw request body or as a multipart field named
+`file`. The full description is at `https://<host>/docs` and `https://<host>/openapi.json`.
+
+### Examples
+
+```sh
+export SBOMINATOR_URL=https://sbominator.example.com
+export SBOMINATOR_API_KEY=sbom_...        # from Admin → Create API key
+
+# Send an SBOM for a project (the usual call from CI on the main branch)
+curl -sS --fail-with-body -X POST "$SBOMINATOR_URL/api/v1/sbom?project=acme/payments/api" \
+  -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  --data-binary @bom.json
+
+# The same, waiting until vulnerabilities have been looked up (slower; for a first run or a nightly job)
+curl -sS --fail-with-body -X POST \
+  "$SBOMINATOR_URL/api/v1/sbom?project=acme/payments/api&wait_for_vulnerabilities=true" \
+  -H "Authorization: Bearer $SBOMINATOR_API_KEY" --data-binary @bom.json
+
+# Only check, store nothing (e.g. in merge requests); as a file upload this time
+curl -sS --fail-with-body -X POST "$SBOMINATOR_URL/api/v1/check" \
+  -H "Authorization: Bearer $SBOMINATOR_API_KEY" -F file=@bom.xml
+
+# One package version
+curl -sS -G "$SBOMINATOR_URL/api/v1/lookup" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
+  --data-urlencode "purl=pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"
+
+# Packages nobody has decided on yet
+curl -sS -G "$SBOMINATOR_URL/api/v1/packages" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
+  -d status=unverified -d limit=100
+
+# Export all decisions; import them elsewhere with an admin-scoped key, first as a dry run
+curl -sS "$SBOMINATOR_URL/api/v1/policy" -H "Authorization: Bearer $SBOMINATOR_API_KEY" -o policy.json
+curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization: Bearer $SBOMINATOR_ADMIN_KEY" \
+  -H "Content-Type: application/json" --data-binary @policy.json
+```
+
+### The answer
+
+`/sbom` and `/check` answer like this (shortened):
 
 ```json
 {
   "verdict": "blocked",
   "format": "cyclonedx", "spec_version": "1.6",
-  "total": 42, "blocked": 1, "new": 3,
-  "project": "acme/payments/api", "submission_id": 17,
+  "total": 3, "blocked": 1, "new": 1,
+  "project": "acme/web", "submission_id": null, "job_id": 1,
   "dependencies": [
     {"purl": "pkg:npm/event-stream@3.3.6", "package": "pkg:npm/event-stream", "version": "3.3.6",
      "status": "blocked", "new": false, "first_seen": false, "origin": "third_party",
-     "reason": "package blocked", "note": "Compromised in 2018"}
+     "reason": "package blocked", "note": "Compromised in 2018", "vulnerabilities": []},
+    {"purl": "pkg:npm/left-pad@1.3.0", "package": "pkg:npm/left-pad", "version": "1.3.0",
+     "status": "unverified", "new": true, "first_seen": false, "origin": "third_party",
+     "reason": "not yet reviewed, allowed until blocked", "note": "", "vulnerabilities": []},
+    {"purl": "pkg:npm/lodash@4.17.20", "package": "pkg:npm/lodash", "version": "4.17.20",
+     "status": "allowed", "new": false, "first_seen": false, "origin": "third_party",
+     "reason": "package allowed", "note": "",
+     "vulnerabilities": [
+       {"id": "GHSA-35jh-r3h4-6jhm", "severity": "HIGH",
+        "cvss_score": 7.2, "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+        "summary": "Command Injection in lodash", "aliases": ["CVE-2021-23337"],
+        "url": "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm"}]}
   ]
 }
 ```
 
-- `verdict` is `blocked` if any dependency is blocked, otherwise `allowed`.
-- `new` means no owner has reviewed the package yet. `first_seen` means it had never been seen before this SBOM.
-- Errors: `401` bad/missing key, `413` too large, `422` unreadable SBOM.
+- `verdict` is `blocked` if any dependency is blocked, otherwise `allowed`. **This is what a pipeline acts on.**
+  The HTTP status is 200 either way.
+- `status` per dependency:
+  - `blocked`: blocked by a decision, a rule, or (only if turned on) a vulnerability.
+  - `allowed`: someone allowed it, the package, the version or a rule covering it.
+  - `unverified`: nobody has decided on it yet. It passes, but nobody has looked at it.
+- `new`: nobody has decided on the package or a namespace above it. `first_seen`: never seen before this SBOM.
+- `reason` says which rule decided; `note` is the owner's note on it.
+- `vulnerabilities`: known vulnerabilities from OSV.dev, worst first. They are only reported unless blocking is
+  turned on (see [Vulnerabilities](#vulnerabilities)).
+- `job_id`: the SBOM is registered by a worker right after the answer. With `wait_for_vulnerabilities=true` it is
+  registered first, and `submission_id` is set instead. `/check` sets neither, and `project` is `null`.
+- `/lookup` answers with a single entry of `dependencies`.
+- Errors: `401` missing or wrong key, `403` key without the needed scope, `413` SBOM too large
+  (`SBOMINATOR_MAX_SBOM_BYTES`), `422` unreadable SBOM or bad parameter. The body is `{"detail": "..."}`.
 
-Interactive docs are at `/docs`. See [`examples/github-actions-sbom-gate.yml`](examples/github-actions-sbom-gate.yml)
-for a ready CI gate.
+## CI pipelines
+
+A pipeline does three things: build an SBOM, send it, and fail if the verdict is `blocked`. Send it to
+`/api/v1/sbom?project=<path>` from the main branch, so SBOMinator knows what the project uses, and to
+`/api/v1/check` from merge requests and pull requests, so they are checked without being registered. Use a stable
+project path, such as the repository path.
+
+Store the API key as a secret in the CI system (scope `submit`). The examples need `curl` and `jq`.
+
+**Building the SBOM.** The build tool knows the dependencies best:
+
+| Build | Command | SBOM file |
+|-------|---------|-----------|
+| Maven | `mvn -B org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom` | `target/bom.json` |
+| Gradle | Apply the plugin, `plugins { id("org.cyclonedx.bom") version "3.6.1" }`, then `./gradlew cyclonedxBom` | `build/reports/cyclonedx/bom.json` |
+| npm | `npm sbom --sbom-format cyclonedx > bom.json` (npm 9+) | `bom.json` |
+| Anything else | [Syft](https://github.com/anchore/syft): `syft scan dir:. -o cyclonedx-json=bom.json` | `bom.json` |
+
+**The check itself** is the same everywhere:
+
+```sh
+curl -sS --fail-with-body -X POST "$ENDPOINT" \
+  -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
+  --data-binary @bom.json > sbominator.json
+jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
+jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+test "$(jq -r .verdict sbominator.json)" = allowed
+```
+
+`--fail-with-body` makes a wrong key or a broken SBOM fail the job too. To let the build pass while
+SBOMinator is down, use `|| exit 0` after the `curl` line, at your own risk.
+
+### GitHub Actions
+
+`.github/workflows/sbominator.yml` (also in [examples/](examples/github-actions-sbom-gate.yml)). Add the secret
+`SBOMINATOR_API_KEY` and the variable `SBOMINATOR_URL` under **Settings → Secrets and variables → Actions**.
+
+```yaml
+name: SBOMinator
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  sbominator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21", cache: maven}
+
+      - name: Build SBOM
+        run: mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+
+      - name: Check dependencies
+        env:
+          SBOMINATOR_URL: ${{ vars.SBOMINATOR_URL }}
+          SBOMINATOR_API_KEY: ${{ secrets.SBOMINATOR_API_KEY }}
+          PROJECT: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+          else
+            ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT"
+          fi
+          curl -sS --fail-with-body -X POST "$ENDPOINT" \
+            -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
+            --data-binary @target/bom.json > sbominator.json
+          jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
+          jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+          test "$(jq -r .verdict sbominator.json)" = allowed
+```
+
+For a project without Maven, replace the two Java steps with
+`- uses: anchore/sbom-action@v0` (`with: {format: cyclonedx-json, output-file: target/bom.json, upload-artifact: false}`).
+
+### GitLab CI
+
+In `.gitlab-ci.yml` (also in [examples/](examples/gitlab-ci.yml)). Add `SBOMINATOR_URL` and `SBOMINATOR_API_KEY`
+under **Settings → CI/CD → Variables**, the key masked and protected.
+
+```yaml
+stages: [build, verify]
+
+sbom:
+  stage: build
+  image: maven:3.9-eclipse-temurin-21
+  script:
+    - mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+  artifacts:
+    paths: [target/bom.json]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+sbominator:
+  stage: verify
+  image: alpine:3.20
+  needs: [sbom]
+  before_script:
+    - apk add --no-cache curl jq
+  script:
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
+        ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+      else
+        ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH"
+      fi
+      curl -sS --fail-with-body -X POST "$ENDPOINT" \
+        -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
+        --data-binary @target/bom.json > sbominator.json
+      jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
+      jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+      test "$(jq -r .verdict sbominator.json)" = allowed
+  artifacts:
+    when: always
+    paths: [sbominator.json]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+```
+
+### Jenkins
+
+A `Jenkinsfile` for a multibranch pipeline (also in [examples/](examples/Jenkinsfile)). Add the key as a
+**Secret text** credential with the ID `sbominator-api-key`. The agent needs Maven, `curl` and `jq`.
+
+```groovy
+pipeline {
+  agent any
+  environment {
+    SBOMINATOR_URL = 'https://sbominator.example.com'
+    SBOMINATOR_PROJECT = 'acme/payments/ledger-service'
+  }
+  stages {
+    stage('Build SBOM') {
+      steps {
+        sh 'mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom'
+      }
+    }
+    stage('SBOMinator') {
+      steps {
+        withCredentials([string(credentialsId: 'sbominator-api-key', variable: 'SBOMINATOR_API_KEY')]) {
+          // Single quotes: the shell expands the variables, so Groovy never sees the key.
+          sh '''
+            if [ -n "$CHANGE_ID" ]; then
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+            else
+              ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT"
+            fi
+            curl -sS --fail-with-body -X POST "$ENDPOINT" \
+              -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
+              --data-binary @target/bom.json > sbominator.json
+            jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \\(.purl)  \\(.reason) \\(.note)"' sbominator.json
+            jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \\(.purl)"' sbominator.json
+            test "$(jq -r .verdict sbominator.json)" = allowed
+          '''
+        }
+      }
+    }
+  }
+  post {
+    always { archiveArtifacts artifacts: 'sbominator.json', allowEmptyArchive: true }
+  }
+}
+```
+
+`CHANGE_ID` is set for pull requests in a multibranch pipeline, so they only check. In a plain pipeline job,
+leave out the `if` and always send to `/sbom`. Inside `'''` Groovy turns `\\(` into `\(`, which is what `jq`
+needs.
 
 ## Vulnerabilities
 

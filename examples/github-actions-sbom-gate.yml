@@ -1,34 +1,37 @@
-# Example: put this in the repository you want to check, as .github/workflows/sbom-gate.yml.
-# Needs two secrets/variables: SBOMINATOR_URL and SBOMINATOR_API_KEY (create the key under Admin).
-name: SBOM gate
-on: [push, pull_request]
+# Copy to .github/workflows/sbominator.yml in the repository to check.
+# Needs the secret SBOMINATOR_API_KEY and the variable SBOMINATOR_URL (Settings → Secrets and variables → Actions).
+name: SBOMinator
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 jobs:
-  sbom:
+  sbominator:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "21", cache: maven}
 
-      - name: Generate SBOM (CycloneDX) with Syft
-        uses: anchore/sbom-action@v0
-        with:
-          format: cyclonedx-json
-          output-file: sbom.json
-          upload-artifact: false
+      - name: Build SBOM
+        run: mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
 
-      - name: Send to SBOMinator
+      - name: Check dependencies
         env:
-          URL: ${{ vars.SBOMINATOR_URL }}
-          KEY: ${{ secrets.SBOMINATOR_API_KEY }}
+          SBOMINATOR_URL: ${{ vars.SBOMINATOR_URL }}
+          SBOMINATOR_API_KEY: ${{ secrets.SBOMINATOR_API_KEY }}
+          PROJECT: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
         run: |
-          # Pull requests only check (nothing stored); the main branch registers the project's dependencies.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            endpoint="$URL/api/v1/check"
+          if [ "$EVENT" = pull_request ]; then
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check"
           else
-            endpoint="$URL/api/v1/sbom?project=${{ github.repository }}"
+            ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT"
           fi
-          curl -sS --fail-with-body -H "Authorization: Bearer $KEY" \
-               -H "Content-Type: application/json" --data-binary @sbom.json "$endpoint" > result.json
-          jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED \(.purl)  \(.note)"' result.json
-          jq -r '.dependencies[] | select(.new) | "new     \(.purl)"' result.json | head -50
-          test "$(jq -r .verdict result.json)" = "allowed"
+          curl -sS --fail-with-body -X POST "$ENDPOINT" \
+            -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
+            --data-binary @target/bom.json > sbominator.json
+          jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
+          jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+          test "$(jq -r .verdict sbominator.json)" = allowed

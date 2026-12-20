@@ -1,0 +1,39 @@
+# Copy into .gitlab-ci.yml. Needs the CI/CD variables SBOMINATOR_URL and SBOMINATOR_API_KEY (masked, protected).
+stages: [build, verify]
+
+sbom:
+  stage: build
+  image: maven:3.9-eclipse-temurin-21
+  script:
+    - mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom
+  artifacts:
+    paths: [target/bom.json]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+sbominator:
+  stage: verify
+  image: alpine:3.20
+  needs: [sbom]
+  before_script:
+    - apk add --no-cache curl jq
+  script:
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
+        ENDPOINT="$SBOMINATOR_URL/api/v1/check"
+      else
+        ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH"
+      fi
+      curl -sS --fail-with-body -X POST "$ENDPOINT" \
+        -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
+        --data-binary @target/bom.json > sbominator.json
+      jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
+      jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+      test "$(jq -r .verdict sbominator.json)" = allowed
+  artifacts:
+    when: always
+    paths: [sbominator.json]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

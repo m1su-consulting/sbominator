@@ -458,30 +458,11 @@ Each pipeline needs an API key (**Admin → Create API key**, scope "Submit and 
 variable in the CI system, generate an SBOM in the build, and send it. The project path groups the
 dependencies in SBOMinator. Use something stable such as the repository path.
 
-**GitHub Actions**
-
-```yaml
-- name: Check dependencies
-  run: |
-    verdict=$(curl -sSf -X POST "https://sbominator.example.com/api/v1/sbom?project=${GITHUB_REPOSITORY}" \
-      -H "X-API-Key: ${{ secrets.SBOMINATOR_KEY }}" --data-binary @bom.json | jq -r .verdict)
-    echo "SBOMinator verdict: $verdict"
-    test "$verdict" = allowed
-```
-
-**GitLab CI**
-
-```yaml
-sbominator:
-  script:
-    - verdict=$(curl -sSf -X POST "https://sbominator.example.com/api/v1/sbom?project=${CI_PROJECT_PATH}"
-        -H "X-API-Key: ${SBOMINATOR_KEY}" --data-binary @bom.json | jq -r .verdict)
-    - echo "SBOMinator verdict: $verdict"
-    - test "$verdict" = allowed
-```
-
-`POST /api/v1/check` gives the same verdict without storing anything, e.g. for merge requests. All endpoints
-are in the [README](../README.md#api) and at `https://<host>/docs`.
+Complete examples for **GitHub Actions, GitLab CI and Jenkins**, how to build the SBOM with Maven, Gradle, npm
+or Syft, and every API call with its answer, are in the README under [CI pipelines](../README.md#ci-pipelines)
+and [API](../README.md#api). The same jobs are in [examples/](../examples/). In short: send the SBOM to
+`/api/v1/sbom?project=<path>` from the main branch, to `/api/v1/check` (nothing stored) from merge requests,
+and fail the job when `verdict` is `blocked`.
 
 ---
 

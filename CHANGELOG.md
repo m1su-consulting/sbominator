@@ -27,6 +27,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Demo: Java projects with Maven and Gradle dependencies (among them Log4Shell, Spring4Shell and Text4Shell
   versions, and in-house `com.acme` libraries); the demo mirrors Maven vulnerability data as well.
 
+### Documentation
+- README: exact API calls with `curl` and the full answer explained, and complete CI jobs for GitHub Actions,
+  GitLab CI and Jenkins (also in `examples/`), with how to build the SBOM with Maven, Gradle, npm or Syft.
+
 ### Changed
 - **New status `unverified`**: a dependency nobody has decided on (no decision on the package or version, and
   no rule covers it) is shown as `unverified` instead of `allowed`, in the UI and the API (`/check`, `/sbom`,
