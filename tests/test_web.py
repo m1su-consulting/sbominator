@@ -69,3 +69,22 @@ def test_owner_creates_api_key_shown_once(client, session):
     page = client.post("/admin/keys", data={"csrf": csrf, "name": "gha"}).text
     assert "sbom_" in page and "Copy it now" in page
     assert "Copy it now" not in client.get("/admin").text
+
+
+def test_redirects_stay_on_this_site(client, session, api_key):
+    make_user(session, "olle", Role.owner)
+    _seed(client, api_key)
+    csrf = login(client, "olle")
+    for evil in ["https://evil.example/", "//evil.example/", "/\\evil.example/", "evil"]:
+        for ids in ([], [session.scalars(select(Package)).first().id]):
+            r = client.post("/packages/review", data={"csrf": csrf, "action": "allowed", "ids": ids,
+                                                      "return_to": evil}, follow_redirects=False)
+            assert r.status_code == 303 and r.headers["location"] == "/packages", (evil, ids)
+    r = client.post("/packages/review", data={"csrf": csrf, "action": "allowed", "ids": [],
+                                              "return_to": "/packages?q=lodash"}, follow_redirects=False)
+    assert r.headers["location"] == "/packages?q=lodash"
+    client.cookies.clear()
+    for evil in ["https://evil.example/", "//evil.example/", "/\\evil.example/"]:
+        r = client.post(f"/login?next={evil}", data={"username": "olle", "password": "password123", "next": evil},
+                        follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/", evil

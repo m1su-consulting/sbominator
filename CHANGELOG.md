@@ -18,6 +18,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   per IP address, and `SBOMINATOR_CHECK_REQUIRES_KEY=true` brings back the old behaviour. A wrong key is
   still refused.
 
+### Fixed
+- Bulk allow/block with nothing selected could redirect to any address given in the form's `return_to`
+  (owners only, behind CSRF protection). Every redirect in the UI now goes through the same check and stays on
+  this site.
+
 ## [0.9.2] - 2026-12-20
 
 ### Upgrade notes
