@@ -98,9 +98,12 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
           printf '\n**Container image:** `ghcr.io/%s:%s`\n' "$GITHUB_REPOSITORY" "$version" >> notes.md
+          # a version with "-" (1.0.0-rc1) is a pre-release, which GitHub doesn't show as the latest release
+          pre=false; if [[ "$version" == *-* ]]; then pre=true; fi
           # The release may already exist if it was created on github.com (which also creates the tag).
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --title "SBOMinator $version" --notes-file notes.md
+            gh release edit "$GITHUB_REF_NAME" --title "SBOMinator $version" --notes-file notes.md --prerelease=$pre
           else
-            gh release create "$GITHUB_REF_NAME" --title "SBOMinator $version" --notes-file notes.md --verify-tag
+            gh release create "$GITHUB_REF_NAME" --title "SBOMinator $version" --notes-file notes.md --verify-tag \
+              --prerelease=$pre
           fi

@@ -457,7 +457,7 @@ Nexus-spegel för sårbarheter på en dator, se [demo/](demo/README.md).
 Kortversionen, med databasen i en container:
 
 ```sh
-git clone --depth 1 --branch v0.9.4 https://github.com/m1su-consulting/sbominator.git && cd sbominator
+git clone --depth 1 --branch v1.0.0-rc1 https://github.com/m1su-consulting/sbominator.git && cd sbominator
 cp deploy/compose.env.example .env     # fyll i SBOMINATOR_SECRET_KEY, SBOMINATOR_SITE, POSTGRES_PASSWORD, ...
 docker compose up -d
 ```

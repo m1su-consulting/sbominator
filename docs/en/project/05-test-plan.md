@@ -57,7 +57,7 @@ with the feature.
 | Req | Verified by | State |
 | --- | --- | --- |
 | FR-1 | `test_parse`: `test_cyclonedx_json_flattens_nested_and_skips_root`, `test_cyclonedx_xml_and_pypi_normalisation`, `test_spdx_json`, `test_rejects_garbage`, `test_rejects_xml_entity_expansion` | Covered |
-| FR-1a | Gap: `test_spdx_tag_value` with a tag-value file from the SPDX examples | Gap |
+| FR-1a | Dropped from 1.0 (ordering party 2026-12-20) | – |
 | FR-2 | `test_api`: `test_submit_registers_new_as_allowed`, `test_blocked_package_and_version_override`, `test_multipart_upload_and_bad_input`; image smoke test | Covered |
 | FR-3 | `test_unverified_until_someone_allows`, `test_submit_registers_new_as_allowed` | Covered |
 | FR-4 | `test_check_stores_nothing`, `test_check_without_a_key`, `test_check_can_require_a_key`, `test_anonymous_checks_are_rate_limited`, `test_check_only_stores_no_events` | Covered |
@@ -151,6 +151,6 @@ New automated tests for 1.0.0, written together with the features they test:
 
 - **Operations:** NFR-11 (no secrets in logs).
 - **Load and capacity:** NFR-3 (design-size database).
-- **Other:** FR-1a (SPDX tag-value), NFR-18 (dependency licence check).
+- **Other:** NFR-18 (dependency licence check).
 
 Manual tests: section 5, items 1 to 5.

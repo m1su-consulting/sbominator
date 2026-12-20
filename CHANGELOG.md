@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [1.0.0-rc1] - 2026-12-20
+
+Release candidate for 1.0.0: everything planned for 1.0 except the last checks (load test against a full-size
+database, licence check of our own dependencies, a test that no secrets reach the logs, three code-review
+findings). Pre-release: the image gets the tag `1.0.0-rc1` only, not `latest`. SPDX tag-value is not part of 1.0.
+
 ### Upgrade notes
 - Migration 0013 adds an index to `project_dependencies`; it runs in seconds even on large installs.
 - **Roles (migration 0014).** The roles are now `admin`, `security`, `license` and `read`, and a user can have

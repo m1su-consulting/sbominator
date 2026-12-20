@@ -65,7 +65,7 @@ en ny server eller i klustret.
 | ID | Krav | Acceptanskriterium | Prio | 0.9.4 |
 | --- | --- | --- | --- | --- |
 | FR-1 | Systemet tar emot SBOM:er i både CycloneDX (JSON, XML) och SPDX (JSON). | En SBOM i varje format ger samma beroenden. En trasig eller okänd fil får ett tydligt 4xx-svar. | Ska | Uppfyllt |
-| FR-1a | Systemet tar även emot SPDX i textformatet tag-value. | En SPDX-fil i tag-value ger samma beroenden som samma SBOM i SPDX JSON. | Bör | Ej uppfyllt |
+| FR-1a | Systemet tar även emot SPDX i textformatet tag-value. | En SPDX-fil i tag-value ger samma beroenden som samma SBOM i SPDX JSON. | Bör | Utgår ur 1.0 (beställaren 2026-12-20); kan önskas som funktion senare |
 | FR-2 | Ett bygge skickar sin SBOM med en projektsökväg och får ett svar: allowed eller blocked. | Svaret innehåller verdict, och per beroende dess status och skäl. | Ska | Uppfyllt |
 | FR-3 | Ett beroende som ingen har beslutat om tillåts, men visas som overifierat och nytt. | Ett okänt beroende ger verdict allowed, status unverified, och markeras som nytt i gränssnittet. | Ska | Uppfyllt |
 | FR-4 | Ett kontrollanrop ger samma svar utan att spara något, och kräver ingen API-nyckel. | Efter en kontroll har databasen inga nya rader. En kontroll utan nyckel fungerar, inom en gräns per IP-adress. | Ska | Uppfyllt |
@@ -161,7 +161,8 @@ en ny server eller i klustret.
 Alla *Ska*-krav är uppfyllda. Helm-chartet (NFR-7, NFR-17) installeras på kind i CI-jobbet *Helm*, som också
 verifierar NFR-5 (en av två API-poddar stoppas under last) och NFR-12 (säkerhetskopiering i Kubernetes).
 
-Dessa *Bör*-krav behöver fortfarande arbete eller verifiering: FR-1a och NFR-3.
+Detta *Bör*-krav behöver fortfarande verifiering: NFR-3. FR-1a (SPDX tag-value) utgår ur 1.0 efter beslut av
+beställaren 2026-12-20.
 
 Beställaren gick igenom *Bör*-kraven 2026-12-20: FR-62, FR-63, FR-65, NFR-5 och NFR-19 blev *Ska*, FR-62 och
 FR-63 ändrades (inga undantag per paket; *unknown* är en licens som alla andra), och NFR-16 flyttades till efter
