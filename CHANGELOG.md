@@ -4,38 +4,41 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-20
+
+### Upgrade notes
+- Migration 0011 runs on start (the `migrate` service in Docker Compose), as usual.
+- **API:** a dependency nobody has decided on now has `status: "unverified"` instead of `"allowed"`. The
+  `verdict` is unchanged. Clients that test `status == "allowed"` should test `status != "blocked"` or use
+  `verdict`.
+- With an offline OSV database (`SBOMINATOR_OSV_SOURCE=local`), run `osv-sync` (or `osv-import`) once so known
+  vulnerabilities get their CVSS score. With OSV.dev this happens on the next scan.
+
 ### Added
 - **CVSS** for vulnerabilities: the base score is shown next to each vulnerability in the UI (hover for the
   vector), and the API gives `cvss_score` and `cvss_vector` per vulnerability. It is the newest CVSS version in
-  the OSV record (4.0 before 3.x before 2.0). Migration 0011. Records fetched before the upgrade are fetched
-  again on the next scan; with an offline OSV database, run `osv-sync` (or `osv-import`) once more. Records
-  from OSV.dev are now also refreshed when older than `SBOMINATOR_OSV_MAX_AGE_HOURS`.
+  the OSV record (4.0 before 3.x before 2.0). Records from OSV.dev are now also refreshed when older than
+  `SBOMINATOR_OSV_MAX_AGE_HOURS`.
 - Optional `SBOMINATOR_BLOCK_ON_CVSS` (e.g. `9.0`): block versions with a vulnerability scoring this or higher.
   Off by default, like `SBOMINATOR_BLOCK_ON_SEVERITY`: vulnerabilities are only reported unless one is set.
+- New **Rules** page: block or allow a namespace or a package (also one not seen yet) in one place, limit a
+  package rule to versions (e.g. `<2.17.1`, `>=2.0.0|<2.17.1` or one version), and see and remove every
+  namespace rule, package decision and version rule.
+- Demo: Java projects with Maven and Gradle dependencies (among them Log4Shell, Spring4Shell and Text4Shell
+  versions, and in-house `com.acme` libraries); the demo mirrors Maven vulnerability data as well.
 
 ### Changed
 - **New status `unverified`**: a dependency nobody has decided on (no decision on the package or version, and
-  no rule covers it) now has status `unverified` instead of `allowed`, in the UI and in the API (`status` in
-  `/check`, `/sbom` and `/lookup` answers, and in `/packages`, which also filters on it). It still passes: the
-  verdict stays `allowed`. `allowed` now means someone allowed it. Clients that test `status == "allowed"`
-  should test `status != "blocked"` or look at `verdict`.
+  no rule covers it) is shown as `unverified` instead of `allowed`, in the UI and the API (`/check`, `/sbom`,
+  `/lookup`, and `/packages`, which also filters on it). It still passes. `allowed` now means someone allowed it.
 - Dependencies: the type (maven, npm, ...) is a column of its own and packages are shown without `pkg:type/`,
   e.g. `org.jetbrains.kotlin/kotlin-stdlib`. Packages in the same namespace fold into one row. The list filters
   as you type, and can be filtered by type.
-- New **Rules** page: block or allow a namespace or a package (also one not seen yet) in one place, and see and
-  remove every namespace rule, package decision and version rule.
-- Rules page: a package rule can be limited to versions, e.g. `<2.17.1`, `>=2.0.0|<2.17.1` or one version.
 
 ### Fixed
 - The Dependencies list, its status filter, the Overview count and the package page showed a package's own
   status and ignored namespace rules, so blocking e.g. maven `ch` did not show on the packages under it (the
   CI verdict was already right).
-
-### Added
-- Demo: Java projects with Maven and Gradle dependencies (among them Log4Shell, Spring4Shell and Text4Shell
-  versions, and in-house `com.acme` libraries); the demo mirrors Maven vulnerability data as well.
-
-### Fixed
 - The demo's Nexus did not start on Apple silicon Macs (the image was Intel only and ran emulated).
   The demo now uses Nexus 3.99.2, which runs natively on ARM; it needs its EULA accepted, which you do by
   starting the demo with `DEMO_ACCEPT_NEXUS_EULA=true`.
