@@ -4,6 +4,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- **SBOM history.** Every SBOM sent to `/sbom` keeps the result per dependency as it was (status, reason,
+  vulnerabilities), and where it came from: optional `ref` (branch or tag), `commit` and `pipeline_url`
+  parameters, which the CI examples now fill in. The project page lists branch and commit per SBOM and links
+  to a page per SBOM with every dependency at the time and what was added, removed or changed status since
+  the SBOM before of the same branch. In the API: `GET /api/v1/submissions?project=<path>` and
+  `GET /api/v1/submissions/<id>`. Migration 0012.
+- `SBOMINATOR_HISTORY_RETENTION_DAYS`: forget the per-dependency history after that many days (the summary
+  stays). Empty, the default, keeps everything. `/check` still stores nothing.
+
 ## [0.9.2] - 2026-12-20
 
 ### Upgrade notes

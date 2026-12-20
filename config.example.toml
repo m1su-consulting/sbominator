@@ -18,6 +18,7 @@
 # block_on_cvss = 9.0                   # block on a CVSS base score this high or higher; leave out = off
 # public_url = "https://sbominator.example.com"   # example; used for links in notifications
 # notification_retention_days = 30
+# history_retention_days = 365          # forget per-dependency SBOM history after this; leave out = keep forever
 # ca_bundle = ""                        # PEM with internal CAs, trusted for SSO, Keycloak, LDAP, Nexus, webhooks, email
 
 # ---------------------------------------------------------------- sign-in

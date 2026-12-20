@@ -41,10 +41,12 @@ Every call needs an API key. Create one on the **Admin** page under **Create API
 
 | Endpoint | What it does |
 |----------|--------------|
-| `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and registers it as the project's current dependencies. The project (e.g. `acme/payments/api`) is created on first use. |
+| `POST /api/v1/sbom?project=<path>` | Verdict for an SBOM, and registers it as the project's current dependencies and in its history. The project (e.g. `acme/payments/api`) is created on first use. Optional: `ref` (branch or tag), `commit`, `pipeline_url` (link to the CI job), `wait_for_vulnerabilities=true`. |
 | `POST /api/v1/check` | Verdict for an SBOM. **Nothing is stored.** |
 | `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. Nothing is stored. |
 | `GET /api/v1/packages` | Packages and their status. Filters: `status` (`allowed`, `blocked`, `unverified`), `origin`, `new`, `q`, `limit`, `offset`. |
+| `GET /api/v1/submissions?project=<path>` | The project's SBOM history, newest first: time, verdict, counts, branch, commit, CI link. Filters: `ref`, `limit`, `offset`. |
+| `GET /api/v1/submissions/<id>` | One SBOM as it was: the result per dependency at the time, and what was added, removed or changed status since the SBOM before (of the same branch). |
 | `GET /api/v1/policy` | Exports all decisions as JSON. `?include_unreviewed=true` adds the rest. |
 | `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin** key. `?dry_run=true` only reports what would change. |
 
@@ -57,8 +59,9 @@ The SBOM is CycloneDX (JSON or XML) or SPDX (JSON), sent as the raw request body
 export SBOMINATOR_URL=https://sbominator.example.com
 export SBOMINATOR_API_KEY=sbom_...        # from Admin → Create API key
 
-# Send an SBOM for a project (the usual call from CI on the main branch)
-curl -sS --fail-with-body -X POST "$SBOMINATOR_URL/api/v1/sbom?project=acme/payments/api" \
+# Send an SBOM for a project (the usual call from CI on the main branch), saying where it came from
+curl -sS --fail-with-body -X POST \
+  "$SBOMINATOR_URL/api/v1/sbom?project=acme/payments/api&ref=main&commit=4f2a9c1&pipeline_url=https://ci.example.com/jobs/812" \
   -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
   -H "Content-Type: application/json" \
   --data-binary @bom.json
@@ -75,6 +78,11 @@ curl -sS --fail-with-body -X POST "$SBOMINATOR_URL/api/v1/check" \
 # One package version
 curl -sS -G "$SBOMINATOR_URL/api/v1/lookup" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
   --data-urlencode "purl=pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"
+
+# History: the project's SBOMs from main, then one of them with every dependency and what changed
+curl -sS -G "$SBOMINATOR_URL/api/v1/submissions" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
+  -d project=acme/payments/api -d ref=main -d limit=20
+curl -sS "$SBOMINATOR_URL/api/v1/submissions/812" -H "Authorization: Bearer $SBOMINATOR_API_KEY"
 
 # Packages nobody has decided on yet
 curl -sS -G "$SBOMINATOR_URL/api/v1/packages" -H "Authorization: Bearer $SBOMINATOR_API_KEY" \
@@ -136,7 +144,8 @@ curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization:
 A pipeline does three things: build an SBOM, send it, and fail if the verdict is `blocked`. Send it to
 `/api/v1/sbom?project=<path>` from the main branch, so SBOMinator knows what the project uses, and to
 `/api/v1/check` from merge requests and pull requests, so they are checked without being registered. Use a stable
-project path, such as the repository path.
+project path, such as the repository path. Pass `ref`, `commit` and `pipeline_url` too: they show up in the
+project's history, next to what the project used at that moment.
 
 Store the API key as a secret in the CI system (scope `submit`). The examples need `curl` and `jq`.
 
@@ -196,7 +205,8 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             ENDPOINT="$SBOMINATOR_URL/api/v1/check"
           else
-            ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT"
+            ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT&ref=$GITHUB_REF_NAME&commit=$GITHUB_SHA"
+            ENDPOINT="$ENDPOINT&pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
           curl -sS --fail-with-body -X POST "$ENDPOINT" \
             -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
@@ -239,7 +249,8 @@ sbominator:
       if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
         ENDPOINT="$SBOMINATOR_URL/api/v1/check"
       else
-        ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH"
+        ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH&ref=$CI_COMMIT_REF_NAME"
+        ENDPOINT="$ENDPOINT&commit=$CI_COMMIT_SHA&pipeline_url=$CI_PIPELINE_URL"
       fi
       curl -sS --fail-with-body -X POST "$ENDPOINT" \
         -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
@@ -281,7 +292,8 @@ pipeline {
             if [ -n "$CHANGE_ID" ]; then
               ENDPOINT="$SBOMINATOR_URL/api/v1/check"
             else
-              ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT"
+              ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT&ref=$BRANCH_NAME"
+              ENDPOINT="$ENDPOINT&commit=$GIT_COMMIT&pipeline_url=$BUILD_URL"
             fi
             curl -sS --fail-with-body -X POST "$ENDPOINT" \
               -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \
@@ -478,6 +490,7 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_OIDC_ISSUER`, `SBOMINATOR_GROUP_SYNC`, `SBOMINATOR_LDAP_*`, ... | empty | Single sign-on and group sync, see [docs/sso.md](docs/sso.md). |
 | `SBOMINATOR_PUBLIC_URL`, `SBOMINATOR_SMTP_*` | empty | Links and email for notifications, see [docs/notifications.md](docs/notifications.md). |
 | `SBOMINATOR_CA_BUNDLE` | empty | PEM file with internal CAs to trust, on top of the public ones, for every outgoing connection: SSO, Keycloak, LDAP, the OSV mirror, webhooks and email. |
+| `SBOMINATOR_HISTORY_RETENTION_DAYS` | empty | Forget the per-dependency history of SBOMs older than this many days; the summary (time, verdict, counts, branch, commit) stays. Empty keeps everything. |
 | `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
 | `SBOMINATOR_BLOCK_ON_CVSS` | empty | A CVSS base score (0.1-10.0), e.g. `9.0`: block versions with a vulnerability scoring this or higher. Empty only reports. |
 

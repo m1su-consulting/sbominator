@@ -20,7 +20,8 @@ pipeline {
             if [ -n "$CHANGE_ID" ]; then
               ENDPOINT="$SBOMINATOR_URL/api/v1/check"
             else
-              ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT"
+              ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT&ref=$BRANCH_NAME"
+              ENDPOINT="$ENDPOINT&commit=$GIT_COMMIT&pipeline_url=$BUILD_URL"
             fi
             curl -sS --fail-with-body -X POST "$ENDPOINT" \
               -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \

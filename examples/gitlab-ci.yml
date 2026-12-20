@@ -23,7 +23,8 @@ sbominator:
       if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
         ENDPOINT="$SBOMINATOR_URL/api/v1/check"
       else
-        ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH"
+        ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH&ref=$CI_COMMIT_REF_NAME"
+        ENDPOINT="$ENDPOINT&commit=$CI_COMMIT_SHA&pipeline_url=$CI_PIPELINE_URL"
       fi
       curl -sS --fail-with-body -X POST "$ENDPOINT" \
         -H "Authorization: Bearer $SBOMINATOR_API_KEY" -H "Content-Type: application/json" \

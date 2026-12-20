@@ -27,6 +27,7 @@ The endpoints, their parameters, and the fields in their answers:
 | `POST /api/v1/check` | Verdict for an SBOM, nothing stored. |
 | `GET /api/v1/lookup?purl=<purl>` | Verdict for one package version. |
 | `GET /api/v1/packages` | Packages and their decisions. |
+| `GET /api/v1/submissions`, `GET /api/v1/submissions/<id>` | SBOM history of a project, and one SBOM as it was. |
 | `GET /api/v1/policy`, `POST /api/v1/policy` | Export and import of decisions. |
 
 Within 1.x:

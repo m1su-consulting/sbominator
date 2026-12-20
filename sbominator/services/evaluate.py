@@ -1,9 +1,9 @@
 """Judge an SBOM against the allow/block list, optionally recording it for a project."""
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Integer, String, any_, bindparam, select
+from sqlalchemy import Integer, String, any_, bindparam, delete, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
@@ -18,6 +18,7 @@ from sbominator.models import (
     ProjectDependency,
     RangeRule,
     SbomSubmission,
+    SubmissionDependency,
     UNVERIFIED,
     Status,
     Vulnerability,
@@ -196,8 +197,46 @@ def _notify(session: Session, path: str, report: Report, results: list[Dependenc
                       project_path=path)
 
 
+META_LIMITS = {"ref": 255, "commit_sha": 64, "pipeline_url": 1000}
+
+
+def clean_meta(ref: str = "", commit: str = "", pipeline_url: str = "") -> dict:
+    """Where an SBOM came from, as a pipeline tells it. A pipeline URL must be http(s), so it is safe as a link."""
+    url = pipeline_url.strip()
+    if url and not url.lower().startswith(("https://", "http://")):
+        raise ValueError("pipeline_url must start with https:// or http://")
+    meta = {"ref": ref.strip(), "commit_sha": commit.strip(), "pipeline_url": url}
+    for k, limit in META_LIMITS.items():
+        if len(meta[k]) > limit:
+            raise ValueError(f"{'commit' if k == 'commit_sha' else k} is longer than {limit} characters")
+    return meta
+
+
+def record_snapshot(session: Session, submission_id: int, results: list[DependencyResult]) -> None:
+    """Keep the result per dependency for the history, replacing an earlier snapshot of the same SBOM."""
+    session.execute(delete(SubmissionDependency).where(SubmissionDependency.submission_id == submission_id))
+    rows = {r.purl: dict(submission_id=submission_id, purl=r.purl[:2000], status=r.status, reason=r.reason,
+                         new=r.new, vulnerabilities=[{"id": v["id"], "severity": v["severity"],
+                                                      "cvss_score": v.get("cvss_score")} for v in r.vulnerabilities])
+            for r in results}
+    if rows:
+        session.execute(insert(SubmissionDependency).values(list(rows.values())).on_conflict_do_nothing())
+
+
+def prune_history(session: Session) -> int:
+    """Forget per-dependency snapshots older than SBOMINATOR_HISTORY_RETENTION_DAYS. The summaries stay."""
+    days = get_settings().history_retention_days
+    if not days:
+        return 0
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    old = select(SbomSubmission.id).where(SbomSubmission.received_at < cutoff)
+    n = session.execute(delete(SubmissionDependency).where(SubmissionDependency.submission_id.in_(old))).rowcount
+    session.commit()
+    return n or 0
+
+
 def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: int | None = None,
-           received_at: datetime | None = None) -> Report:
+           received_at: datetime | None = None, meta: dict | None = None) -> Report:
     """Evaluate, register unseen packages/versions as allowed-but-new, and record usage for the project."""
     now = received_at or datetime.now(timezone.utc)
     path = normalise_project_path(project_path)
@@ -253,10 +292,11 @@ def submit(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: 
     sub = SbomSubmission(
         project_id=project.id, format=parsed.format, spec_version=parsed.spec_version,
         component_count=report.total, new_count=report.new, blocked_count=report.blocked,
-        verdict=Status(report.verdict), api_key_id=api_key_id, received_at=now,
+        verdict=Status(report.verdict), api_key_id=api_key_id, received_at=now, **(meta or {}),
     )
     session.add(sub)
     session.flush()
+    record_snapshot(session, sub.id, results)
 
     version_ids = list({v.id for v in vers.values() if (v.package_id, v.version) in set(pairs)})
     if version_ids:

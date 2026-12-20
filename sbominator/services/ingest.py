@@ -35,8 +35,9 @@ def from_payload(payload: dict) -> ParsedSbom:
                       [Dependency(*d) for d in payload["dependencies"]])
 
 
-def enqueue(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: int | None) -> int:
-    job = IngestJob(project_path=project_path, payload=to_payload(parsed), api_key_id=api_key_id,
+def enqueue(session: Session, parsed: ParsedSbom, project_path: str, api_key_id: int | None,
+            meta: dict | None = None) -> int:
+    job = IngestJob(project_path=project_path, payload={**to_payload(parsed), "meta": meta or {}}, api_key_id=api_key_id,
                     received_at=datetime.now(timezone.utc), attempts=0, last_error="")
     session.add(job)
     session.flush()
@@ -58,11 +59,12 @@ def process_one(session: Session) -> bool:
         return False
     job_id = job.id
     parsed, path, key_id, received = from_payload(job.payload), job.project_path, job.api_key_id, job.received_at
+    meta = job.payload.get("meta") or {}
     try:
         # delete the job in the same transaction that submit() commits: done exactly once, or not at all
         session.delete(job)
         session.flush()
-        report = submit(session, parsed, path, key_id, received_at=received)
+        report = submit(session, parsed, path, key_id, received_at=received, meta=meta)
     except Exception as e:  # noqa: BLE001 - keep the job, retry later with back-off
         session.rollback()
         log.exception("Ingest job %s failed", job_id)
