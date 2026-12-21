@@ -1,5 +1,6 @@
 """Dependencies: the list, one package, its versions and version ranges."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Annotated
@@ -123,10 +124,12 @@ def packages(
             .outerjoin(licence_list, licence_list.c.package_id == Package.id))
     if license.strip():
         stmt = stmt.where(licence_list.c.ids.any(license.strip()))
-    if q:
-        like = f"%{q.strip().lower()}%"
-        stmt = stmt.where(or_(func.lower(Package.key).like(like), func.lower(Package.note).like(like),
-                              func.lower(func.replace(Package.key, "%40", "@")).like(like)))
+    if q.strip():
+        # from the start of a word: "org" finds org.springframework and "spring" finds spring-core and
+        # org.springframework, but "org" does not find georgia-lib
+        starts_word = "(^|[^a-z0-9])" + re.escape(q.strip().lower())
+        stmt = stmt.where(or_(func.lower(func.replace(Package.key, "%40", "@")).regexp_match(starts_word),
+                              func.lower(Package.note).regexp_match(starts_word)))
     if type:
         stmt = stmt.where(Package.purl_type == type)
     if origin in ("internal", "third_party"):
