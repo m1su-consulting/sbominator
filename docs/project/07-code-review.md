@@ -48,7 +48,7 @@ behörighetskontroller då.
 | Flera API-instanser | NFR-5 | Uppfyllt i koden: gränserna räknas i databasen (K-6). |
 | Roller | FR-30, FR-35, ADR 0013 | Ej byggt. Koden har fortfarande `owner`/`reporter` plus `is_admin` (K-9). |
 | Licenspolicy | FR-60–66, ADR 0011 | Ej byggt. |
-| Inga hemligheter i loggar | NFR-11 | Inga fynd vid läsningen; test planeras (05). |
+| Inga hemligheter i loggar | NFR-11 | Testet `test_logs_hold_no_secrets` hittade en läcka: httpx loggade hela webhook-adressen (en hemlighet för Slack och Teams) på INFO i worker. Rättat: httpx loggar bara varningar. |
 
 Ingen kod bryter mot ett beslut i ADR:erna. Luckorna är de som redan står i 05, avsnitt 4.
 
@@ -65,11 +65,11 @@ förvaltning, **Låg** är förbättringar.
 | K-4 | Uppladdning utan multipart kopierade hela kroppen för varje del (`bytes +=`), kvadratisk tid för stora SBOM:er. | Låg | Rättat i #47 (`bytearray`). |
 | K-5 | Ingen lint i CI. | Medel | Rättat i #47: `ruff` (fel, buggmönster, komplexitet högst 17). |
 | K-6 | Gränserna för inloggningsförsök och anonym /check ligger i processens minne. Med två API-instanser dubbleras gränsen. | Hög för NFR-5 | Rättat: räknarna ligger i den ologgade tabellen `rate_limits` (glidande fönster), testat med två instanser och en annan process. |
-| K-7 | `GET /api/v1/packages` med `status=allowed` eller `blocked` hämtar alla oprövade paket under en namnrymdsregel till Python för att räkna ut status. Långsamt med många paket. | Medel | 1.0: räkna ut status i SQL (samma villkor som `covered_clause`). |
+| K-7 | `GET /api/v1/packages` med `status=allowed` eller `blocked` hämtar alla oprövade paket under en namnrymdsregel till Python för att räkna ut status. Långsamt med många paket. | Medel | Rättat: `effective_status_clause` räknar ut status i SQL, mest specifika regeln först. |
 | K-8 | `web/routes.py` har 1 169 rader och cirka 100 funktioner. Svårt att hitta och ändra. | Medel | Rättat: uppdelad i `web/auth.py`, `projects.py`, `packages.py`, `rules.py`, `admin.py` och `common.py`. |
 | K-9 | Behörighet kontrolleras på flera sätt (`Role.owner`, `is_admin`). ADR 0013 kräver en uppsättning roller. | Medel | Rättat: `require(roll)` i `deps.py`, som alla sidor använder via typerna `Security`, `License` och `Admin`. |
-| K-10 | Den periodiska OSV-uppdateringen läser in alla versioner som ska kontrolleras på en gång. Första gången OSV slås på i en stor databas blir det mycket minne. | Låg | 1.0: kontrollera i omgångar om 1 000. |
-| K-11 | Jobb som misslyckats fem gånger ligger kvar i kön och syns bara i statistiken. | Låg | 1.0: visa dem på admin-sidan och som mätvärde (NFR-14). |
+| K-10 | Den periodiska OSV-uppdateringen läser in alla versioner som ska kontrolleras på en gång. Första gången OSV slås på i en stor databas blir det mycket minne. | Låg | Rättat: versionerna läses och kontrolleras 1 000 i taget. |
+| K-11 | Jobb som misslyckats fem gånger ligger kvar i kön och syns bara i statistiken. | Låg | Rättat: admin-sidan visar dem och kan köra dem igen eller ta bort dem; mätvärdet `sbominator_ingest_failed_jobs` räknar dem. |
 | K-12 | `mypy` ger 74 fel. De flesta är typningsbrus (SQLAlchemy, pydantic), inga visade sig vara buggar. | Låg | Efter 1.0: typkontroll i CI för nya moduler först. |
 | K-13 | Namnrymdsregler matchas linjärt per beroende. Reglerna cachas per anrop, så det är snabbt med hundratals regler. | Låg | Accepterat. |
 

@@ -49,16 +49,17 @@ Designmålet i kravspecen är 2 000 projekt, 50 000 paket, 500 000 versioner och
 | Installation | Server / repliker | Databas |
 | --- | --- | --- |
 | Liten (upp till 200 projekt) | 2 vCPU, 4 GB minne, 1 api- och 1 worker-process | 20 GB disk |
-| Designmålet | 4 vCPU, 8 GB minne, `API_WORKERS=4`, 2 workers. Kubernetes: 2 api, 1 web, 2 worker. | 4 vCPU, 8 GB minne, 100 GB disk |
+| Designmålet | 4 vCPU, 8 GB minne, `API_WORKERS=4`, 2 workers. Kubernetes: 2 api, 1 web, 2 worker. | 4 vCPU, 8 GB minne, 110 GB disk |
 
-Mätt i lasttestet: en api-container med fyra processer klarar cirka 137 SBOM:er per sekund med 200 komponenter
-(p99 220 ms), och en worker registrerar cirka 5 900 beroenden per sekund ([architecture.md](../architecture.md)).
+Mätt i lasttestet mot en databas i designmålets storlek: en api-container med fyra processer klarar 75–85 SBOM:er
+per sekund med 300 komponenter (p99 under 400 ms), och en worker registrerar cirka 3 400 beroenden per sekund
+([installationsguiden, del 11](../install.md#11-kapacitet-och-skalning)).
 Designmålet är i snitt under en SBOM per sekund, så marginalen är stor.
 
 Det som växer är historiken: varje SBOM sparar en rad per beroende. Vid designmålet blir det i storleksordningen
 1 GB per dygn. Sätt därför `SBOMINATOR_HISTORY_RETENTION_DAYS` (till exempel 90) om historiken inte ska sparas för
-alltid. Sammanfattningen av varje SBOM sparas ändå. Siffrorna är uppskattningar tills lasttestet mot en databas i
-full storlek är gjort (NFR-3) *(1.0)*.
+alltid. Sammanfattningen av varje SBOM sparas ändå. Uppmätt: cirka 200 byte per beroende och SBOM, alltså 1,2 GB
+per dygn med 300 beroenden per SBOM.
 
 ### Nätverk
 

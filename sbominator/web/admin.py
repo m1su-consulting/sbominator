@@ -162,6 +162,27 @@ def admin_delete_group_link(request: Request, session: DB, user: Admin, link_id:
                                    "or sign-in.")
 
 
+@router.post("/admin/ingest/{job_id}/{action}", dependencies=[CSRF])
+def admin_failed_job(request: Request, session: DB, user: Admin, job_id: int, action: str):
+    """A job that failed every attempt: run it again (after fixing the cause) or drop it."""
+    from sbominator.models import IngestJob
+    from sbominator.services.ingest import MAX_ATTEMPTS, retry
+
+    job = session.get(IngestJob, job_id)
+    if job is None or job.attempts < MAX_ATTEMPTS or action not in ("retry", "delete"):
+        raise HTTPException(404)
+    _audit(session, user, f"ingest_job_{action}", "ingest_job", job.id, project=job.project_path,
+           error=job.last_error[:500])
+    if action == "retry":
+        retry(job)
+        message = f"The SBOM for {job.project_path} will be registered again"
+    else:
+        session.delete(job)
+        message = f"Dropped the SBOM for {job.project_path}"
+    session.commit()
+    return back(request, "/admin", message)
+
+
 @router.post("/admin/group-sync", dependencies=[CSRF])
 def admin_group_sync(request: Request, session: DB, user: Admin):
     from sbominator.services.groupsync import sync_all

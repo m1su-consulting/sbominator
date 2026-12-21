@@ -41,3 +41,30 @@ def test_unverified_until_someone_allows(client, session, api_key):
     assert ">left-pad<" in page and ">lodash<" not in page and "b-unverified" in page
     assert ">lodash<" in client.get("/packages?status=allowed").text
     assert "b-unverified" in client.get("/projects/1").text
+
+
+def test_status_filter_follows_the_most_specific_namespace_rule(client, session, api_key):
+    from datetime import datetime, timezone
+
+    from sbominator.models import NamespaceRule, Status
+
+    bom = {"bomFormat": "CycloneDX", "specVersion": "1.6", "components": [
+        {"type": "library", "name": n, "purl": f"pkg:maven/{g}/{n}@1.0"} for g, n in
+        (("org.foo", "x"), ("org.springframework", "core"), ("org.springframework.boot", "boot"),
+         ("org.springframework", "web"), ("com.other", "y"))]}
+    client.post("/api/v1/sbom?project=acme/api&wait_for_vulnerabilities=true", content=json.dumps(bom),
+                headers=H(api_key))
+    session.add_all([NamespaceRule(purl_type="maven", prefix="org", status=Status.blocked),
+                     NamespaceRule(purl_type="maven", prefix="org.springframework", status=Status.allowed)])
+    web = session.scalar(select(Package).where(Package.name == "web"))
+    web.status, web.reviewed_at = Status.blocked, datetime.now(timezone.utc)
+    session.commit()
+
+    def listed(status):
+        body = client.get("/api/v1/packages", params={"status": status}, headers=H(api_key)).json()
+        assert body["total"] == len(body["packages"])
+        return {p["package"].rsplit("/", 1)[1]: p["status"] for p in body["packages"]}
+
+    assert listed("blocked") == {"x": "blocked", "web": "blocked"}
+    assert listed("allowed") == {"core": "allowed", "boot": "allowed"}
+    assert listed("unverified") == {"y": "unverified"}

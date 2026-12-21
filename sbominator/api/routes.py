@@ -5,7 +5,7 @@ from dataclasses import asdict, is_dataclass
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from sbominator import metrics
@@ -28,7 +28,7 @@ from sbominator.models import (
 from sbominator.services.osv import scan, scan_versions_by_id
 from sbominator.services import history, ingest, licenses
 from sbominator.services.evaluate import check, clean_meta, normalise_project_path, record_snapshot, submit
-from sbominator.services.namespaces import new_clause
+from sbominator.services.namespaces import effective_status_clause, new_clause
 from sbominator.services.policy import PolicyDocument, export_policy, import_policy, package_rule
 from sbominator.services.sbom import ParsedSbom, SbomError, dependency_from_purl, parse_sbom
 
@@ -195,12 +195,7 @@ def list_packages(
     if status == UNVERIFIED:
         stmt = stmt.where(new_clause(session))
     elif status:  # the status that applies: the package's own decision, else the namespace rule above it
-        wanted = Status(status)
-        by_rule = [p.id for p in session.scalars(select(Package).where(Package.reviewed_at.is_(None),
-                                                                        ~new_clause(session)))
-                   if p.effective_status == wanted]
-        stmt = stmt.where(or_(and_(Package.reviewed_at.is_not(None), Package.status == wanted),
-                              Package.id.in_(by_rule)))
+        stmt = stmt.where(effective_status_clause(session) == Status(status), ~new_clause(session))
     if origin:
         stmt = stmt.where(Package.origin == origin)
     if new is not None:

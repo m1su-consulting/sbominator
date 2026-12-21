@@ -546,6 +546,41 @@ Each extra process uses more database connections (see part 2, external database
 run side by side behind a load balancer: the limits on sign-in attempts and on `/check` without a key are counted
 in the database and hold for all instances together.
 
+### Sizing
+
+The design target is 2,000 projects, 50,000 packages, 500,000 versions and 20,000 SBOMs a day. The load test
+(NFR-3) ran against a database of that size, with 7 million rows of history, on a server with 4 vCPU that also ran
+the load client, the worker and PostgreSQL:
+
+| Measurement (warm database, 10 clients at once, 300 dependencies per SBOM) | Result |
+|-------|-------------|
+| `POST /check` | 85 SBOMs/s, p50 98 ms, p99 321 ms |
+| `POST /sbom` | 75 SBOMs/s, p50 110 ms, p99 373 ms |
+| `POST /sbom` with 20 clients and 200 dependencies | 102 SBOMs/s, p99 590 ms |
+| One worker registers | about 17 SBOMs/s (3,400 dependencies/s) |
+| History per dependency and SBOM | about 200 bytes on disk, indexes included |
+
+Response times are longer for the first minute after a restart, while the database cache fills. The design target
+is on average less than one SBOM a second, so even a tenfold peak fits with a wide margin.
+
+| Size | SBOMs a day | Server | Database disk, 90 days of history and 300 dependencies per SBOM |
+|-------|-------|-------|-------|
+| Small | up to 2,000 | 2 vCPU, 4 GB, everything on one server | 20 GB |
+| Design target (measured) | 20,000 | 4 vCPU, 8 GB, everything on one server | 110 GB |
+| Large | 100,000 | Database on its own server, two API instances, 2–3 workers | 550 GB |
+
+The small and large rows are worked out from the measurement, not measured. Disk is driven almost entirely by the
+history: SBOMs a day × dependencies per SBOM × 200 bytes × days. Set `SBOMINATOR_HISTORY_RETENTION_DAYS` to limit
+it; the summary of each SBOM is kept anyway.
+
+To repeat the test against an empty test database (never against a database in use):
+
+```bash
+SBOMINATOR_DATABASE_URL=postgresql+psycopg://... python scripts/fill_design_size.py --history 20000
+python scripts/loadtest.py --url https://sbominator-test.example.com --key sbom_... \
+  --endpoint check --concurrency 10 --duration 60 --components 300 --no-seed
+```
+
 ---
 
 ## 12. Troubleshooting

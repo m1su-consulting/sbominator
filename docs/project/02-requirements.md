@@ -138,7 +138,7 @@ en ny server eller i klustret.
 | --- | --- | --- | --- | --- | --- |
 | NFR-1 | Prestanda | Svaret är så snabbt att det inte märks i en pipeline. | p99 under 500 ms för en SBOM med 300 beroenden. | Ska | Uppfyllt (220 ms) |
 | NFR-2 | Prestanda | Systemet klarar många byggen samtidigt. | 100 SBOM:er per sekund på en server med 4 vCPU, utan fel. | Ska | Uppfyllt (137/s) |
-| NFR-3 | Kapacitet | Systemet klarar designmålet i avsnitt 1, och dess gränser publiceras. | Ett lasttest mot en databas av den storleken uppfyller NFR-1, och installationsguiden har en dimensioneringstabell. | Bör | Ej verifierat |
+| NFR-3 | Kapacitet | Systemet klarar designmålet i avsnitt 1, och dess gränser publiceras. | Ett lasttest mot en databas av den storleken uppfyller NFR-1, och installationsguiden har en dimensioneringstabell. | Bör | Uppfyllt |
 | NFR-4 | Prestanda | Registrering av nya beroenden gör inte svaret långsammare. | Svaret väntar inte på registrering eller på sårbarhetsuppslag. | Ska | Uppfyllt |
 | NFR-5 | Tillgänglighet | Flera instanser kan köras sida vid sida, så att en kan uppgraderas eller falla bort utan avbrott. | Två API-instanser bakom en lastbalanserare ger samma svar, och en kan stoppas utan fel. | Ska | Uppfyllt |
 | NFR-6 | Tillgänglighet | Ett bygge som inte når systemet släpps igenom, och loggen säger att kontrollen hoppades över. Bara svaret blocked stoppar ett bygge. | CI-exemplen släpper igenom bygget vid timeout, anslutningsfel eller 5xx-svar, och stoppar det bara vid blocked. | Ska | Uppfyllt |
@@ -161,7 +161,8 @@ en ny server eller i klustret.
 Alla *Ska*-krav är uppfyllda. Helm-chartet (NFR-7, NFR-17) installeras på kind i CI-jobbet *Helm*, som också
 verifierar NFR-5 (en av två API-poddar stoppas under last) och NFR-12 (säkerhetskopiering i Kubernetes).
 
-Detta *Bör*-krav behöver fortfarande verifiering: NFR-3. FR-1a (SPDX tag-value) utgår ur 1.0 efter beslut av
+Lasttestet mot en databas i designmålets storlek (NFR-3) uppfyller NFR-1; siffrorna och en dimensioneringstabell
+finns i installationsguiden, del 11. FR-1a (SPDX tag-value) utgår ur 1.0 efter beslut av
 beställaren 2026-12-20.
 
 Beställaren gick igenom *Bör*-kraven 2026-12-20: FR-62, FR-63, FR-65, NFR-5 och NFR-19 blev *Ska*, FR-62 och

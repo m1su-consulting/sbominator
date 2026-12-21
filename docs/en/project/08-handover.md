@@ -49,16 +49,18 @@ The design target in the requirements is 2,000 projects, 50,000 packages, 500,00
 | Installation | Server / replicas | Database |
 | --- | --- | --- |
 | Small (up to 200 projects) | 2 vCPU, 4 GB memory, 1 api and 1 worker process | 20 GB disk |
-| Design target | 4 vCPU, 8 GB memory, `API_WORKERS=4`, 2 workers. Kubernetes: 2 api, 1 web, 2 worker. | 4 vCPU, 8 GB memory, 100 GB disk |
+| Design target | 4 vCPU, 8 GB memory, `API_WORKERS=4`, 2 workers. Kubernetes: 2 api, 1 web, 2 worker. | 4 vCPU, 8 GB memory, 110 GB disk |
 
 Measured in the load test: one api container with four processes handles about 137 SBOMs a second with 200
-components (p99 220 ms), and one worker registers about 5,900 dependencies a second
-([architecture.md](../architecture.md)). The design target averages under one SBOM a second, so the margin is large.
+components (p99 220 ms) on an empty database. Against a design-size database it handles 75–85 SBOMs a second with
+300 components (p99 under 400 ms), and one worker registers about 3,400 dependencies a second
+([installation guide, part 11](../install.md#11-capacity-and-scaling)). The design target averages under one SBOM a
+second, so the margin is large.
 
 What grows is the history: every SBOM stores one row per dependency. At the design target that is in the order of
 1 GB a day. So set `SBOMINATOR_HISTORY_RETENTION_DAYS` (for example 90) unless the history should be kept forever.
-The summary of each SBOM is kept regardless. The figures are estimates until the load test against a full-size
-database is done (NFR-3) *(1.0)*.
+The summary of each SBOM is kept regardless. Measured: about 200 bytes per dependency and SBOM, so 1.2 GB a day
+with 300 dependencies per SBOM.
 
 ### Network
 

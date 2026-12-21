@@ -33,6 +33,9 @@ jobs:
       - name: Lint (ruff; rules in pyproject.toml)
         run: ruff check sbominator tests scripts
 
+      - name: Licences of the runtime dependencies (NFR-18)
+        run: python scripts/check_licences.py
+
       - name: Tests with coverage (fails under 90 %)
         run: pytest -q --cov --cov-report=term --cov-report=xml:coverage.xml
 

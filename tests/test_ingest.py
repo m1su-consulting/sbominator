@@ -93,7 +93,35 @@ def test_failed_job_is_retried_with_backoff(session):
     assert ingest.process_one(session) is False  # not due yet
     job.attempts = ingest.MAX_ATTEMPTS
     session.commit()
-    assert ingest.stats(session) == {"pending": 0, "failed": 1, "oldest": None}
+    stats = ingest.stats(session)
+    assert (stats["pending"], stats["failed"], stats["oldest"]) == (0, 1, None)
+    assert [j.id for j in stats["failed_jobs"]] == [job.id]
+
+
+def test_admin_sees_failed_jobs_and_runs_or_drops_them(client, session):
+    from sbominator.models import Role
+
+    make_user(session, "ops", Role.read, admin=True)
+    payload = {"format": "x", "spec_version": "", "dependencies": []}
+    bad = IngestJob(project_path="acme/broken", payload=payload, attempts=ingest.MAX_ATTEMPTS,
+                    last_error="ValueError: project path must not be empty")
+    waiting = IngestJob(project_path="acme/fine", payload=payload, attempts=1, last_error="")
+    session.add_all([bad, waiting])
+    session.commit()
+    csrf = login(client, "ops")
+    page = client.get("/admin").text
+    assert "acme/broken" in page and "project path must not be empty" in page and "Run again" in page
+    assert client.post(f"/admin/ingest/{waiting.id}/retry", data={"csrf": csrf}).status_code == 404
+    client.post(f"/admin/ingest/{bad.id}/retry", data={"csrf": csrf})
+    session.expire_all()
+    assert (bad.attempts, bad.last_error) == (0, "")
+    bad.attempts = ingest.MAX_ATTEMPTS
+    session.commit()
+    bad_id, waiting_id = bad.id, waiting.id
+    client.post(f"/admin/ingest/{bad_id}/delete", data={"csrf": csrf})
+    session.expire_all()
+    assert {j.id for j in session.scalars(select(IngestJob))} == {waiting_id}
+    assert "acme/broken" not in client.get("/admin").text
 
 
 def test_worker_thread_wakes_on_notify(client, session, api_key, queued, monkeypatch):

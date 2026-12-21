@@ -4,6 +4,20 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- The admin page lists ingest jobs that failed five times, with their error, and can run them again or drop them.
+- CI checks that every runtime dependency has a licence compatible with Apache-2.0 (`scripts/check_licences.py`).
+- `scripts/fill_design_size.py` fills an empty test database to the design target, for load tests. Results and a
+  sizing table are in the installation guide, part 11.
+
+### Changed
+- `GET /api/v1/packages?status=allowed|blocked` works out namespace-rule status in SQL instead of in Python.
+- The periodic OSV refresh checks versions 1,000 at a time, so a first scan of a large database uses little memory.
+
+### Security
+- httpx no longer logs request URLs at INFO. The worker logged the full Slack or Teams webhook URL, which is itself
+  a secret, for every notice sent. A new test checks that no password, key, token or webhook URL reaches the logs.
+
 ## [1.0.0-rc2] - 2026-12-21
 
 Second release candidate for 1.0.0. Pre-release: the image gets the tag `1.0.0-rc2` only, not `latest`. Still to

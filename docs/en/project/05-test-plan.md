@@ -100,7 +100,7 @@ with the feature.
 | --- | --- | --- |
 | NFR-1 | Load test: p99 220 ms at 300 dependencies (0.9.0). Repeat before 1.0.0, with `--max-p99-ms 500` | Covered, to repeat |
 | NFR-2 | Load test: 137 SBOMs per second on 4 vCPU (0.9.0). Repeat before 1.0.0 | Covered, to repeat |
-| NFR-3 | Gap: `scripts/loadtest.py --seed-size design` fills the database to the design target (02, section 1), then runs the NFR-1 test | Gap |
+| NFR-3 | `scripts/fill_design_size.py` fills an empty database to the design target (02, section 1), then `scripts/loadtest.py` runs. Results in the installation guide, part 11 | Covered (manually, 2026-12-21) |
 | NFR-4 | `test_verdict_first_then_worker_registers`, `test_background_scan_after_submit_and_report` | Covered |
 | NFR-5 | `test_api_and_web_run_separately`; `test_shared_limits`: `test_anonymous_check_limit_is_shared_by_two_instances`, `test_sign_in_throttle_is_shared_by_two_instances`, `test_another_process_counts_too`. CI job *Helm*: two API pods, one deleted during 45 s of `/check` calls, no call may fail | Automated |
 | NFR-6 | `test_ci_examples`: each example (GitHub Actions, GitLab CI, Jenkins) runs against a server answering allowed, blocked, 503, 500, 401, something that isn't JSON, too slowly, and against a closed port; only blocked fails. `test_readme_shows_the_same_check` | Covered |
@@ -108,14 +108,14 @@ with the feature.
 | NFR-8 | Image job builds amd64 and arm64 and starts the arm64 image under QEMU | Covered |
 | NFR-9 | `test_import_and_offline_scan`, end to end through Nexus. Manual: installation in a network with no internet (section 5) | Covered, manual to do |
 | NFR-10 | `test_security` (all), `test_csrf_required`, `test_redirects_stay_on_this_site`, `test_login_never_redirects_off_site`, `test_bad_tokens_are_rejected`; CodeQL green; security review of 0.9.0 | Covered |
-| NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`. Gap: `test_logs_hold_no_secrets` (captures every log line of a full run and searches for keys, passwords and tokens) | Partly |
+| NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`, `test_logs_hold_no_secrets` (captures every log line from sign-in, API keys, SSO, the CLI, notices and metrics and searches for passwords, keys, tokens and webhook URLs) | Covered |
 | NFR-12 | CI job *Restore*: fills an installation, `pg_dump -Fc`, `pg_restore` into an empty database, `alembic check` and the upgrade check's `verify`. CI job *Helm*: the backup CronJob's dump restored into an empty database. Gap: a manual restore drill, timed against RTO 4 h | Automated; manual drill to do |
 | NFR-13 | Upgrade job from every release since 0.1.0; `alembic check` | Covered |
 | NFR-14 | `/healthz` in `test_api_and_web_run_separately`; `test_metrics`: `test_requests_verdicts_and_queue`, `test_token_and_switch`, `test_web_part_has_no_metrics`, `test_worker_processes_are_added_up` | Covered |
 | NFR-15 | Upgrade job (public interfaces only), `test_api_specification_is_up_to_date`, `test_example_file_is_valid_and_complete` | Covered |
 | NFR-16 | After 1.0.0. Then: UC-3, UC-4 and UC-7 by keyboard only, with a screen reader; contrast check with axe | Later |
 | NFR-17 | Manual: a person follows the docs on a clean server and on kind/k3s | Manual to do |
-| NFR-18 | LICENSE and NOTICE in the repository. Gap: licence check of dependencies in CI (`pip-licenses`, fails on licences not compatible with Apache-2.0) | Partly |
+| NFR-18 | LICENSE and NOTICE in the repository. `scripts/check_licences.py` in CI fails on dependencies whose licence is not compatible with Apache-2.0; `test_check_licences.py` | Covered |
 | NFR-19 | Review: issue templates (`.github/ISSUE_TEMPLATE/`), CONTRIBUTING.md and SECURITY.md exist | Covered |
 
 ## 5. Manual tests before 1.0.0
@@ -147,10 +147,7 @@ For the acceptance (step 9) a report is written in `docs/project/test-report-1.0
 
 ## 8. Summary of gaps
 
-New automated tests for 1.0.0, written together with the features they test:
-
-- **Operations:** NFR-11 (no secrets in logs).
-- **Load and capacity:** NFR-3 (design-size database).
-- **Other:** NFR-18 (dependency licence check).
+All gaps for 1.0.0 are closed: NFR-11 and NFR-18 have automated tests, and NFR-3 is measured (installation guide,
+part 11). What remains are the manual tests in section 5.
 
 Manual tests: section 5, items 1 to 5.

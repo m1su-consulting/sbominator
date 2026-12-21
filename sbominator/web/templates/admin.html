@@ -122,8 +122,22 @@
   <dl class="meta">
     <dt>Received SBOMs</dt><dd>{% if settings.ingest == 'queue' %}verdict at once, registered by a worker{% if settings.embedded_worker %} (running inside the web process){% endif %}{% else %}registered before answering (SBOMINATOR_INGEST=inline){% endif %}</dd>
     <dt>Waiting</dt><dd>{{ queue.pending }}{% if queue.oldest %}, oldest received {{ queue.oldest.strftime('%Y-%m-%d %H:%M:%S') }} UTC{% endif %}</dd>
-    {% if queue.failed %}<dt>Failed</dt><dd><span class="badge b-blocked">{{ queue.failed }}</span> gave up after 5 attempts; see the worker log</dd>{% endif %}
+    {% if queue.failed %}<dt>Failed</dt><dd><span class="badge b-blocked">{{ queue.failed }}</span> gave up after 5 attempts</dd>{% endif %}
   </dl>
+  {% if queue.failed_jobs %}
+  <p class="muted">These SBOMs were answered, but registering them failed every time. Fix the cause (the error and the worker log say what it is), then run them again, or drop them.</p>
+  <table>
+    <thead><tr><th>Project</th><th>Received</th><th>Error</th><th></th></tr></thead>
+    <tbody>
+    {% for j in queue.failed_jobs %}
+      <tr><td class="mono">{{ j.project_path }}</td><td class="muted">{{ j.received_at|dt }}</td><td class="muted">{{ j.last_error|truncate(200) }}</td>
+        <td><form method="post" action="/admin/ingest/{{ j.id }}/retry" class="row-actions"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Run again</button></form>
+            <form method="post" action="/admin/ingest/{{ j.id }}/delete" class="row-actions" data-confirm="Drop the SBOM for {{ j.project_path }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Drop</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if queue.failed > queue.failed_jobs|length %}<p class="muted">Showing the newest {{ queue.failed_jobs|length }}.</p>{% endif %}
+  {% endif %}
 </div>
 
 <div class="card">
