@@ -95,3 +95,33 @@ def test_redirects_stay_on_this_site(client, session, api_key):
         r = client.post(f"/login?next={evil}", data={"username": "olle", "password": "password123", "next": evil},
                         follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/", evil
+
+
+def test_dependency_filters_suggest_and_match_from_the_start(client, session, api_key):
+    import json
+
+    make_user(session, "rita", Role.read)
+    bom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [
+        {"type": "library", "name": n, "purl": p, "licenses": [{"license": {"id": lic}}]} for n, p, lic in (
+            ("spring-core", "pkg:maven/org.springframework/spring-core@6.1.0", "Apache-2.0"),
+            ("log4j-core", "pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1", "Apache-2.0"),
+            ("ui-kit", "pkg:npm/%40acme/ui-kit@1.0.0", "MIT-0"),
+            ("left-pad", "pkg:npm/left-pad@1.3.0", "MIT"))]}
+    client.post("/api/v1/sbom?project=acme/app", content=json.dumps(bom), headers={"X-API-Key": api_key})
+    login(client, "rita")
+    got = client.get("/packages/suggest", params={"field": "path", "q": "org.a"}).json()
+    assert [s["value"] for s in got] == ["org.apache", "org.apache.logging", "org.apache.logging.log4j",
+                                         "org.apache.logging.log4j/log4j-core"]
+    assert got[0]["label"] == "1 package"
+    assert [s["value"] for s in client.get("/packages/suggest?field=path&q=@ACME").json()] == ["@acme", "@acme/ui-kit"]
+    assert client.get("/packages/suggest", params={"field": "license", "q": "mit"}).json() == [
+        {"value": "MIT", "label": "1 package"}, {"value": "MIT-0", "label": "1 package"}]
+    assert client.get("/packages/suggest?field=other&q=x").status_code == 400
+
+    page = client.get("/packages?license=apache").text  # from the start, any case
+    assert "/spring-core<" in page and "/log4j-core<" in page and ">left-pad<" not in page
+    page = client.get("/packages?license=mit").text
+    assert ">left-pad<" in page and "/ui-kit<" in page
+    page = client.get("/packages?license=MIT").text  # a whole id, as on the Licences page: only itself
+    assert ">left-pad<" in page and "/ui-kit<" not in page
+    assert "/ui-kit<" in client.get("/packages?path=@acme/").text

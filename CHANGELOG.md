@@ -19,6 +19,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   filters on that project (and the projects under it), shown as a removable "Used in project" label. The free-text
   search moved to the right and matches from the start of a word: `spring` finds `spring-core` and
   `org.springframework`, but `org` no longer finds `georgia-lib`.
+- Dependencies page: the path and licence filters suggest namespaces, packages and licences in use while you type.
+  The licence filter matches from the start of the licence id, in any case (`apache`, `gpl`); a whole id as written
+  (the link from the Licences page) matches only itself.
 - `GET /api/v1/packages?status=allowed|blocked` works out namespace-rule status in SQL instead of in Python.
 - The periodic OSV refresh checks versions 1,000 at a time, so a first scan of a large database uses little memory.
 

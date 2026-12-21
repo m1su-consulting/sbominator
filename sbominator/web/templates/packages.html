@@ -10,12 +10,17 @@
 </div>
 <form class="filters" method="get" action="/packages" data-live-filter="#results">
   <input type="search" name="path" value="{{ params.path }}" placeholder="Dependency path, e.g. org" size="26"
-         aria-label="Package path from the start" autofocus>
+         aria-label="Package path from the start" autofocus autocomplete="off" list="path-suggestions"
+         data-suggest="/packages/suggest?field=path">
+  <datalist id="path-suggestions"></datalist>
   <select name="type">
     <option value="">Any type</option>
     {% for t in types %}<option value="{{ t }}" {{ 'selected' if params.type == t }}>{{ t }}</option>{% endfor %}
   </select>
-  <input type="text" name="license" value="{{ params.license }}" placeholder="Licence, e.g. MIT" size="10">
+  <input type="search" name="license" value="{{ params.license }}" placeholder="Licence, e.g. apache" size="10"
+         aria-label="Licence from the start" autocomplete="off" list="license-suggestions"
+         data-suggest="/packages/suggest?field=license">
+  <datalist id="license-suggestions"></datalist>
   <select name="status">
     <option value="">Any status</option>
     <option value="allowed" {{ 'selected' if params.status == 'allowed' }}>Allowed</option>

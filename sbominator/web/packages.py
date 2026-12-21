@@ -109,6 +109,64 @@ def _like_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def _full_path():
+    """namespace/name as the list shows it (npm scopes with @), lower case."""
+    name = func.replace(Package.name, "%40", "@")
+    return func.lower(case((Package.namespace == "", name),
+                           else_=func.replace(Package.namespace, "%40", "@") + "/" + name))
+
+
+def _licence_in_use(session: Session, licence_id: str) -> bool:
+    """True if some version has exactly this licence id (an indexed lookup)."""
+    if licence_id == licenses.UNKNOWN:
+        return True
+    return session.scalar(select(PackageVersion.id).where(
+        PackageVersion.license_ids.contains([licence_id])).limit(1)) is not None
+
+
+@router.get("/packages/suggest")
+def packages_suggest(session: DB, user: CurrentUser, field: str = "path", q: str = "", type: str = ""):
+    """Suggestions for the Dependencies filters while someone types, as JSON: namespaces and packages for the
+    path, licences in use for the licence field. Both match from the start, any case."""
+    from collections import Counter
+
+    from fastapi.responses import JSONResponse
+
+    q = q.strip().lower()
+    if field not in ("path", "license") or len(q) > 200:
+        raise HTTPException(400, "Unknown field")
+    if not q:
+        return JSONResponse([])
+    if field == "license":
+        lid = select(PackageVersion.package_id, func.unnest(licenses.version_ids_column()).label("lid")).subquery()
+        rows = session.execute(
+            select(lid.c.lid, func.count(lid.c.package_id.distinct()))
+            .where(func.lower(lid.c.lid).like(_like_escape(q) + "%", escape="\\"))
+            .group_by(lid.c.lid).order_by(func.length(lid.c.lid), lid.c.lid).limit(15)).all()
+        return JSONResponse([{"value": i, "label": f"{n} package{'' if n == 1 else 's'}"} for i, n in rows])
+    like = _like_escape(q) + "%"
+    base = select(Package).where(_full_path().like(like, escape="\\"))
+    if type:
+        base = base.where(Package.purl_type == type)
+    counts: Counter[str] = Counter()
+    packages: list[str] = []
+    for pkg in session.scalars(base.order_by(Package.namespace, Package.name).limit(2000)):
+        path = pkg.display_name
+        ns_ = path[: -len(unquote(pkg.name)) - 1] if pkg.namespace else ""
+        segs = ns.split(pkg.purl_type, ns_)
+        for i in range(1, len(segs) + 1):
+            level = ns.join(pkg.purl_type, segs[:i])
+            # every namespace level that starts with what was typed: org.apache, org.apache.logging, ...
+            if level.lower().startswith(q):
+                counts[level] += 1
+        if path.lower().startswith(q):
+            packages.append(path)
+    found = [{"value": p, "label": f"{n} package{'' if n == 1 else 's'}"}
+             for p, n in sorted(counts.items(), key=lambda kv: (len(kv[0]), kv[0]))]
+    found += [{"value": p, "label": "package"} for p in packages if p not in counts]
+    return JSONResponse(found[:15])
+
+
 @router.get("/packages")
 def packages(
     request: Request, session: DB, user: CurrentUser,
@@ -128,7 +186,15 @@ def packages(
             .outerjoin(usage_count, usage_count.c.package_id == Package.id)
             .outerjoin(licence_list, licence_list.c.package_id == Package.id))
     if license.strip():
-        stmt = stmt.where(licence_list.c.ids.any(license.strip()))
+        # from the start of the licence id, any case: "apache" finds Apache-2.0 and Apache-1.1, "gpl" every GPL;
+        # a whole id in use, written as it is (also the link from the Licences page), matches only itself, so
+        # "MIT" isn't MIT-0
+        wanted = license.strip().lower()
+        ids = func.lower(func.array_to_string(licence_list.c.ids, "\n"))
+        if _licence_in_use(session, license.strip()):
+            stmt = stmt.where(ids.regexp_match("(^|\n)" + re.escape(wanted) + "($|\n)"))
+        else:
+            stmt = stmt.where(ids.regexp_match("(^|\n)" + re.escape(wanted)))
     if q.strip():
         # from the start of a word: "org" finds org.springframework and "spring" finds spring-core and
         # org.springframework, but "org" does not find georgia-lib
@@ -138,10 +204,7 @@ def packages(
     if path.strip():
         # the package's own path from the start, as the list shows it: "org" finds org.springframework/...,
         # "org.spring" narrows it down, "@acme/" finds the @acme npm scope
-        name = func.replace(Package.name, "%40", "@")
-        full = func.lower(case((Package.namespace == "", name),
-                               else_=func.replace(Package.namespace, "%40", "@") + "/" + name))
-        stmt = stmt.where(full.like(_like_escape(path.strip().lower()) + "%", escape="\\"))
+        stmt = stmt.where(_full_path().like(_like_escape(path.strip().lower()) + "%", escape="\\"))
     if type:
         stmt = stmt.where(Package.purl_type == type)
     if origin in ("internal", "third_party"):
