@@ -10,6 +10,7 @@
   <span class="brand">SBOM<span>inator</span></span>
   <div class="card">
     {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    {% if notice %}<p class="muted">{{ notice }}</p>{% endif %}
     {% if oidc %}
     <a class="btn primary sso" href="/login/oidc?next={{ next|urlencode }}">{{ oidc_label }}</a>
     {% endif %}
@@ -31,7 +32,7 @@
       <button>Sign in as root</button>
     </form>
     {% else %}
-    <p class="muted root-link"><a href="/login?root=1&amp;next={{ next|urlencode }}">Sign in as root</a></p>
+    <p class="muted root-link"><a href="/login/local?next={{ next|urlencode }}">Sign in as root</a></p>
     {% endif %}
     {% endif %}
   </div>

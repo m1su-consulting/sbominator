@@ -43,6 +43,7 @@
 
 [sso]
 # admin_groups = "sbominator-admins"               # example; members are always administrators
+# auto_redirect = false                           # true: go straight to SSO, no sign-in page (root: /login/local)
 
 [group_sync]
 # source = ""                                      # "keycloak" or "ldap"
