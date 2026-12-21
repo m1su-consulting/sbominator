@@ -14,7 +14,7 @@
     <option value="">Any type</option>
     {% for t in types %}<option value="{{ t }}" {{ 'selected' if params.type == t }}>{{ t }}</option>{% endfor %}
   </select>
-  <input type="text" name="project" value="{{ params.project }}" placeholder="Project path, e.g. acme/">
+  <input type="text" name="project" value="{{ params.project }}" placeholder="Project path or part of it">
   <input type="text" name="license" value="{{ params.license }}" placeholder="Licence, e.g. MIT" size="12">
   <select name="status">
     <option value="">Any status</option>

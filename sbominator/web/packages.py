@@ -134,13 +134,15 @@ def packages(
     if new == "1":
         stmt = stmt.where(new_clause(session))
     if project:
-        like = f"{project.strip().strip('/')}%"
+        # any part of the path, any case: "org" finds acme/org/api, "ch" finds acme/checkout
+        text = project.strip().strip("/").lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        like = f"%{text}%"
         in_project = (
             select(PackageVersion.package_id)
             .join(ProjectDependency, ProjectDependency.version_id == PackageVersion.id)
             .join(Project, and_(Project.id == ProjectDependency.project_id,
                                 Project.last_submission_id == ProjectDependency.last_submission_id))
-            .where(Project.path.like(like))
+            .where(func.lower(Project.path).like(like, escape="\\"))
         )
         stmt = stmt.where(Package.id.in_(in_project))
     rules = {t: ns.rules_for(session, t) for t in session.scalars(select(Package.purl_type).distinct())}

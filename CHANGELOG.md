@@ -11,6 +11,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   sizing table are in the installation guide, part 11.
 
 ### Changed
+- The project filter on the Dependencies page matches any part of the project path, in any case (`org` finds
+  `acme/org/api`), not only the start of it.
 - `GET /api/v1/packages?status=allowed|blocked` works out namespace-rule status in SQL instead of in Python.
 - The periodic OSV refresh checks versions 1,000 at a time, so a first scan of a large database uses little memory.
 

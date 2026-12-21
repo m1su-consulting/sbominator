@@ -29,6 +29,11 @@ def test_reporter_can_view_and_filter_but_not_decide(client, session, api_key):
     assert ">lodash<" in page and ">requests<" not in page
     assert "NEW" in page and "Block selected" not in page
     assert ">requests<" in client.get("/packages?project=other").text
+    # any part of the path, any case; % and _ are plain characters
+    page = client.get("/packages?project=PAYM").text
+    assert ">lodash<" in page and ">requests<" not in page
+    assert ">requests<" in client.get("/packages?project=ol").text
+    assert ">lodash<" not in client.get("/packages?project=a_me").text
     assert "acme/payments/api" in client.get("/projects?q=acme").text
     assert client.get("/admin").status_code == 403
     pkg = session.scalars(select(Package)).first()
