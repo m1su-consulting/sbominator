@@ -1,104 +1,118 @@
-# SBOMinator demo environment
+# SBOMinators demomiljö
 
-A complete setup on one machine, for demos and for trying things out:
+*English version: [docs/en/demo.md](../docs/en/demo.md).*
 
-| Service | Address | What it is |
-|---------|---------|------------|
-| SBOMinator | <http://localhost:8000> | Web interface and API, with demo projects |
-| Keycloak | <http://keycloak.localhost:8080> | Single sign-on, with demo users and groups |
-| Nexus | <http://localhost:8081> | A raw repository holding a copy of the OSV vulnerability database |
+En komplett installation på en maskin, för demonstrationer och för att prova:
 
-It shows the whole flow: people sign in with SSO and get their role from their Keycloak group, SBOMs are
-judged and registered, and vulnerability data comes from Nexus instead of the internet.
+| Tjänst | Adress | Vad det är |
+|--------|--------|------------|
+| SBOMinator | <http://localhost:8000> | Webbgränssnitt och API, med demoprojekt |
+| Keycloak | <http://keycloak.localhost:8080> | Single sign-on, med demoanvändare och grupper |
+| Nexus | <http://localhost:8081> | Ett raw-repository med en kopia av OSV:s sårbarhetsdatabas |
 
-**Not for production.** The passwords are fixed and everything is plain HTTP. For a real installation, see
+Demon visar hela flödet: man loggar in med SSO och får sin roll från sin grupp i Keycloak, SBOM:er bedöms och
+registreras, och sårbarhetsdata hämtas från Nexus i stället för från internet.
+
+**Inte för drift.** Lösenorden är fasta och allt går över okrypterad HTTP. För en riktig installation, se
 [docs/install.md](../docs/install.md).
 
-## Requirements
+## Krav
 
-* Linux (or a Mac) with Docker Engine 20.10+ and Docker Compose v2.
-* About 4 GB of free memory and 3 GB of disk.
-* Ports 8000, 8080 and 8081 free.
-* Internet access on the first start, to download the containers and the OSV data (about 260 MB).
+* Linux (eller en Mac) med Docker Engine 20.10+ och Docker Compose v2.
+* Cirka 4 GB ledigt minne och 3 GB disk.
+* Portarna 8000, 8080 och 8081 lediga.
+* Internetåtkomst vid första starten, för att hämta containrarna och OSV-datan (cirka 260 MB).
 
-## Start
+## Starta
 
 ```sh
 git clone https://github.com/m1su-consulting/sbominator.git
 cd sbominator/demo
 DEMO_ACCEPT_NEXUS_EULA=true docker compose up -d
-docker compose logs -f setup        # wait for "Done", 3 to 10 minutes the first time; Ctrl+C to stop following
+docker compose logs -f setup        # vänta på "Done", 3 till 10 minuter första gången; Ctrl+C slutar följa loggen
 ```
 
-`DEMO_ACCEPT_NEXUS_EULA=true` accepts the [Nexus Community Edition
-EULA](https://links.sonatype.com/products/nxrm/ce-eula) for the demo's Nexus; leave it out if you don't agree,
-and the setup stops with a message instead (everything except the vulnerability data still works). It runs
-natively on Intel and ARM (Apple silicon) machines.
+`DEMO_ACCEPT_NEXUS_EULA=true` godkänner [licensavtalet för Nexus Community
+Edition](https://links.sonatype.com/products/nxrm/ce-eula) för demons Nexus. Utelämna den om du inte godkänner
+avtalet; då stannar installationen med ett meddelande i stället (allt utom sårbarhetsdatan fungerar ändå). Demon
+körs direkt på både Intel- och ARM-maskiner (Apple silicon).
 
-Then open <http://localhost:8000> and click **Sign in with SSO**.
+Öppna sedan <http://localhost:8000> och klicka på **Sign in with SSO**.
 
-> The browser must reach `keycloak.localhost`. Chrome, Firefox and Edge send any `*.localhost` name to your
-> own machine. If yours doesn't (the page can't be found after clicking Sign in with SSO), add this line to
+> Webbläsaren måste nå `keycloak.localhost`. Chrome, Firefox och Edge skickar alla `*.localhost`-namn till din
+> egen maskin. Om din inte gör det (sidan hittas inte efter klick på Sign in with SSO), lägg till den här raden i
 > `/etc/hosts`: `127.0.0.1 keycloak.localhost`
 
-## Accounts
+## Konton
 
-All SSO users have the password **`demo`**.
+Alla SSO-användare har lösenordet **`demo`**.
 
-| User | Keycloak group | In SBOMinator |
-|------|----------------|---------------|
-| `alice` | `/security/owners` | **security**: allows and blocks dependencies |
-| `bob` | `/security/admins` and `/developers` | **admin and read**: manages users, group links, keys and settings, makes no decisions |
-| `carol` | `/developers` | **read**: views and filters |
-| `dave` | none | **refused**: not in a linked group |
+| Användare | Grupp i Keycloak | I SBOMinator |
+|-----------|------------------|--------------|
+| `alice` | `/security/analysts` | **security**: tillåter och blockerar beroenden, får säkerhetsnotiserna |
+| `bob` | `/security/admins` och `/developers` | **admin och read**: hanterar användare, gruppkopplingar, nycklar och inställningar, fattar inga beslut |
+| `erin` | `/legal` och `/developers` | **license och read**: godkänner licenser på sidan Licences |
+| `carol` | `/developers` | **read**: ser och filtrerar |
+| `dave` | ingen | **nekas**: inte med i någon kopplad grupp |
 
-Other accounts:
+Installationen kopplar grupperna till rollerna (**Admin → Group links**): `/security/analysts` → security,
+`/security/admins` → admin, `/legal` → license, `/developers` → read. Den som är med i flera kopplade grupper
+får alla rollerna.
 
-| Where | User | Password |
-|-------|------|----------|
-| SBOMinator, local root account (the username and password form) | `root` | `demo-root-password` |
-| SBOMinator, local demo accounts | `security` / `reader` | `security-demo-1234` / `reader-demo-1234` |
-| Keycloak administration, <http://keycloak.localhost:8080/admin> | `admin` | `admin` |
+Andra konton:
+
+| Var | Användare | Lösenord |
+|-----|-----------|----------|
+| SBOMinator, lokala root-kontot (formuläret med användarnamn och lösenord) | `root` | `demo-root-password` |
+| SBOMinator, lokala demokonton | `security` / `reader` | `security-demo-1234` / `reader-demo-1234` |
+| Keycloaks administration, <http://keycloak.localhost:8080/admin> | `admin` | `admin` |
 | Nexus, <http://localhost:8081> | `admin` | `admin123` |
 
-## Things to show
+## Saker att visa
 
-1. **Roles from groups.** Sign in as `alice`, then as `bob` and `carol` (use a private window, or sign out).
-   Sign in as `bob` and open **Admin** to see the group links.
-2. **Group sync.** In Keycloak (realm *demo*), remove `alice` from `/security/owners` or disable her. In
-   SBOMinator, as `bob`: **Admin → Sync now**. Alice is now blocked, and if she was signed in, her session
-   ends at once.
-3. **New and blocked dependencies.** As `alice`, open **Dependencies**: everything is marked **new**. Block one,
-   e.g. `pkg:npm/event-stream`.
-4. **The CI check.** The setup log prints an API key (`docker compose logs setup | grep "API key"`). Send an
-   SBOM and see the verdict:
+1. **Roller från grupper.** Logga in som `alice`, sedan som `bob`, `erin` och `carol` (använd ett privat fönster,
+   eller logga ut). Logga in som `bob` och öppna **Admin** för att se gruppkopplingarna.
+2. **Gruppsynk.** Ta bort `alice` från `/security/analysts` i Keycloak (realm *demo*), eller stäng av henne. I
+   SBOMinator, som `bob`: **Admin → Sync now**. Alice är nu spärrad, och om hon var inloggad avslutas hennes
+   session direkt.
+3. **Nya och blockerade beroenden.** Som `alice`, öppna **Dependencies**: allt är markerat **new**. Blockera ett,
+   till exempel `pkg:npm/event-stream`.
+4. **Kontrollen i CI.** Installationsloggen skriver ut en API-nyckel (`docker compose logs setup | grep "API key"`).
+   Skicka en SBOM och se beslutet:
 
    ```sh
    curl -s -X POST "http://localhost:8000/api/v1/sbom?project=acme/payments/api" \
-     -H "X-API-Key: <the key>" --data-binary @../tests/fixtures/cyclonedx.json
+     -H "X-API-Key: <nyckeln>" --data-binary @../tests/fixtures/cyclonedx.json
    ```
 
-5. **Vulnerabilities without internet.** The versions in the demo projects are checked against the copy in
-   Nexus (repository `osv`). Open a package to see its vulnerabilities, e.g. `log4j-core` 2.14.1 (Log4Shell)
-   in the Java project `acme/payments/ledger-service`, or `spring-webmvc` 5.3.17 (Spring4Shell). The project
-   `acme/mobile/android-app` is a Gradle build. Set
-   `SBOMINATOR_BLOCK_ON_SEVERITY: CRITICAL` in `docker-compose.yml` and run `docker compose up -d` to block
-   the worst ones automatically.
+5. **Sårbarheter utan internet.** Versionerna i demoprojekten kontrolleras mot kopian i Nexus (repository
+   `osv`). Öppna ett paket för att se dess sårbarheter, till exempel `log4j-core` 2.14.1 (Log4Shell) i
+   Javaprojektet `acme/payments/ledger-service`, eller `spring-webmvc` 5.3.17 (Spring4Shell). Projektet
+   `acme/mobile/android-app` är ett Gradle-bygge. Sätt `SBOMINATOR_BLOCK_ON_SEVERITY: CRITICAL` i
+   `docker-compose.yml` och kör `docker compose up -d` för att blockera de värsta automatiskt.
+6. **Licenser.** Logga in som `erin` och öppna **Licences**: alla licenser som demoprojekten använder, och vilka
+   projekt som använder dem. Godkänn `MIT` för alla projekt, och `LicenseRef-Acme-Proprietary` (de interna
+   paketen) bara för `acme`. Licenspolicyn är avstängd från början, så inget blockeras än; sätt
+   `SBOMINATOR_LICENCE_POLICY: "true"` i `docker-compose.yml` och kör `docker compose up -d` så underkänns
+   SBOM:er med en licens som inte är godkänd.
 
-## More ecosystems
+## Fler ekosystem
 
-The setup copies npm, PyPI and Maven. For more, e.g. Go:
+Installationen kopierar npm, PyPI och Maven. För fler, till exempel Go:
 
 ```sh
 DEMO_OSV_ECOSYSTEMS="npm PyPI Maven Go" docker compose run --rm setup
 ```
 
-## Stop and remove
+## Stoppa och ta bort
 
 ```sh
-docker compose down        # stop, keep the data
-docker compose down -v     # remove everything, including Keycloak changes and the Nexus data
+docker compose down        # stoppa, behåll datan
+docker compose down -v     # ta bort allt, även ändringar i Keycloak och datan i Nexus
 ```
 
-Keycloak forgets changes made in its admin console when its container is recreated (it runs in development
-mode); the demo users and groups come back as they were.
+Keycloak glömmer ändringar som gjorts i dess administrationskonsol när containern skapas om (den körs i
+utvecklingsläge); demoanvändarna och grupperna kommer tillbaka som de var.
+
+En demo som startades före 1.0.0 har den gamla gruppen `/security/owners`. Kör `docker compose pull`, sedan
+`docker compose down -v` och starta igen, så används de nya grupperna och kopplingarna.

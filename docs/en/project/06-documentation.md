@@ -38,7 +38,7 @@ Linux server (01, Constraints; NFR-17).
 | [Vulnerability data](../vulnerability-data.md) | Operators | OSV online and offline, the standalone download and upload tool, Nexus and Artifactory | Complete |
 | [Stability promise](../stability.md) | Integrators | What may change in minor and major versions | Add licence API and role names (old names until 2.0) |
 | [Architecture](../architecture.md) | Contributors, operators | Processes, queue, diagrams, measurements | Link the project documents |
-| [Local testing](../local-testing.md) and [demo](../../../demo/README.md) | Contributors, evaluators | Running the stack and a demo with Keycloak and Nexus | Complete |
+| [Local testing](../local-testing.md) and [demo](../demo.md) | Contributors, evaluators | Running the stack and a demo with Keycloak and Nexus | Complete |
 | [CHANGELOG](../../../CHANGELOG.md) and GitHub releases | Operators | What changed in each version, upgrade notes | 1.0.0 notes, see section 4 |
 | [CONTRIBUTING](../../../CONTRIBUTING.md), issue forms, [SECURITY](../../../SECURITY.md) | Contributors, reporters | How to report, ask and contribute | Done in PR 46 (NFR-19) |
 | [API specification](../../project/openapi.json) | Integrators | Every endpoint and schema | Kept current by a test |

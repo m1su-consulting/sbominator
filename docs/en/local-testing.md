@@ -12,7 +12,7 @@ Pick what fits:
 | See how SBOMinator works, with the released version | [A](#a-try-the-released-version) | Docker |
 | Try a branch or pull request the way it would run in production | [B](#b-try-a-branch-in-docker) | Docker |
 | Run the automated tests | [C](#c-run-the-automated-tests) | Docker (or Python 3.11+) |
-| Show SBOMinator with single sign-on and Nexus | [demo/README.md](../../demo/README.md) | Docker |
+| Show SBOMinator with single sign-on and Nexus | [demo.md](demo.md) | Docker |
 | Change the code and see the result straight away | [D](#d-run-the-code-without-docker) | Python 3.11+ and Docker |
 
 The instructions are for Linux. "Docker" means Docker Engine 20.10 or newer with the Compose v2 plugin

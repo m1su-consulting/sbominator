@@ -7,12 +7,15 @@
       "name": "security",
       "subGroups": [
         {
-          "name": "owners"
+          "name": "analysts"
         },
         {
           "name": "admins"
         }
       ]
+    },
+    {
+      "name": "legal"
     },
     {
       "name": "developers"
@@ -34,7 +37,7 @@
         }
       ],
       "groups": [
-        "/security/owners"
+        "/security/analysts"
       ]
     },
     {
@@ -71,6 +74,25 @@
         }
       ],
       "groups": [
+        "/developers"
+      ]
+    },
+    {
+      "username": "erin",
+      "enabled": true,
+      "email": "erin@demo.example",
+      "emailVerified": true,
+      "firstName": "Erin",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/legal",
         "/developers"
       ]
     },
