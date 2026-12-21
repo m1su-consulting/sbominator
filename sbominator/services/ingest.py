@@ -101,4 +101,13 @@ def stats(session: Session) -> dict:
     pending = session.scalar(select(func.count()).select_from(IngestJob).where(IngestJob.attempts < MAX_ATTEMPTS))
     failed = session.scalar(select(func.count()).select_from(IngestJob).where(IngestJob.attempts >= MAX_ATTEMPTS))
     oldest = session.scalar(select(func.min(IngestJob.received_at)).where(IngestJob.attempts < MAX_ATTEMPTS))
-    return {"pending": pending or 0, "failed": failed or 0, "oldest": oldest}
+    failed_jobs = session.scalars(select(IngestJob).where(IngestJob.attempts >= MAX_ATTEMPTS)
+                                  .order_by(IngestJob.received_at.desc()).limit(20)).all() if failed else []
+    return {"pending": pending or 0, "failed": failed or 0, "oldest": oldest, "failed_jobs": failed_jobs}
+
+
+def retry(job: IngestJob) -> None:
+    """Give a job that failed MAX_ATTEMPTS times a fresh start, e.g. after the cause has been fixed."""
+    job.attempts = 0
+    job.run_after = datetime.now(timezone.utc)
+    job.last_error = ""

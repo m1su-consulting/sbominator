@@ -154,6 +154,9 @@ def _osv_purl(ver: PackageVersion) -> str | None:
     return f"{ver.package.key}@{ver.version}"
 
 
+SCAN_BATCH = 1000  # versions looked up at a time by a full scan (K-10)
+
+
 def scan(session: Session, versions: Iterable[PackageVersion] | None = None, force: bool = False,
          client: OsvClient | None = None) -> dict:
     """Look up vulnerabilities for versions not checked recently (or all given, with force)."""
@@ -163,12 +166,31 @@ def scan(session: Session, versions: Iterable[PackageVersion] | None = None, for
         stats["error"] = "disabled"
         return stats
     cutoff = datetime.now(timezone.utc) - timedelta(hours=settings.osv_max_age_hours)
-    if versions is None:
-        q = select(PackageVersion).options(selectinload(PackageVersion.package))
+    if versions is not None:
+        todo = [v for v in versions if force or v.vulns_checked_at is None or v.vulns_checked_at < cutoff]
+        return _scan_batch(session, todo, cutoff, client, stats)
+    # Everything due, a batch at a time, so the first scan of a large database doesn't hold every version at once
+    last_id = 0
+    while True:
+        q = (select(PackageVersion).options(selectinload(PackageVersion.package))
+             .where(PackageVersion.id > last_id).order_by(PackageVersion.id).limit(SCAN_BATCH))
         if not force:
             q = q.where(or_(PackageVersion.vulns_checked_at.is_(None), PackageVersion.vulns_checked_at < cutoff))
-        versions = session.scalars(q).all()
-    todo = [v for v in versions if force or v.vulns_checked_at is None or v.vulns_checked_at < cutoff]
+        batch = session.scalars(q).all()
+        if not batch:
+            return stats
+        last_id = batch[-1].id
+        _scan_batch(session, batch, cutoff, client, stats)
+        if stats["error"]:
+            return stats
+        for v in batch:  # let go of the batch (the caller's own objects stay in the session)
+            if v in session:
+                session.expunge(v)
+
+
+def _scan_batch(session: Session, todo: list[PackageVersion], cutoff: datetime, client: "OsvClient | None",
+                stats: dict) -> dict:
+    settings = get_settings()
     if settings.osv_source == "local":
         return _record(session, _scan_local(session, todo, stats), stats)
     by_purl = {p: v for v in todo if (p := _osv_purl(v))}

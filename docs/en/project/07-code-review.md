@@ -50,7 +50,7 @@ anyway.
 | Several API instances | NFR-5 | Met in the code: the limits are counted in the database (K-6). |
 | Roles | FR-30, FR-35, ADR 0013 | Not built. The code still has `owner`/`reporter` plus `is_admin` (K-9). |
 | Licence policy | FR-60–66, ADR 0011 | Not built. |
-| No secrets in logs | NFR-11 | No findings when reading; a test is planned (05). |
+| No secrets in logs | NFR-11 | The test `test_logs_hold_no_secrets` found a leak: httpx logged the whole webhook URL (a secret for Slack and Teams) at INFO in the worker. Fixed: httpx logs warnings only. |
 
 No code goes against a decision in the ADRs. The gaps are the ones already listed in 05, section 4.
 
@@ -67,11 +67,11 @@ maintenance, **Low** are improvements.
 | K-4 | Non-multipart uploads copied the whole body for every chunk (`bytes +=`), quadratic time for large SBOMs. | Low | Fixed in #47 (`bytearray`). |
 | K-5 | No lint in CI. | Medium | Fixed in #47: `ruff` (errors, bug patterns, complexity at most 17). |
 | K-6 | Sign-in throttling and the anonymous /check limit live in process memory. With two API instances the limit doubles. | High for NFR-5 | Fixed: the counters live in the unlogged table `rate_limits` (sliding window), tested with two instances and another process. |
-| K-7 | `GET /api/v1/packages` with `status=allowed` or `blocked` loads every unreviewed package under a namespace rule into Python to work out its status. Slow with many packages. | Medium | 1.0: work out the status in SQL (same condition as `covered_clause`). |
+| K-7 | `GET /api/v1/packages` with `status=allowed` or `blocked` loads every unreviewed package under a namespace rule into Python to work out its status. Slow with many packages. | Medium | Fixed: `effective_status_clause` works out the status in SQL, most specific rule first. |
 | K-8 | `web/routes.py` has 1,169 lines and about 100 functions. Hard to find and change things. | Medium | Fixed: split into `web/auth.py`, `projects.py`, `packages.py`, `rules.py`, `admin.py` and `common.py`. |
 | K-9 | Permissions are checked in several ways (`Role.owner`, `is_admin`). ADR 0013 needs a set of roles. | Medium | Fixed: `require(role)` in `deps.py`, used by every page through the `Security`, `License` and `Admin` types. |
-| K-10 | The periodic OSV refresh loads every version due for a check at once. The first time OSV is turned on in a large database this uses a lot of memory. | Low | 1.0: check in batches of 1,000. |
-| K-11 | Jobs that failed five times stay in the queue and only show in the statistics. | Low | 1.0: show them on the admin page and as a metric (NFR-14). |
+| K-10 | The periodic OSV refresh loads every version due for a check at once. The first time OSV is turned on in a large database this uses a lot of memory. | Low | Fixed: versions are read and checked 1,000 at a time. |
+| K-11 | Jobs that failed five times stay in the queue and only show in the statistics. | Low | Fixed: the admin page shows them and can run them again or drop them; the metric `sbominator_ingest_failed_jobs` counts them. |
 | K-12 | `mypy` reports 74 errors. Most are typing noise (SQLAlchemy, pydantic); none turned out to be bugs. | Low | After 1.0: type checking in CI, new modules first. |
 | K-13 | Namespace rules are matched linearly per dependency. Rules are cached per call, so it is fast with hundreds of rules. | Low | Accepted. |
 

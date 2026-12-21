@@ -101,7 +101,7 @@ tillsammans med funktionen.
 | --- | --- | --- |
 | NFR-1 | Lasttest: p99 220 ms vid 300 beroenden (0.9.0). Upprepas före 1.0.0, med `--max-p99-ms 500` | Täckt, upprepas |
 | NFR-2 | Lasttest: 137 SBOM:er per sekund på 4 vCPU (0.9.0). Upprepas före 1.0.0 | Täckt, upprepas |
-| NFR-3 | Lucka: `scripts/loadtest.py --seed-size design` fyller databasen till designmålet (02, avsnitt 1) och kör sedan NFR-1-testet | Lucka |
+| NFR-3 | `scripts/fill_design_size.py` fyller en tom databas till designmålet (02, avsnitt 1), sedan körs `scripts/loadtest.py`. Resultat i installationsguiden, del 11 | Täckt (manuellt, 2026-12-21) |
 | NFR-4 | `test_verdict_first_then_worker_registers`, `test_background_scan_after_submit_and_report` | Täckt |
 | NFR-5 | `test_api_and_web_run_separately`; `test_shared_limits`: `test_anonymous_check_limit_is_shared_by_two_instances`, `test_sign_in_throttle_is_shared_by_two_instances`, `test_another_process_counts_too`. CI-jobbet *Helm*: två API-poddar, en tas bort under 45 s av `/check`-anrop, inget anrop får fallera | Automatiskt |
 | NFR-6 | `test_ci_examples`: varje exempel (GitHub Actions, GitLab CI, Jenkins) körs mot en server som svarar allowed, blocked, 503, 500, 401, något som inte är JSON, för långsamt, och mot en stängd port; bara blocked fäller. `test_readme_shows_the_same_check` | Täckt |
@@ -109,14 +109,14 @@ tillsammans med funktionen.
 | NFR-8 | Avbildningsjobbet bygger amd64 och arm64 och startar arm64-avbildningen under QEMU | Täckt |
 | NFR-9 | `test_import_and_offline_scan`, end-to-end via Nexus. Manuellt: installation i ett nät utan internet (avsnitt 5) | Täckt, manuellt återstår |
 | NFR-10 | `test_security` (alla), `test_csrf_required`, `test_redirects_stay_on_this_site`, `test_login_never_redirects_off_site`, `test_bad_tokens_are_rejected`; CodeQL grönt; säkerhetsgranskning av 0.9.0 | Täckt |
-| NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`. Lucka: `test_logs_hold_no_secrets` (fångar varje loggrad i en hel körning och söker efter nycklar, lösenord och tokens) | Delvis |
+| NFR-11 | `test_secret_files_beat_the_config_file`, `test_refuses_weak_secret`, `test_logs_hold_no_secrets` (fångar varje loggrad från inloggning, API-nycklar, SSO, CLI, notiser och mätvärden och söker efter lösenord, nycklar, tokens och webhook-adresser) | Täckt |
 | NFR-12 | CI-jobbet *Restore*: fyller en installation, `pg_dump -Fc`, `pg_restore` i en tom databas, `alembic check` och uppgraderingskontrollens `verify`. CI-jobbet *Helm*: säkerhetskopierings-CronJob:ets dump läses tillbaka i en tom databas. Lucka: manuell återläsningsövning, tidtagen mot RTO 4 h | Automatiskt; manuell övning återstår |
 | NFR-13 | Uppgraderingsjobb från varje release sedan 0.1.0; `alembic check` | Täckt |
 | NFR-14 | `/healthz` i `test_api_and_web_run_separately`; `test_metrics`: `test_requests_verdicts_and_queue`, `test_token_and_switch`, `test_web_part_has_no_metrics`, `test_worker_processes_are_added_up` | Täckt |
 | NFR-15 | Uppgraderingsjobbet (bara publika gränssnitt), `test_api_specification_is_up_to_date`, `test_example_file_is_valid_and_complete` | Täckt |
 | NFR-16 | Efter 1.0.0. Då: UC-3, UC-4 och UC-7 med enbart tangentbord, med skärmläsare; kontrastkontroll med axe | Senare |
 | NFR-17 | Manuellt: en person följer dokumentationen på en ren server och på kind/k3s | Manuellt återstår |
-| NFR-18 | LICENSE och NOTICE i repot. Lucka: licenskontroll av beroenden i CI (`pip-licenses`, fallerar på licenser som inte är förenliga med Apache-2.0) | Delvis |
+| NFR-18 | LICENSE och NOTICE i repot. `scripts/check_licences.py` i CI fallerar på beroenden vars licens inte är förenlig med Apache-2.0; `test_check_licences.py` | Täckt |
 | NFR-19 | Granskning: ärendemallar (`.github/ISSUE_TEMPLATE/`), CONTRIBUTING.md och SECURITY.md finns | Täckt |
 
 ## 5. Manuella tester före 1.0.0
@@ -154,10 +154,7 @@ Inför acceptansen (steg 9) skrivs en rapport i `docs/project/test-report-1.0.0.
 
 ## 8. Sammanfattning av luckorna
 
-Nya automatiska tester till 1.0.0, som skrivs tillsammans med funktionerna de testar:
-
-- **Drift:** NFR-11 (inga hemligheter i loggar).
-- **Last och kapacitet:** NFR-3 (databas i designmålets storlek).
-- **Övrigt:** NFR-18 (licenskontroll av beroenden).
+Alla luckor för 1.0.0 är stängda: NFR-11 och NFR-18 har automatiska tester, och NFR-3 är uppmätt (installationsguiden,
+del 11). Kvar är de manuella testerna i avsnitt 5.
 
 Manuella tester: avsnitt 5, punkt 1 till 5.

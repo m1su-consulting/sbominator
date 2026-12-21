@@ -544,6 +544,41 @@ Varje extra process använder fler databasanslutningar (se del 2, extern databas
 sida vid sida bakom en lastbalanserare: gränserna för inloggningsförsök och för `/check` utan nyckel räknas i
 databasen och gäller alla instanser tillsammans.
 
+### Dimensionering
+
+Designmålet är 2 000 projekt, 50 000 paket, 500 000 versioner och 20 000 SBOM:er per dygn. Lasttestet (NFR-3)
+kördes mot en databas av den storleken, med 7 miljoner rader historik, på en server med 4 vCPU som också körde
+lastklienten, worker och PostgreSQL:
+
+| Mätning (varm databas, 10 samtidiga klienter, 300 beroenden per SBOM) | Resultat |
+|-------|-------------|
+| `POST /check` | 85 SBOM:er/s, p50 98 ms, p99 321 ms |
+| `POST /sbom` | 75 SBOM:er/s, p50 110 ms, p99 373 ms |
+| `POST /sbom` med 20 klienter och 200 beroenden | 102 SBOM:er/s, p99 590 ms |
+| En worker registrerar | cirka 17 SBOM:er/s (3 400 beroenden/s) |
+| Historik per beroende och SBOM | cirka 200 byte på disk, index inräknade |
+
+Svarstiderna är längre den första minuten efter en omstart, medan databasens cache fylls. Designmålet är i snitt
+under en SBOM per sekund, så även en tiofaldig topp ryms med god marginal.
+
+| Storlek | SBOM:er per dygn | Server | Disk för databasen, 90 dagars historik och 300 beroenden per SBOM |
+|-------|-------|-------|-------|
+| Liten | upp till 2 000 | 2 vCPU, 4 GB, allt på samma server | 20 GB |
+| Designmålet (uppmätt) | 20 000 | 4 vCPU, 8 GB, allt på samma server | 110 GB |
+| Stor | 100 000 | Databasen på en egen server, två API-instanser, 2–3 worker | 550 GB |
+
+Raderna för liten och stor är räknade från mätningen, inte uppmätta. Disken styrs nästan helt av historiken: antal
+SBOM:er per dygn × beroenden per SBOM × 200 byte × antal dagar. Sätt `SBOMINATOR_HISTORY_RETENTION_DAYS` för att
+begränsa den; sammanfattningen av varje SBOM sparas ändå.
+
+Så här upprepar du testet mot en tom testdatabas (aldrig mot en databas i drift):
+
+```bash
+SBOMINATOR_DATABASE_URL=postgresql+psycopg://... python scripts/fill_design_size.py --history 20000
+python scripts/loadtest.py --url https://sbominator-test.example.com --key sbom_... \
+  --endpoint check --concurrency 10 --duration 60 --components 300 --no-seed
+```
+
 ---
 
 ## 12. Felsökning

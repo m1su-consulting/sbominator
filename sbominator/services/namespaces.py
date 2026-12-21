@@ -110,6 +110,17 @@ def new_clause(session: Session):
     return and_(Package.reviewed_at.is_(None), not_(covered_clause(all_rules(session))))
 
 
+def effective_status_clause(session: Session):
+    """SQL: the status that applies to the package, as effective() works it out: its own decision, else the most
+    specific namespace rule above it, else its default."""
+    from sqlalchemy import case, literal
+
+    rules = sorted(all_rules(session), key=lambda r: len(split(r.purl_type, r.prefix)), reverse=True)
+    whens = [(Package.reviewed_at.is_not(None), Package.status)]
+    whens += [(covered_clause([r]), literal(r.status, Package.status.type)) for r in rules]
+    return case(*whens, else_=Package.status)
+
+
 def is_new(pkg: Package) -> bool:
     return pkg.reviewed_at is None and most_specific(rules_for_package(pkg), pkg) is None
 

@@ -123,3 +123,16 @@ def test_invalid_threshold_refuses_start():
     from sbominator.config import Settings
     with pytest.raises(RuntimeError):
         Settings(secret_key="x" * 40, block_on_severity="severe").validate_for_startup()
+
+
+def test_full_scan_goes_a_batch_at_a_time(session, api_key, client, osv_on, monkeypatch):
+    client.post("/api/v1/sbom?project=web", content=fixture("cyclonedx.json"), headers={"X-API-Key": api_key})
+    monkeypatch.setattr(osv, "SCAN_BATCH", 2)
+    osv_on.clear()
+    stats = osv.scan(session, force=True)
+    assert stats["checked"] == 4 and stats["error"] is None
+    assert osv_on.count("/v1/querybatch") == 2  # 4 versions with an OSV purl, 2 per batch
+    unchecked = session.scalars(select(PackageVersion).where(PackageVersion.vulns_checked_at.is_(None))).all()
+    assert [v.package.purl_type for v in unchecked] == ["generic"]  # no purl OSV knows
+    osv_on.clear()
+    assert osv.scan(session)["checked"] == 0 and osv_on == []  # nothing due any more

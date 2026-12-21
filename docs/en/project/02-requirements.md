@@ -137,7 +137,7 @@ covers the need, and four hours is enough time to restore it on a new server or 
 | --- | --- | --- | --- | --- | --- |
 | NFR-1 | Performance | The verdict is fast enough not to be noticed in a pipeline. | p99 under 500 ms for an SBOM of 300 dependencies. | Must | Met (220 ms) |
 | NFR-2 | Performance | It handles many builds at once. | 100 SBOMs per second on one server with 4 vCPU, without errors. | Must | Met (137/s) |
-| NFR-3 | Capacity | It handles the design target in section 1, and its limits are published. | A load test on a database of that size meets NFR-1, and the installation guide has a sizing table. | Should | Not verified |
+| NFR-3 | Capacity | It handles the design target in section 1, and its limits are published. | A load test on a database of that size meets NFR-1, and the installation guide has a sizing table. | Should | Met |
 | NFR-4 | Performance | Registering new dependencies does not slow down the verdict. | The verdict does not wait for registration or for vulnerability lookups. | Must | Met |
 | NFR-5 | Availability | Several instances can run side by side, so one can be upgraded or fail without an outage. | Two API instances behind a load balancer give the same answers, and one can stop without errors. | Must | Met |
 | NFR-6 | Availability | A build that cannot reach the system passes, and its log says the check was skipped. Only a verdict of blocked stops a build. | The CI examples let the build pass on a timeout, a connection error or a 5xx answer, and stop it only on a blocked verdict. | Must | Met |
@@ -160,7 +160,8 @@ covers the need, and four hours is enough time to restore it on a new server or 
 All *Must* requirements are met. The Helm chart (NFR-7, NFR-17) is installed on kind in the CI job *Helm*,
 which also verifies NFR-5 (one of two API pods stopped under load) and NFR-12 (backup in Kubernetes).
 
-This *Should* requirement still needs verification: NFR-3. FR-1a (SPDX tag-value) is dropped from 1.0 by the
+The load test against a design-size database (NFR-3) meets NFR-1; the figures and a sizing table are in the
+installation guide, part 11. FR-1a (SPDX tag-value) is dropped from 1.0 by the
 ordering party's decision of 2026-12-20.
 
 The ordering party went through the *Should* requirements on 2026-12-20: FR-62, FR-63, FR-65, NFR-5 and NFR-19
