@@ -34,6 +34,16 @@ document.addEventListener("click", (e) => {
     setOpen(g, !g.classList.contains("is-open"));
     return;
   }
+  const drop = e.target.closest("[data-drop-project]");
+  if (drop) {
+    // "Open in Dependencies" from a project: dropping the project shows packages from every project again
+    e.preventDefault();
+    const form = drop.closest("form");
+    form.querySelector('input[name="project"]').remove();
+    drop.closest("[data-project-chip]").remove();
+    form.dispatchEvent(new Event("change"));
+    return;
+  }
   const all = e.target.closest("[data-expand-all], [data-collapse-all]");
   if (all) {
     e.preventDefault();

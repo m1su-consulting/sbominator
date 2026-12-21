@@ -9,13 +9,13 @@
   </div>
 </div>
 <form class="filters" method="get" action="/packages" data-live-filter="#results">
-  <input type="search" name="q" value="{{ params.q }}" placeholder="Search, e.g. log4j or org.springframework" autofocus>
+  <input type="search" name="path" value="{{ params.path }}" placeholder="Dependency path, e.g. org" size="26"
+         aria-label="Package path from the start" autofocus>
   <select name="type">
     <option value="">Any type</option>
     {% for t in types %}<option value="{{ t }}" {{ 'selected' if params.type == t }}>{{ t }}</option>{% endfor %}
   </select>
-  <input type="text" name="project" value="{{ params.project }}" placeholder="Project path, e.g. acme/">
-  <input type="text" name="license" value="{{ params.license }}" placeholder="Licence, e.g. MIT" size="12">
+  <input type="text" name="license" value="{{ params.license }}" placeholder="Licence, e.g. MIT" size="10">
   <select name="status">
     <option value="">Any status</option>
     <option value="allowed" {{ 'selected' if params.status == 'allowed' }}>Allowed</option>
@@ -28,6 +28,13 @@
     <option value="third_party" {{ 'selected' if params.origin == 'third_party' }}>Third-party</option>
   </select>
   <label class="check"><input type="checkbox" name="new" value="1" {{ 'checked' if params.new == '1' }}> Only new</label>
+  <input type="search" name="q" value="{{ params.q }}" placeholder="Search, e.g. log4j" size="12"
+         aria-label="Search names and notes">
+  {% if params.project %}
+  <input type="hidden" name="project" value="{{ params.project }}">
+  <span class="badge b-muted" data-project-chip style="flex-basis:100%;max-width:max-content">Used in project <a href="/projects?q={{ params.project|urlencode }}">{{ params.project }}</a>
+    <a href="#" class="muted" data-drop-project aria-label="Show all projects">&times;</a></span>
+  {% endif %}
   <noscript><button>Filter</button></noscript>
   <a href="/packages" class="muted" data-clear {{ 'hidden' if not params.values()|select|list }}>Clear</a>
 </form>
