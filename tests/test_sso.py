@@ -531,3 +531,45 @@ def test_cli_length_message_matches_the_rule():
     from sbominator.security import MIN_PASSWORD_LENGTH
 
     assert f" {MIN_PASSWORD_LENGTH} " in TOO_SHORT
+
+
+def test_sign_in_goes_straight_to_sso_with_auto_redirect(client, session, idp, monkeypatch):
+    make_user(session, "root", Role.security)
+    monkeypatch.setattr(get_settings(), "sso_auto_redirect", True)
+    monkeypatch.setattr(get_settings(), "local_login", False)
+    # a page that needs sign-in -> /login -> straight on to SSO, keeping where the person was going
+    r = client.get("/packages", follow_redirects=False)
+    r = client.get(r.headers["location"], follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login/oidc?next=%2Fpackages"
+    r = client.get("/login?next=https://evil.example/", follow_redirects=False)
+    assert r.headers["location"] == "/login/oidc?next=%2F"
+    link(session, "devs", "read")
+    assert sso_login(client, idp, groups=["devs"], preferred_username="dana").status_code == 303
+    # signing out shows the page instead of signing straight in again
+    csrf = client.get("/account").text.split('name="csrf" value="')[1].split('"')[0]
+    r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
+    page = client.get(r.headers["location"], follow_redirects=False)
+    assert page.status_code == 200 and "You are signed out." in page.text and "/login/oidc" in page.text
+    # root's way in: username and password at /login/local
+    page = client.get("/login/local").text
+    assert 'value="root"' in page and 'type="password"' in page
+    r = client.post("/login", data={"username": "root", "password": "password123"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert client.get("/admin").status_code == 200
+
+
+def test_login_local_shows_the_full_form_when_local_login_is_on(client, idp, monkeypatch):
+    monkeypatch.setattr(get_settings(), "sso_auto_redirect", True)
+    page = client.get("/login/local").text
+    assert 'name="username" autocomplete' in page
+    monkeypatch.setattr(get_settings(), "local_login", False)
+    monkeypatch.setattr(get_settings(), "root_login", False)
+    assert client.get("/login/local").status_code == 404
+
+
+def test_auto_redirect_needs_sso(monkeypatch):
+    from sbominator.config import Settings
+
+    s = Settings(secret_key="x" * 40, sso_auto_redirect=True)
+    with pytest.raises(RuntimeError, match="AUTO_REDIRECT"):
+        s.validate_for_startup()

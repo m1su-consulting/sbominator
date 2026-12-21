@@ -23,7 +23,8 @@ docker compose exec api python -m sbominator.cli set-password root     # single 
 kubectl exec deploy/sbominator-api -- python -m sbominator.cli set-password root   # Kubernetes
 ```
 
-Use `root` to set up single sign-on and group links, then sign in as yourself. Keep its password in your password
+Use `root` to set up single sign-on and group links, then sign in as yourself. When sign-in goes straight to
+SSO (`SBOMINATOR_SSO_AUTO_REDIRECT`), root signs in at `/login/local`. Keep its password in your password
 vault.
 
 ## 2. Users and roles

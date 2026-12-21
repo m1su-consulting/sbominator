@@ -39,7 +39,8 @@ Första starten skapar ett lokalt `root`-konto med alla roller, som i GitLab. De
 `docker compose exec api python -m sbominator.cli set-password root` (ingen hemlighet skrivs någonsin till en logg).
 Använd kontot för att logga in innan någon grupp är kopplad, och lägg till de första gruppkopplingarna. Root
 behöver ingen grupp, kan inte inaktiveras, och kan logga in med sitt lösenord även när
-`SBOMINATOR_LOCAL_LOGIN=false` (via **Sign in as root** på inloggningssidan). Sätt `SBOMINATOR_ROOT_LOGIN=false`
+`SBOMINATOR_LOCAL_LOGIN=false` (via **Sign in as root** på inloggningssidan, eller direkt på adressen
+`/login/local`). Sätt `SBOMINATOR_ROOT_LOGIN=false`
 för att stänga ute även root. Glömt lösenordet: `python -m sbominator.cli set-password root`.
 
 ## Inloggning med OIDC
@@ -66,6 +67,7 @@ SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
 | `SBOMINATOR_OIDC_GROUPS_CLAIM` | `groups` | Var grupperna finns i ID-token. |
 | `SBOMINATOR_SSO_ADMIN_GROUPS` | tom | Kommaseparerade grupper vars medlemmar alltid är administratörer. |
 | `SBOMINATOR_OIDC_BUTTON_LABEL` | `Sign in with SSO` | |
+| `SBOMINATOR_SSO_AUTO_REDIRECT` | `false` | `true`: inloggningen går direkt till SSO utan SBOMinators inloggningssida. Användarnamn och lösenord (root) finns på `/login/local`. Se [Direkt till SSO](#direkt-till-sso-och-kerberos-med-smartkort). |
 | `SBOMINATOR_OIDC_REDIRECT_URI` | från anropet | Sätt den om en proxy döljer det riktiga värdnamnet. |
 | `SBOMINATOR_LOCAL_LOGIN` | `true` | Inloggning med användarnamn och lösenord. |
 | `SBOMINATOR_ROOT_LOGIN` | `true` | Root får logga in med sitt lösenord även när lokal inloggning är avstängd. |
@@ -76,6 +78,32 @@ SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
 ID-token verifieras innan något i den används: signatur (leverantörens JWKS, bara RSA/ECDSA), issuer, audience,
 giltighetstid och nonce. Flödet använder PKCE. En SSO-identitet kopplas aldrig till ett befintligt lokalt konto med
 samma användarnamn.
+
+## Direkt till SSO, och Kerberos med smartkort
+
+Med `SBOMINATOR_SSO_AUTO_REDIRECT=true` (`[sso] auto_redirect = true` i config.toml) visas inte SBOMinators
+inloggningssida. Den som inte är inloggad skickas direkt till SSO och sedan tillbaka till sidan hen ville till.
+
+- **Root och andra lokala konton** loggar in med användarnamn och lösenord på `https://<din värd>/login/local`.
+  Det är vägen in om SSO inte fungerar. Med `SBOMINATOR_LOCAL_LOGIN=false` kan bara root logga in där.
+- **Utloggning** visar inloggningssidan med texten *You are signed out*, i stället för att logga in igen direkt.
+- Inställningen kräver att SSO är påslaget, annars startar SBOMinator inte.
+
+**Utan att någonsin se ett inloggningsformulär.** När användarna loggar in på sina Windows-datorer med smartkort
+(till exempel EFOS) eller lösenord får de en Kerberos-biljett från AD. Keycloak kan ta emot den biljetten, så att
+SSO-steget sker utan att något visas:
+
+1. I AD: skapa ett tjänstekonto för Keycloak med SPN:et `HTTP/<keycloaks värdnamn>` och en keytab för det
+   (`ktpass`).
+2. I Keycloak, under **User federation**, i LDAP-leverantören mot AD: slå på **Allow Kerberos authentication** och
+   ange Kerberos-realmen, `HTTP/<keycloaks värdnamn>@<REALM>` och sökvägen till keytaben.
+3. I webbläsarna: lägg Keycloaks adress i zonen *Lokalt intranät*, eller i grupprincipen `AuthServerAllowlist` för
+   Edge och Chrome, så att webbläsaren skickar biljetten.
+4. I SBOMinator: `SBOMINATOR_SSO_AUTO_REDIRECT=true`.
+
+Den som öppnar SBOMinator hamnar då inloggad med sina AD-grupper, efter en snabb omdirigering via Keycloak. Utan
+biljett (en dator utanför domänen) visar Keycloak sitt vanliga inloggningsformulär. Microsoft Entra ID och ADFS gör
+samma sak med *Seamless SSO* respektive *Windows-integrerad autentisering*.
 
 ## Keycloak
 

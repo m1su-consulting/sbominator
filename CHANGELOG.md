@@ -5,6 +5,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- `SBOMINATOR_SSO_AUTO_REDIRECT`: sign-in goes straight to single sign-on, without the sign-in page; with Kerberos
+  in Keycloak, Windows users (also with smart cards) are signed in without seeing a form. Username and password,
+  for root, are at `/login/local`. Signing out now shows the sign-in page with "You are signed out".
 - Screenshots in the README, the user guide and the administrator guide (`docs/images/`).
 - The demo data gives packages real licences, so the Licences page has something to show.
 

@@ -171,6 +171,9 @@ class Settings(BaseSettings):
     # the way in for a fresh install: members of these groups become administrators even without a link.
     sso_admin_groups: str = ""
     oidc_button_label: str = "Sign in with SSO"
+    # Go straight to single sign-on instead of showing the sign-in page, e.g. when Keycloak signs Windows users in
+    # with Kerberos (smart card) without asking. Username/password sign-in, for root, is at /login/local.
+    sso_auto_redirect: bool = False
     # Normally worked out from the request (https://<host>/login/oidc/callback); set it if a proxy hides the host.
     oidc_redirect_uri: str = ""
     # Username/password sign-in. Turn off once SSO works (keep one local owner for emergencies if you like:
@@ -243,6 +246,8 @@ class Settings(BaseSettings):
             raise RuntimeError("SBOMINATOR_GROUP_SYNC=keycloak needs the OIDC client id and secret (service account)")
         if self.group_sync == "ldap" and not (self.ldap_url and self.ldap_user_base):
             raise RuntimeError("SBOMINATOR_GROUP_SYNC=ldap needs SBOMINATOR_LDAP_URL and SBOMINATOR_LDAP_USER_BASE")
+        if self.sso_auto_redirect and not self.oidc_enabled:
+            raise RuntimeError("SBOMINATOR_SSO_AUTO_REDIRECT=true needs SSO (SBOMINATOR_OIDC_ISSUER)")
         if not self.local_login and not self.oidc_enabled:
             raise RuntimeError("SBOMINATOR_LOCAL_LOGIN=false needs SSO (SBOMINATOR_OIDC_ISSUER) or nobody can sign in")
         if self.ingest not in ("queue", "inline"):

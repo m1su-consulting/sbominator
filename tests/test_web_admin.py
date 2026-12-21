@@ -67,7 +67,7 @@ def test_logout_and_login_redirect(client, session):
     csrf = login(client, "olle")
     assert client.get("/login", follow_redirects=False).status_code == 303
     r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
-    assert r.headers["location"] == "/login"
+    assert r.headers["location"] == "/login?signed_out=1"
     r = client.post("/login", data={"username": "olle", "password": "password123", "next": "//evil.example"},
                     follow_redirects=False)
     assert r.headers["location"] == "/"

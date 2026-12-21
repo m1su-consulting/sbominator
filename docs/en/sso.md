@@ -39,7 +39,7 @@ The first start creates a local `root` account with every role, as in GitLab. It
 `docker compose exec api python -m sbominator.cli set-password root` (no secret is ever written to a log). Use it to
 sign in before any group is linked and add the first group links. Root needs no group, cannot be
 deactivated, and can sign in with its password even when `SBOMINATOR_LOCAL_LOGIN=false` (through
-**Sign in as root** on the sign-in page). Set `SBOMINATOR_ROOT_LOGIN=false` to lock it out as well. Forgot
+**Sign in as root** on the sign-in page, or straight at the address `/login/local`). Set `SBOMINATOR_ROOT_LOGIN=false` to lock it out as well. Forgot
 the password: `python -m sbominator.cli set-password root`.
 
 ## Sign-in with OIDC
@@ -66,6 +66,7 @@ SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
 | `SBOMINATOR_OIDC_GROUPS_CLAIM` | `groups` | Where the groups are in the ID token. |
 | `SBOMINATOR_SSO_ADMIN_GROUPS` | empty | Comma-separated groups whose members are always administrators. |
 | `SBOMINATOR_OIDC_BUTTON_LABEL` | `Sign in with SSO` | |
+| `SBOMINATOR_SSO_AUTO_REDIRECT` | `false` | `true`: sign-in goes straight to SSO, without SBOMinator's sign-in page. Username and password (root) are at `/login/local`. See [Straight to SSO](#straight-to-sso-and-kerberos-with-smart-cards). |
 | `SBOMINATOR_OIDC_REDIRECT_URI` | from the request | Set it if a proxy hides the real host name. |
 | `SBOMINATOR_LOCAL_LOGIN` | `true` | Username and password sign-in. |
 | `SBOMINATOR_ROOT_LOGIN` | `true` | Root may sign in with its password even when local sign-in is off. |
@@ -76,6 +77,32 @@ SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
 The ID token is verified before anything in it is used: signature (the provider's JWKS, RSA/ECDSA only),
 issuer, audience, expiry and nonce. The flow uses PKCE. An SSO identity is never attached to an existing
 local account with the same username.
+
+## Straight to SSO, and Kerberos with smart cards
+
+With `SBOMINATOR_SSO_AUTO_REDIRECT=true` (`[sso] auto_redirect = true` in config.toml) SBOMinator's sign-in page
+is not shown. Someone who is not signed in goes straight to SSO and then back to the page they wanted.
+
+- **Root and other local accounts** sign in with username and password at `https://<your host>/login/local`. It is
+  the way in when SSO doesn't work. With `SBOMINATOR_LOCAL_LOGIN=false` only root can sign in there.
+- **Signing out** shows the sign-in page saying *You are signed out*, instead of signing straight back in.
+- The setting needs SSO turned on, or SBOMinator won't start.
+
+**Without ever seeing a sign-in form.** When users sign in to their Windows computers with a smart card (for
+example EFOS) or a password, they get a Kerberos ticket from AD. Keycloak can accept that ticket, so the SSO step
+happens without anything being shown:
+
+1. In AD: create a service account for Keycloak with the SPN `HTTP/<Keycloak's host name>` and a keytab for it
+   (`ktpass`).
+2. In Keycloak, under **User federation**, in the LDAP provider for AD: turn on **Allow Kerberos authentication**
+   and give the Kerberos realm, `HTTP/<Keycloak's host name>@<REALM>` and the path to the keytab.
+3. In the browsers: put Keycloak's address in the *Local intranet* zone, or in the `AuthServerAllowlist` group
+   policy for Edge and Chrome, so the browser sends the ticket.
+4. In SBOMinator: `SBOMINATOR_SSO_AUTO_REDIRECT=true`.
+
+Someone opening SBOMinator then ends up signed in with their AD groups, after a quick redirect through Keycloak.
+Without a ticket (a computer outside the domain) Keycloak shows its usual sign-in form. Microsoft Entra ID and ADFS
+do the same with *Seamless SSO* and *Windows integrated authentication*.
 
 ## Keycloak
 

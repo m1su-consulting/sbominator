@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -27,21 +28,43 @@ router = APIRouter(include_in_schema=False)
 
 
 # ------------------------------------------------------------------ auth
-def _login_page(request: Request, next: str, error: str | None, status: int = 200) -> HTMLResponse:
+def _login_page(request: Request, next: str, error: str | None, status: int = 200, *, local: bool = False,
+                notice: str | None = None) -> HTMLResponse:
+    """local: the page at /login/local, which always shows the username/password form (root's way in when
+    sign-in goes straight to SSO)."""
     s = get_settings()
-    resp = render(request, "login.html", None, next=next, error=error, oidc=s.oidc_enabled,
+    resp = render(request, "login.html", None, next=next, error=error, notice=notice, oidc=s.oidc_enabled,
                   oidc_label=s.oidc_button_label, local_login=s.local_login,
                   root_only=not s.local_login and s.root_login,
-                  show_root=request.query_params.get("root") == "1" or (error is not None and not s.local_login))
+                  show_root=local or request.query_params.get("root") == "1"
+                  or (error is not None and not s.local_login))
     resp.status_code = status
     return resp
 
 
 @router.get("/login")
-def login_form(request: Request, user: Annotated[User | None, Depends(current_user_optional)], next: str = "/"):
+def login_form(request: Request, user: Annotated[User | None, Depends(current_user_optional)], next: str = "/",
+               signed_out: bool = False):
     if user:
         return RedirectResponse("/", status_code=303)
+    if signed_out:  # not straight back to SSO, which would sign the person in again at once
+        return _login_page(request, next, None, notice="You are signed out.")
+    s = get_settings()
+    if s.sso_auto_redirect and s.oidc_enabled:
+        return RedirectResponse(f"/login/oidc?{urlencode({'next': _safe_next(next)})}", status_code=303)
     return _login_page(request, next, None)
+
+
+@router.get("/login/local")
+def login_local_form(request: Request, user: Annotated[User | None, Depends(current_user_optional)],
+                     next: str = "/"):
+    """Username and password, also when sign-in goes straight to SSO: root's way in when SSO is down."""
+    if user:
+        return RedirectResponse("/", status_code=303)
+    s = get_settings()
+    if not s.local_login and not s.root_login:
+        raise HTTPException(404)
+    return _login_page(request, next, None, local=True)
 
 
 @router.get("/login/oidc")
@@ -182,4 +205,4 @@ def account_password(
 @router.post("/logout", dependencies=[CSRF])
 def logout(request: Request):
     request.session.clear()
-    return RedirectResponse("/login", status_code=303)
+    return RedirectResponse("/login?signed_out=1", status_code=303)
