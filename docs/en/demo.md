@@ -45,10 +45,6 @@ Then open <http://localhost:8000> and click **Sign in with SSO**.
 
 ## Accounts
 
-All SSO users have the password **`demo`**.
-
-| User | Keycloak group | In SBOMinator |
-|------|----------------|---------------|
 SBOMinator has four roles, and the demo has a Keycloak group for each, with the same name:
 
 | Role | Keycloak group | What the role may do |
@@ -60,6 +56,8 @@ SBOMinator has four roles, and the demo has a Keycloak group for each, with the 
 
 The setup links each group to the role with the same name (**Admin → Group links**). A user in several groups
 gets all their roles.
+
+All SSO users have the password **`demo`**.
 
 | User | Groups | Roles in SBOMinator |
 |------|--------|---------------------|

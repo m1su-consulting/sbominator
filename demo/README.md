@@ -45,10 +45,6 @@ körs direkt på både Intel- och ARM-maskiner (Apple silicon).
 
 ## Konton
 
-Alla SSO-användare har lösenordet **`demo`**.
-
-| Användare | Grupp i Keycloak | I SBOMinator |
-|-----------|------------------|--------------|
 SBOMinator har fyra roller, och demon har en grupp i Keycloak för varje, med samma namn:
 
 | Roll | Grupp i Keycloak | Vad rollen får göra |
@@ -60,6 +56,8 @@ SBOMinator har fyra roller, och demon har en grupp i Keycloak för varje, med sa
 
 Installationen kopplar varje grupp till rollen med samma namn (**Admin → Group links**). Den som är med i flera
 grupper får alla rollerna.
+
+Alla SSO-användare har lösenordet **`demo`**.
 
 | Användare | Grupper | Roller i SBOMinator |
 |-----------|---------|---------------------|
