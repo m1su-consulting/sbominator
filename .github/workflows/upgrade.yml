@@ -43,7 +43,7 @@ jobs:
           echo "Releases: $tags"
           for tag in $tags; do
             echo "::group::$tag"
-            db="up_${tag//./_}"
+            db="up_${tag//[.-]/_}"   # v1.0.0-rc1 -> up_v1_0_0_rc1
             psql -h localhost -U sbominator -d postgres -qc "CREATE DATABASE $db"
             export SBOMINATOR_DATABASE_URL="postgresql+psycopg://sbominator:sbominator@localhost:5432/$db"
             git -C new worktree add -q "../old-$tag" "$tag"
