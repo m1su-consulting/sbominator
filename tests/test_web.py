@@ -25,16 +25,14 @@ def test_reporter_can_view_and_filter_but_not_decide(client, session, api_key):
     make_user(session, "rita", Role.read)
     _seed(client, api_key)
     csrf = login(client, "rita")
-    page = client.get("/packages?project=acme/").text
-    assert ">lodash<" in page and ">requests<" not in page
+    page = client.get("/packages?project=acme").text  # "Open in Dependencies" on a project's page
+    assert ">lodash<" in page and ">requests<" not in page and "Used in project" in page
     assert "NEW" in page and "Block selected" not in page
     assert ">requests<" in client.get("/packages?project=other").text
-    # any part of the path, any case; % and _ are plain characters
-    page = client.get("/packages?project=PAYM").text
-    assert ">lodash<" in page and ">requests<" not in page
-    assert ">requests<" in client.get("/packages?project=ol").text
-    assert ">lodash<" not in client.get("/packages?project=a_me").text
-    # the text search matches from the start of a word
+    assert ">lodash<" not in client.get("/packages?project=acm").text  # whole path segments only
+    # the package path filter matches from the start of the path; the free-text search from the start of a word
+    assert ">lodash<" in client.get("/packages?path=LOD").text
+    assert ">lodash<" not in client.get("/packages?path=dash").text
     assert ">lodash<" in client.get("/packages?q=lod").text
     assert ">lodash<" not in client.get("/packages?q=odash").text
     assert ">lodash<" in client.get("/packages?q=npm/lod").text

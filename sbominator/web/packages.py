@@ -7,7 +7,7 @@ from typing import Annotated
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Form, HTTPException, Request
-from sqlalchemy import String, and_, func, or_, select
+from sqlalchemy import String, and_, case, func, or_, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Session, selectinload
 
@@ -104,13 +104,18 @@ class PackageRow:
     licences: list[str] = field(default_factory=list)  # every licence any of its versions has
 
 
+def _like_escape(text: str) -> str:
+    """Text for a LIKE pattern with escape '\\': % and _ are plain characters."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.get("/packages")
 def packages(
     request: Request, session: DB, user: CurrentUser,
-    q: str = "", type: str = "", status: str = "", origin: str = "", new: str = "", project: str = "",
-    license: str = "",
+    q: str = "", path: str = "", type: str = "", status: str = "", origin: str = "", new: str = "",
+    project: str = "", license: str = "",
 ):
-    params = dict(q=q, type=type, status=status, origin=origin, new=new, project=project, license=license)
+    params = dict(q=q, path=path, type=type, status=status, origin=origin, new=new, project=project, license=license)
     usage = _current_usage()
     usage_count = (
         select(PackageVersion.package_id, func.count(func.distinct(usage.c.project_id)).label("n"))
@@ -130,22 +135,28 @@ def packages(
         starts_word = "(^|[^a-z0-9])" + re.escape(q.strip().lower())
         stmt = stmt.where(or_(func.lower(func.replace(Package.key, "%40", "@")).regexp_match(starts_word),
                               func.lower(Package.note).regexp_match(starts_word)))
+    if path.strip():
+        # the package's own path from the start, as the list shows it: "org" finds org.springframework/...,
+        # "org.spring" narrows it down, "@acme/" finds the @acme npm scope
+        name = func.replace(Package.name, "%40", "@")
+        full = func.lower(case((Package.namespace == "", name),
+                               else_=func.replace(Package.namespace, "%40", "@") + "/" + name))
+        stmt = stmt.where(full.like(_like_escape(path.strip().lower()) + "%", escape="\\"))
     if type:
         stmt = stmt.where(Package.purl_type == type)
     if origin in ("internal", "third_party"):
         stmt = stmt.where(Package.origin == Origin(origin))
     if new == "1":
         stmt = stmt.where(new_clause(session))
-    if project:
-        # any part of the path, any case: "org" finds acme/org/api, "ch" finds acme/checkout
-        text = project.strip().strip("/").lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        like = f"%{text}%"
+    if project.strip("/ "):
+        # from a project's page ("Open in Dependencies"): that project and the projects under it
+        top = project.strip("/ ")
         in_project = (
             select(PackageVersion.package_id)
             .join(ProjectDependency, ProjectDependency.version_id == PackageVersion.id)
             .join(Project, and_(Project.id == ProjectDependency.project_id,
                                 Project.last_submission_id == ProjectDependency.last_submission_id))
-            .where(func.lower(Project.path).like(like, escape="\\"))
+            .where(or_(Project.path == top, Project.path.like(_like_escape(top) + "/%", escape="\\")))
         )
         stmt = stmt.where(Package.id.in_(in_project))
     rules = {t: ns.rules_for(session, t) for t in session.scalars(select(Package.purl_type).distinct())}

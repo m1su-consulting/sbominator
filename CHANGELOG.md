@@ -11,10 +11,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   sizing table are in the installation guide, part 11.
 
 ### Changed
-- The project filter on the Dependencies page matches any part of the project path, in any case (`org` finds
-  `acme/org/api`), not only the start of it.
-- The text search on the Dependencies page matches from the start of a word: `org` finds `org.springframework`,
-  `spring` finds `spring-core` and `org.springframework`, but `org` no longer finds `georgia-lib`.
+- Dependencies page: the first filter is now the dependency's own path from the start (`org`, then
+  `org.spring`), in any case. The project filter box is gone; *Open in Dependencies* on a project's page still
+  filters on that project (and the projects under it), shown as a removable "Used in project" label. The free-text
+  search moved to the right and matches from the start of a word: `spring` finds `spring-core` and
+  `org.springframework`, but `org` no longer finds `georgia-lib`.
 - `GET /api/v1/packages?status=allowed|blocked` works out namespace-rule status in SQL instead of in Python.
 - The periodic OSV refresh checks versions 1,000 at a time, so a first scan of a large database uses little memory.
 

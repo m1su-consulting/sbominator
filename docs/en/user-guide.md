@@ -40,7 +40,7 @@ A person can have several roles, for example both security and license.
 | Page | What it shows |
 | --- | --- |
 | **Overview** | The newest unreviewed dependencies, projects that use blocked dependencies, known vulnerabilities in use and the latest SBOMs |
-| **Dependencies** | Every package, with type, status, whether it is new and where it comes from. Filter by text, project, licence, type, status, origin and *new*; the list updates as you type |
+| **Dependencies** | Every package, with type, status, whether it is new and where it comes from. Filter by the dependency's path from the start (`org`, then `org.spring`), licence, type, status, origin and *new*, or search freely (from the start of a word) in the box on the right; the list updates as you type. *Open in Dependencies* on a project's page shows only that project's packages |
 | **Namespaces** | A tree per ecosystem (maven groups, npm scopes, Go paths) with counts of new and blocked packages at each level |
 | **Rules** | Every rule in one place: namespace rules, package decisions and version rules, and a form to add one |
 | **Projects** | Every project that has sent an SBOM, its current dependencies and its SBOM history |

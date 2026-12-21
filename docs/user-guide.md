@@ -41,7 +41,7 @@ En person kan ha flera roller, till exempel både security och license.
 | Sida | Vad den visar |
 | --- | --- |
 | **Overview** | De senaste ogranskade beroendena, projekt som använder blockerade beroenden, kända sårbarheter som används och de senaste SBOM:erna |
-| **Dependencies** | Alla paket, med typ, status, om de är nya och var de kommer ifrån. Filtrera på text, projekt, licens, typ, status, ursprung och *new*; listan uppdateras medan du skriver |
+| **Dependencies** | Alla paket, med typ, status, om de är nya och var de kommer ifrån. Filtrera på beroendets sökväg från början (`org`, sedan `org.spring`), licens, typ, status, ursprung och *new*, eller sök fritt (från början av ett ord) i rutan längst till höger; listan uppdateras medan du skriver. *Open in Dependencies* på ett projekts sida visar bara det projektets paket |
 | **Namespaces** | Ett träd per ekosystem (maven-grupper, npm-scopes, Go-sökvägar) med antal nya och blockerade paket på varje nivå |
 | **Rules** | Alla regler på ett ställe: namespace-regler, paketbeslut och versionsregler, och ett formulär för att lägga till en |
 | **Projects** | Alla projekt som skickat en SBOM, deras aktuella beroenden och deras SBOM-historik |
