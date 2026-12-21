@@ -17,6 +17,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from pydantic import PrivateAttr
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -83,6 +84,16 @@ class Settings(BaseSettings):
     def settings_customise_sources(cls, settings_cls, init_settings, env_settings, dotenv_settings,
                                    file_secret_settings):
         return init_settings, env_settings, dotenv_settings, file_secret_settings, TomlFileSource(settings_cls)
+
+    # the names the sources above set, as loaded (not attributes assigned later); see is_set()
+    _loaded: frozenset[str] = PrivateAttr(default=frozenset())
+
+    def model_post_init(self, context: Any) -> None:
+        self._loaded = frozenset(self.model_fields_set)
+
+    def is_set(self, name: str) -> bool:
+        """True when the environment, .env, a secret file or config.toml gave this setting a value."""
+        return name in self._loaded
 
     database_url: str = "postgresql+psycopg://sbominator:sbominator@localhost:5432/sbominator"
     # Connections per process: pool size plus overflow. Keep (pool + overflow) x processes below Postgres'

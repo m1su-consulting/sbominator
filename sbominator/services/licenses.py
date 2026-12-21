@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from sbominator.config import get_settings
+from sbominator.services import runtime_settings
 
 UNKNOWN = "unknown"
 
@@ -161,7 +161,7 @@ def parts(expression: str) -> list[tuple[str, bool]]:
 
 # ------------------------------------------------------------------ policy
 def enabled() -> bool:
-    return get_settings().licence_policy
+    return runtime_settings.licence_policy()
 
 
 def normalise_prefix(prefix: str) -> str:

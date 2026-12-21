@@ -61,7 +61,7 @@ Caddy made its own for `localhost`: accept the warning. Sign in as `root`.
 
 ### 3. Send a test SBOM
 
-In the web interface: **Admin → Create API key**, name it "test" and copy the key. Then send the sample SBOM
+In the web interface: **Admin → API keys**, name it "test" and copy the key. Then send the sample SBOM
 that comes with the repository:
 
 ```sh

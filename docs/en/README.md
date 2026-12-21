@@ -69,7 +69,7 @@ The SBOM is CycloneDX (JSON or XML) or SPDX (JSON), sent as the raw request body
 
 ```sh
 export SBOMINATOR_URL=https://sbominator.example.com
-export SBOMINATOR_API_KEY=sbom_...        # from Admin → Create API key
+export SBOMINATOR_API_KEY=sbom_...        # from Admin → API keys
 
 # Send an SBOM for a project (the usual call from CI on the main branch), saying where it came from
 curl -sS --fail-with-body -X POST \
@@ -370,8 +370,8 @@ and CVSS base score (`cvss_score`, `cvss_vector`: the newest CVSS version in the
 2.0), show up in API responses (`vulnerabilities` per dependency), on the overview ("Known vulnerabilities in use"), on
 project pages (filter "Only vulnerable") and per version on the package page.
 
-- By default vulnerabilities are **only reported**, never blocked on. To turn blocking on, set
-  `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
+- By default vulnerabilities are **only reported**, never blocked on. To turn blocking on, use the switch under
+  **Admin → Verdict**, or set `SBOMINATOR_BLOCK_ON_SEVERITY` to `LOW`, `MODERATE`, `HIGH` or `CRITICAL`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
   CVSS base score such as `9.0`, to **block** versions with a vulnerability at or above it (either one blocks). The security role can still accept the risk for one exact version with a version rule.
 - `POST /api/v1/sbom?project=…&wait_for_vulnerabilities=true` looks them up before answering, so a CI gate sees
   them on the very first run.
@@ -520,8 +520,8 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Checks without a key per minute and IP address, for all API instances together. 0 = no limit. |
 | `SBOMINATOR_METRICS_ENABLED` | `true` | Prometheus metrics on the API's `/metrics`. See the [administrator's guide](admin-guide.md#metrics). |
 | `SBOMINATOR_METRICS_TOKEN` | empty | Require this bearer token for `/metrics`. |
-| `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. |
-| `SBOMINATOR_LICENCE_POLICY` | `false` | `true`: block dependencies whose licence isn't approved for the project. Check on the **Licences** page first which projects it would block. |
+| `SBOMINATOR_BLOCK_ON_SEVERITY` | empty | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: block versions with a vulnerability this bad or worse. Empty only reports. Locks the field under **Admin → Verdict**. |
+| `SBOMINATOR_LICENCE_POLICY` | `false` | `true`: block dependencies whose licence isn't approved for the project. Check on the **Licences** page first which projects it would block. Without it the policy is switched on and off under **Admin → Verdict**. |
 | `SBOMINATOR_BLOCK_ON_CVSS` | empty | A CVSS base score (0.1-10.0), e.g. `9.0`: block versions with a vulnerability scoring this or higher. Empty only reports. |
 
 Run it behind HTTPS in production: session cookies are marked `Secure`, so sign-in only works over HTTPS

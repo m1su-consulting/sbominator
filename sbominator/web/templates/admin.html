@@ -4,43 +4,50 @@
 <h1>Admin</h1>
 <p class="sub">Roles combine: <b>security</b> allows and blocks dependencies, <b>license</b> approves licences, <b>admin</b> manages access, keys and settings, and everyone signed in can read everything.</p>
 
-{% if new_key %}
+<nav class="tabs" role="tablist" data-tabs{% if new_key %} data-tab-initial="keys"{% endif %}>
+  <a href="#users" role="tab" data-tab-link="users">Users</a>
+  <a href="#sso" role="tab" data-tab-link="sso">Single sign-on</a>
+  <a href="#keys" role="tab" data-tab-link="keys">API keys</a>
+  <a href="#verdict" role="tab" data-tab-link="verdict">Verdict</a>
+  <a href="#notifications" role="tab" data-tab-link="notifications">Notifications</a>
+  <a href="#vulnerabilities" role="tab" data-tab-link="vulnerabilities">Vulnerability data</a>
+  <a href="#processing" role="tab" data-tab-link="processing">Processing{% if queue.failed %} <span class="badge b-blocked">{{ queue.failed }}</span>{% endif %}</a>
+  <a href="#decisions" role="tab" data-tab-link="decisions">Export and import</a>
+</nav>
+
+<section id="tab-users" class="tab-panel" role="tabpanel" data-tab-panel>
 <div class="card">
-  <h2>New API key</h2>
-  <p class="muted">Copy it now. It will not be shown again.</p>
-  <div class="keybox">{{ new_key }}</div>
-</div>
-{% endif %}
-
-<div class="grid two">
-  <div class="card">
-    <h2>Add user</h2>
-    <form method="post" action="/admin/users" class="stack">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <input type="text" name="username" placeholder="Username" required>
-      <input type="text" name="display_name" placeholder="Display name">
-      <input type="password" name="password" placeholder="Password (min 12 characters)" minlength="12" required>
-      <fieldset class="roles"><legend>Roles</legend>
-        {% for r in Role %}<label class="check"><input type="checkbox" name="roles" value="{{ r.value }}"{% if r.value == 'read' %} checked{% endif %}> {{ r.value }} <span class="muted">{{ role_help[r.value] }}</span></label>{% endfor %}
-      </fieldset>
-      <button class="primary">Create user</button>
-    </form>
-  </div>
-  <div class="card">
-    <h2>Create API key</h2>
-    <p class="muted">For CI pipelines that send SBOMs.</p>
-    <form method="post" action="/admin/keys" class="inline">
-      <input type="hidden" name="csrf" value="{{ csrf }}">
-      <input type="text" name="name" placeholder="e.g. GitHub Actions, team payments" required style="flex:1">
-      <select name="scope" aria-label="Scope">
-        <option value="submit">Submit and read</option>
-        <option value="admin">Admin (can import decisions)</option>
-      </select>
-      <button class="primary">Create</button>
-    </form>
-  </div>
+  <h2>Add user</h2>
+  <form method="post" action="/admin/users" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="text" name="username" placeholder="Username" required>
+    <input type="text" name="display_name" placeholder="Display name">
+    <input type="password" name="password" placeholder="Password (min 12 characters)" minlength="12" required>
+    <fieldset class="roles"><legend>Roles</legend>
+      {% for r in Role %}<label class="check"><input type="checkbox" name="roles" value="{{ r.value }}"{% if r.value == 'read' %} checked{% endif %}> {{ r.value }} <span class="muted">{{ role_help[r.value] }}</span></label>{% endfor %}
+    </fieldset>
+    <button class="primary">Create user</button>
+  </form>
 </div>
 
+<div class="card flush">
+  <h2>Users</h2>
+  <table>
+    <thead><tr><th>Username</th><th>Name</th><th>Roles</th><th>Sign-in</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr><td class="mono">{{ u.username }}</td><td>{{ u.display_name }}{% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
+        <td>{% if u.is_sso or u.id == user.id or (u.username == 'root' and not u.is_sso) %}{% for r in u.roles %}<span class="badge {{ 'b-new' if r == 'admin' else 'b-muted' }}">{{ r }}</span> {% endfor %}{% else %}<form method="post" action="/admin/users/{{ u.id }}/roles" class="row-actions roles-inline"><input type="hidden" name="csrf" value="{{ csrf }}">{% for r in Role %}<label class="check"><input type="checkbox" name="roles" value="{{ r.value }}"{% if u.has(r) %} checked{% endif %}> {{ r.value }}</label>{% endfor %}<button class="small">Save</button></form>{% endif %}</td>
+        <td class="muted">{{ 'SSO' if u.is_sso else 'password' }}{% if u.last_login_at %}, {{ u.last_login_at|ago }}{% endif %}</td>
+        <td>{% if not u.is_active %}deactivated{% elif u.sync_blocked %}<span class="badge b-blocked">blocked by group sync</span>{% else %}active{% endif %}</td>
+        <td>{% if u.id != user.id %}<div class="row-actions"><form method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Deactivate' if u.is_active else 'Activate' }}</button></form></div>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+</section>
+
+<section id="tab-sso" class="tab-panel" role="tabpanel" data-tab-panel>
 <div class="card">
   <h2>Single sign-on and group links</h2>
   <dl class="meta">
@@ -73,7 +80,78 @@
   <form method="post" action="/admin/group-sync" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sync now</button></form>
   {% endif %}
 </div>
+</section>
 
+<section id="tab-keys" class="tab-panel" role="tabpanel" data-tab-panel>
+{% if new_key %}
+<div class="card">
+  <h2>New API key</h2>
+  <p class="muted">Copy it now. It will not be shown again.</p>
+  <div class="keybox">{{ new_key }}</div>
+</div>
+{% endif %}
+<div class="card">
+  <h2>Create API key</h2>
+  <p class="muted">For CI pipelines that send SBOMs.</p>
+  <form method="post" action="/admin/keys" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="text" name="name" placeholder="e.g. GitHub Actions, team payments" required style="flex:1">
+    <select name="scope" aria-label="Scope">
+      <option value="submit">Submit and read</option>
+      <option value="admin">Admin (can import decisions)</option>
+    </select>
+    <button class="primary">Create</button>
+  </form>
+</div>
+
+<div class="card flush">
+  <h2>API keys</h2>
+  <table>
+    <thead><tr><th>Name</th><th>Key</th><th>Scope</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+    <tbody>
+    {% for k in keys %}
+      <tr><td>{{ k.name }}</td><td class="mono muted">{{ k.prefix }}…</td><td><span class="badge b-muted">{{ k.scope.value }}</span></td><td class="muted">{{ k.created_at|dt }}</td><td class="muted">{{ k.last_used_at|ago }}</td>
+        <td>{% if k.revoked_at %}<span class="badge b-blocked">revoked</span>{% else %}<form method="post" action="/admin/keys/{{ k.id }}/revoke" class="row-actions" data-confirm="Revoke {{ k.name }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Revoke</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6" class="empty">No API keys yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+</section>
+
+<section id="tab-verdict" class="tab-panel" role="tabpanel" data-tab-panel>
+<div class="card">
+  <h2>What can block a build</h2>
+  <p class="muted">A blocked dependency always blocks. These two add more reasons, and are off by default. A change applies
+  within a few seconds on every instance, without a restart, and is recorded in the audit log.</p>
+  <form method="post" action="/admin/verdict" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="switch-row">
+      <span class="switch"><input type="checkbox" name="licence_policy" value="1" role="switch"{% if verdict.licence_policy %} checked{% endif %}{% if fixed.licence_policy %} disabled{% endif %}><span></span></span>
+      <span><b>Licences</b><br><span class="muted">A dependency passes only if every licence it names is approved on the
+        <a href="/licenses">Licences</a> page, for all projects or for its project. Look there first: it shows which projects would be blocked.</span>
+        {% if fixed.licence_policy %}<br><span class="muted">Fixed by SBOMINATOR_LICENCE_POLICY in the environment or config file.</span>{% endif %}</span>
+    </label>
+    <div class="switch-row">
+      <span class="switch"><input type="checkbox" id="vuln-switch" role="switch" aria-controls="vuln-options"{% if verdict.block_on_severity or verdict.block_on_cvss is not none %} checked{% endif %}{% if fixed.block_on_severity and fixed.block_on_cvss %} disabled{% endif %}><span></span></span>
+      <span><b>Vulnerabilities</b><br><span class="muted">A version with a known vulnerability at or above the level below is blocked.
+        The security role can still allow a specific version with a version rule.</span>
+        <span class="inline" id="vuln-options" style="margin-top:8px">
+          <select name="block_on_severity" aria-label="Severity"{% if fixed.block_on_severity %} disabled{% endif %}>
+            <option value="">Any severity: off</option>
+            {% for s in ['LOW', 'MODERATE', 'HIGH', 'CRITICAL'] %}<option value="{{ s }}"{% if verdict.block_on_severity|upper == s %} selected{% endif %}>{{ s }} or worse</option>{% endfor %}
+          </select>
+          <input type="text" name="block_on_cvss" inputmode="decimal" size="12" placeholder="CVSS, e.g. 9.0" aria-label="CVSS score from"
+                 value="{{ '%.1f'|format(verdict.block_on_cvss) if verdict.block_on_cvss is not none else '' }}"{% if fixed.block_on_cvss %} disabled{% endif %}>
+          <span class="muted">Either one blocks.</span>
+        </span>
+        {% if fixed.block_on_severity or fixed.block_on_cvss %}<br><span class="muted">Fixed by {{ ' and '.join(['SBOMINATOR_BLOCK_ON_SEVERITY'] * fixed.block_on_severity + ['SBOMINATOR_BLOCK_ON_CVSS'] * fixed.block_on_cvss) }} in the environment or config file.</span>{% endif %}</span>
+    </div>
+    <div><button class="primary">Save</button></div>
+  </form>
+</div>
+</section>
+
+<section id="tab-notifications" class="tab-panel" role="tabpanel" data-tab-panel>
 <div class="card">
   <h2>Notifications</h2>
   <p class="muted">Send events to a shared channel: the security team's Slack or Teams channel, an email list, or a webhook (for example into a ticket system). People with the security role can also turn on email for themselves under Account{% if personal_rules %} ({{ personal_rules }} do){% endif %}. Events that happen together are sent as one message.{% if not settings.public_url %} Set SBOMINATOR_PUBLIC_URL to get links in the messages.{% endif %}</p>
@@ -116,7 +194,36 @@
     <button class="primary">Add</button>
   </form>
 </div>
+</section>
 
+<section id="tab-vulnerabilities" class="tab-panel" role="tabpanel" data-tab-panel>
+<div class="card">
+  <h2>Vulnerability data</h2>
+  <dl class="meta">
+    <dt>Source</dt><dd>{% if not settings.osv_enabled %}turned off (SBOMINATOR_OSV_ENABLED=false){% elif settings.osv_source == 'local' %}local copy of the <a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> database, no network needed{% else %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> API, refreshed every {{ settings.osv_max_age_hours }} h{% endif %}</dd>
+    <dt>Blocking</dt><dd>{% if verdict.block_on_severity or verdict.block_on_cvss is not none %}on, see <a href="#verdict" data-tab-link="verdict">Verdict</a>{% else %}off, vulnerabilities are only reported (turn it on under <a href="#verdict" data-tab-link="verdict">Verdict</a>){% endif %}</dd>
+  </dl>
+  <p class="muted">The security role can still allow a specific vulnerable version with a version rule on the package page.</p>
+  {% if settings.osv_source == 'local' or osv_imports %}
+  <h3>Local OSV database</h3>
+  {% if osv_imports %}
+  <table>
+    <thead><tr><th>Ecosystem</th><th>Records</th><th>Imported</th></tr></thead>
+    <tbody>
+    {% for i in osv_imports %}
+      <tr><td>{{ i.ecosystem }}</td><td>{{ i.records }}</td><td>{{ i.imported_at.strftime('%Y-%m-%d %H:%M') }} UTC</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="flash">Nothing imported yet, so no vulnerabilities will be found. Run <code>sbominator osv-sync</code>, or <code>sbominator osv-import &lt;zip&gt;</code> in an airgapped network.</p>
+  {% endif %}
+  <p class="muted">Update it regularly, e.g. nightly: <code>python -m sbominator.cli osv-sync</code>.</p>
+  {% endif %}
+</div>
+</section>
+
+<section id="tab-processing" class="tab-panel" role="tabpanel" data-tab-panel>
 <div class="card">
   <h2>Processing</h2>
   <dl class="meta">
@@ -139,32 +246,9 @@
   {% if queue.failed > queue.failed_jobs|length %}<p class="muted">Showing the newest {{ queue.failed_jobs|length }}.</p>{% endif %}
   {% endif %}
 </div>
+</section>
 
-<div class="card">
-  <h2>Vulnerability data</h2>
-  <dl class="meta">
-    <dt>Source</dt><dd>{% if not settings.osv_enabled %}turned off (SBOMINATOR_OSV_ENABLED=false){% elif settings.osv_source == 'local' %}local copy of the <a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> database, no network needed{% else %}<a href="https://osv.dev" target="_blank" rel="noopener noreferrer">OSV.dev</a> API, refreshed every {{ settings.osv_max_age_hours }} h{% endif %}</dd>
-    <dt>Automatic blocking</dt><dd>{% if settings.block_on_severity or settings.block_on_cvss is not none %}versions are blocked with a vulnerability that is {% if settings.block_on_severity %}<span class="sev sev-{{ settings.block_on_severity|upper }}">{{ settings.block_on_severity|upper }}</span> or worse{% endif %}{% if settings.block_on_severity and settings.block_on_cvss is not none %}, or {% endif %}{% if settings.block_on_cvss is not none %}CVSS {{ '%.1f'|format(settings.block_on_cvss) }} or higher{% endif %}{% else %}off, vulnerabilities are only reported (set SBOMINATOR_BLOCK_ON_SEVERITY or SBOMINATOR_BLOCK_ON_CVSS to turn it on){% endif %}</dd>
-  </dl>
-  <p class="muted">The security role can still allow a specific vulnerable version with a version rule on the package page.</p>
-  {% if settings.osv_source == 'local' or osv_imports %}
-  <h3>Local OSV database</h3>
-  {% if osv_imports %}
-  <table>
-    <thead><tr><th>Ecosystem</th><th>Records</th><th>Imported</th></tr></thead>
-    <tbody>
-    {% for i in osv_imports %}
-      <tr><td>{{ i.ecosystem }}</td><td>{{ i.records }}</td><td>{{ i.imported_at.strftime('%Y-%m-%d %H:%M') }} UTC</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="flash">Nothing imported yet, so no vulnerabilities will be found. Run <code>sbominator osv-sync</code>, or <code>sbominator osv-import &lt;zip&gt;</code> in an airgapped network.</p>
-  {% endif %}
-  <p class="muted">Update it regularly, e.g. nightly: <code>python -m sbominator.cli osv-sync</code>.</p>
-  {% endif %}
-</div>
-
+<section id="tab-decisions" class="tab-panel" role="tabpanel" data-tab-panel>
 <div class="card">
   <h2>Export and import decisions</h2>
   <p class="muted">The export contains every reviewed package, every version, namespace and licence rule as JSON. Importing the same format
@@ -182,33 +266,6 @@
   </form>
   {% else %}<p class="muted">Importing changes decisions, so it needs the security role.</p>{% endif %}
 </div>
+</section>
 
-<div class="card flush">
-  <h2>Users</h2>
-  <table>
-    <thead><tr><th>Username</th><th>Name</th><th>Roles</th><th>Sign-in</th><th>Status</th><th></th></tr></thead>
-    <tbody>
-    {% for u in users %}
-      <tr><td class="mono">{{ u.username }}</td><td>{{ u.display_name }}{% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
-        <td>{% if u.is_sso or u.id == user.id or (u.username == 'root' and not u.is_sso) %}{% for r in u.roles %}<span class="badge {{ 'b-new' if r == 'admin' else 'b-muted' }}">{{ r }}</span> {% endfor %}{% else %}<form method="post" action="/admin/users/{{ u.id }}/roles" class="row-actions roles-inline"><input type="hidden" name="csrf" value="{{ csrf }}">{% for r in Role %}<label class="check"><input type="checkbox" name="roles" value="{{ r.value }}"{% if u.has(r) %} checked{% endif %}> {{ r.value }}</label>{% endfor %}<button class="small">Save</button></form>{% endif %}</td>
-        <td class="muted">{{ 'SSO' if u.is_sso else 'password' }}{% if u.last_login_at %}, {{ u.last_login_at|ago }}{% endif %}</td>
-        <td>{% if not u.is_active %}deactivated{% elif u.sync_blocked %}<span class="badge b-blocked">blocked by group sync</span>{% else %}active{% endif %}</td>
-        <td>{% if u.id != user.id %}<div class="row-actions"><form method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">{{ 'Deactivate' if u.is_active else 'Activate' }}</button></form></div>{% endif %}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
-
-<div class="card flush">
-  <h2>API keys</h2>
-  <table>
-    <thead><tr><th>Name</th><th>Key</th><th>Scope</th><th>Created</th><th>Last used</th><th></th></tr></thead>
-    <tbody>
-    {% for k in keys %}
-      <tr><td>{{ k.name }}</td><td class="mono muted">{{ k.prefix }}…</td><td><span class="badge b-muted">{{ k.scope.value }}</span></td><td class="muted">{{ k.created_at|dt }}</td><td class="muted">{{ k.last_used_at|ago }}</td>
-        <td>{% if k.revoked_at %}<span class="badge b-blocked">revoked</span>{% else %}<form method="post" action="/admin/keys/{{ k.id }}/revoke" class="row-actions" data-confirm="Revoke {{ k.name }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Revoke</button></form>{% endif %}</td></tr>
-    {% else %}<tr><td colspan="6" class="empty">No API keys yet.</td></tr>{% endfor %}
-    </tbody>
-  </table>
-</div>
 {% endblock %}

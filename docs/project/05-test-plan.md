@@ -94,6 +94,7 @@ tillsammans med funktionen.
 | FR-64 | `test_most_specific_licence_rule_wins`, `test_check_with_project_uses_its_licence_rules`, `test_queued_sbom_keeps_the_licence` | Täckt |
 | FR-65 | `test_licence_overview_counts_packages_and_projects` (även vilka projekt som skulle blockeras) | Täckt |
 | FR-66 | `test_projects_using_a_licence`, `test_filter_dependencies_by_licence`, `test_history_shows_when_a_licence_appeared` | Täckt |
+| FR-67 | `test_admin_switches_the_licence_policy_on_and_off`, `test_admin_sets_vulnerability_blocking`, `test_settings_from_the_environment_win_and_are_shown_as_fixed`, `test_only_admins_change_settings` | Täckt |
 
 ### Icke-funktionella krav
 

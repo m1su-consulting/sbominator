@@ -145,7 +145,7 @@ Logga in som **`root`** med lösenordet från steg 2. Sedan:
 
 ### Steg 5: Skapa en API-nyckel och skicka en första SBOM
 
-Under **Admin → Create API key**, ge nyckeln ett namn (till exempel "CI") och kopiera den. Den visas bara en gång.
+Under **Admin → API keys**, ge nyckeln ett namn (till exempel "CI") och kopiera den. Den visas bara en gång.
 
 Skicka en SBOM (CycloneDX eller SPDX, JSON eller XML):
 
@@ -348,7 +348,7 @@ Rollerna kan kombineras: den som finns i både security- och license-gruppen få
 
 ### Lokala användare
 
-Utan single sign-on lägger en administratör till användare under **Admin → Add user**. Alla kan byta sitt eget
+Utan single sign-on lägger en administratör till användare under **Admin → Users**. Alla kan byta sitt eget
 lösenord genom att klicka på sitt namn uppe till höger.
 
 ### Root-kontot
@@ -454,12 +454,13 @@ Artifactory, och SBOMinator-servern synkar därifrån.
 Nexus eller Artifactory, inloggningar och tokens för uppladdning och hämtning, interna CA:er, och hur man gör helt
 utan repository.
 
-Som standard rapporteras sårbarheter bara. För att **blockera** sårbara versioner automatiskt, sätt
-`SBOMINATOR_BLOCK_ON_SEVERITY` till `CRITICAL`, `HIGH`, `MODERATE` eller `LOW`, och/eller `SBOMINATOR_BLOCK_ON_CVSS`
+Som standard rapporteras sårbarheter bara. För att **blockera** sårbara versioner automatiskt, slå på det under
+**Admin → Verdict**, eller sätt `SBOMINATOR_BLOCK_ON_SEVERITY` till `CRITICAL`, `HIGH`, `MODERATE` eller `LOW`, och/eller `SBOMINATOR_BLOCK_ON_CVSS`
 till en CVSS-baspoäng som `9.0`.
 
 Licenser läses och visas alltid. **Licenspolicyn**, som blockerar beroenden vars licens inte är godkänd för
-projektet, slås på med `SBOMINATOR_LICENCE_POLICY=true` (`licence_policy = true` i `config.toml`). Låt
+projektet, slås på under **Admin → Verdict**, eller med `SBOMINATOR_LICENCE_POLICY=true` (`licence_policy = true` i
+`config.toml`), som då låser reglaget. Låt
 license-rollen godkänna licenserna som används på sidan **Licences** först: där syns vilka projekt som annars
 skulle blockeras. Se [admin-guide.md](admin-guide.md#6-licenspolicyn).
 
@@ -467,7 +468,7 @@ skulle blockeras. Se [admin-guide.md](admin-guide.md#6-licenspolicyn).
 
 ## 8. Ansluta CI-pipelines
 
-Varje pipeline behöver en API-nyckel (**Admin → Create API key**, behörighet "Submit and read"). Spara den som en
+Varje pipeline behöver en API-nyckel (**Admin → API keys**, behörighet "Submit and read"). Spara den som en
 hemlig variabel i CI-systemet, ta fram en SBOM i bygget och skicka den. Projektsökvägen grupperar beroendena i
 SBOMinator. Använd något stabilt, som repots sökväg.
 

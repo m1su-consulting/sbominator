@@ -21,6 +21,7 @@ from sbominator.models import (
     role_list,
     User,
 )
+from sbominator.services import runtime_settings
 from sbominator.services.policy import PolicyDocument, import_policy
 from sbominator.security import (
     MIN_PASSWORD_LENGTH,
@@ -49,7 +50,10 @@ def admin(request: Request, session: DB, user: Admin):
                             .order_by(NotificationRule.name)).all()
     personal = session.scalar(select(func.count()).select_from(NotificationRule)
                               .where(NotificationRule.user_id.is_not(None), NotificationRule.enabled.is_(True)))
+    verdict = {name: runtime_settings.value(name) for name in runtime_settings.SPECS}
+    fixed = {name: runtime_settings.fixed(name) for name in runtime_settings.SPECS}
     return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings(),
+                  verdict=verdict, fixed=fixed,
                   osv_imports=osv_imports, queue=ingest_stats(session), links=links,
                   last_sync=last_sync(session), rules=rules, personal_rules=personal, kinds=notify.KINDS,
                   channels=notify.CHANNELS, digests=notify.DIGESTS, new_secret=request.session.pop("new_secret", None))
@@ -62,6 +66,32 @@ def _roles_from_form(names: list[str]) -> list[str] | None:
     except ValueError:
         return None
     return role_list(roles or {Role.read})
+
+
+@router.post("/admin/verdict", dependencies=[CSRF])
+def admin_verdict(
+    request: Request, session: DB, user: Admin,
+    licence_policy: Annotated[str, Form()] = "", block_on_severity: Annotated[str, Form()] = "",
+    block_on_cvss: Annotated[str, Form()] = "",
+):
+    """The Verdict tab: licence policy and blocking on vulnerabilities, changed without a restart (FR-67)."""
+    form = {"licence_policy": licence_policy, "block_on_severity": block_on_severity, "block_on_cvss": block_on_cvss}
+    try:
+        wanted = {name: runtime_settings.clean(name, raw) for name, raw in form.items()
+                  if not runtime_settings.fixed(name)}
+    except ValueError as e:
+        return back(request, "/admin#verdict", str(e))
+    changed = []
+    for name, new in wanted.items():
+        if new == runtime_settings.value(name):
+            continue
+        old = runtime_settings.save(session, name, new, user.id)
+        _audit(session, user, "setting_changed", "setting", 0, name=name, old=old, new=new)
+        changed.append(runtime_settings.SPECS[name].label.lower())
+    session.commit()
+    runtime_settings.clear_cache()
+    msg = f"Saved: {', '.join(changed)}. Applies on every instance within a few seconds." if changed else "Nothing changed"
+    return back(request, "/admin#verdict", msg)
 
 
 @router.post("/admin/users", dependencies=[CSRF])

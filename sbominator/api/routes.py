@@ -261,7 +261,7 @@ def get_submission(session: DB, client: Client, submission_id: int):
 @router.get("/licenses", summary="Licences in use, whether each is approved, and what the licence policy blocks")
 def list_licences(session: DB, client: Client):
     return {
-        "policy": get_settings().licence_policy,
+        "policy": licenses.enabled(),
         "licenses": [asdict(u) for u in licenses.usage(session)],
         "rules": [{"license": r.license, "project": r.project_prefix, "approved": r.approved, "note": r.note}
                   for r in session.scalars(select(LicenseRule).order_by(LicenseRule.license, LicenseRule.project_prefix))],
