@@ -19,7 +19,7 @@ ADMIN = ("admin", "admin123")
 REPO = f"{NEXUS}/repository/osv/"
 UPLOADER = ("osv-uploader", "demo-uploader-password")
 READER = ("osv-reader", "demo-reader-password")
-LINKS = {"/security/analysts": "security", "/security/admins": "admin", "/legal": "license", "/developers": "read"}
+LINKS = {f"/sbominator/{role}": role for role in ("admin", "security", "license", "read")}
 
 
 def say(msg: str) -> None:

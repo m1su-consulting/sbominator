@@ -85,7 +85,7 @@ def test_sso_roles() -> None:
 def test_keycloak_group_sync() -> None:
     kc = keycloak_admin()
     alice = kc.get("/users", params={"username": "alice", "exact": "true"}).json()[0]["id"]
-    analysts = kc.get("/group-by-path/security/analysts").json()["id"]
+    analysts = kc.get("/group-by-path/sbominator/security").json()["id"]
     session, r = sso_login("alice")
     check("Group sync: alice is signed in", r.url.path == "/")
     kc.delete(f"/users/{alice}/groups/{analysts}").raise_for_status()

@@ -49,15 +49,25 @@ All SSO users have the password **`demo`**.
 
 | User | Keycloak group | In SBOMinator |
 |------|----------------|---------------|
-| `alice` | `/security/analysts` | **security**: allows and blocks dependencies, gets the security notices |
-| `bob` | `/security/admins` and `/developers` | **admin and read**: manages users, group links, keys and settings, makes no decisions |
-| `erin` | `/legal` and `/developers` | **license and read**: approves licences on the Licences page |
-| `carol` | `/developers` | **read**: views and filters |
-| `dave` | none | **refused**: not in a linked group |
+SBOMinator has four roles, and the demo has a Keycloak group for each, with the same name:
 
-The setup links the groups to the roles (**Admin → Group links**): `/security/analysts` → security,
-`/security/admins` → admin, `/legal` → license, `/developers` → read. A user in several linked groups gets all
-their roles.
+| Role | Keycloak group | What the role may do |
+|------|----------------|----------------------|
+| **admin** | `/sbominator/admin` | Manages users, group links, API keys and settings. Makes no decisions on dependencies. |
+| **security** | `/sbominator/security` | Allows and blocks dependencies and namespaces, gets the security notices. |
+| **license** | `/sbominator/license` | Approves licences on the Licences page. |
+| **read** | `/sbominator/read` | Views and filters everything, makes no decisions. |
+
+The setup links each group to the role with the same name (**Admin → Group links**). A user in several groups
+gets all their roles.
+
+| User | Groups | Roles in SBOMinator |
+|------|--------|---------------------|
+| `alice` | `/sbominator/security` | security |
+| `bob` | `/sbominator/admin`, `/sbominator/read` | admin and read |
+| `erin` | `/sbominator/license`, `/sbominator/read` | license and read |
+| `carol` | `/sbominator/read` | read |
+| `dave` | none | none: sign-in refused |
 
 Other accounts:
 
@@ -72,7 +82,7 @@ Other accounts:
 
 1. **Roles from groups.** Sign in as `alice`, then as `bob`, `erin` and `carol` (use a private window, or sign out).
    Sign in as `bob` and open **Admin** to see the group links.
-2. **Group sync.** In Keycloak (realm *demo*), remove `alice` from `/security/analysts` or disable her. In
+2. **Group sync.** In Keycloak (realm *demo*), remove `alice` from `/sbominator/security` or disable her. In
    SBOMinator, as `bob`: **Admin → Sync now**. Alice is now blocked, and if she was signed in, her session
    ends at once.
 3. **New and blocked dependencies.** As `alice`, open **Dependencies**: everything is marked **new**. Block one,
@@ -115,5 +125,5 @@ docker compose down -v     # remove everything, including Keycloak changes and t
 Keycloak forgets changes made in its admin console when its container is recreated (it runs in development
 mode); the demo users and groups come back as they were.
 
-A demo started before 1.0.0 has the old group `/security/owners`. Run `docker compose pull`, then
+A demo started before 1.0.0 has the old groups (`/security/owners` and `/developers`). Run `docker compose pull`, then
 `docker compose down -v` and start again, so the new groups and links are used.

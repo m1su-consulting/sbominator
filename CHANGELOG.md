@@ -5,8 +5,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
-- Demo: Keycloak groups named after the 1.0 roles (`/security/analysts`, `/security/admins`, `/legal`,
-  `/developers`) and a new user `erin` with the license role; the demo guide is in Swedish, with an English copy
+- Demo: one Keycloak group per role, with the role's name (`/sbominator/admin`, `/sbominator/security`,
+  `/sbominator/license`, `/sbominator/read`), and a new user `erin` with the license role; the demo guide is in Swedish, with an English copy
   in `docs/en/demo.md`, and shows the Licences page.
 - The admin page lists ingest jobs that failed five times, with their error, and can run them again or drop them.
 - CI checks that every runtime dependency has a licence compatible with Apache-2.0 (`scripts/check_licences.py`).

@@ -49,15 +49,25 @@ Alla SSO-användare har lösenordet **`demo`**.
 
 | Användare | Grupp i Keycloak | I SBOMinator |
 |-----------|------------------|--------------|
-| `alice` | `/security/analysts` | **security**: tillåter och blockerar beroenden, får säkerhetsnotiserna |
-| `bob` | `/security/admins` och `/developers` | **admin och read**: hanterar användare, gruppkopplingar, nycklar och inställningar, fattar inga beslut |
-| `erin` | `/legal` och `/developers` | **license och read**: godkänner licenser på sidan Licences |
-| `carol` | `/developers` | **read**: ser och filtrerar |
-| `dave` | ingen | **nekas**: inte med i någon kopplad grupp |
+SBOMinator har fyra roller, och demon har en grupp i Keycloak för varje, med samma namn:
 
-Installationen kopplar grupperna till rollerna (**Admin → Group links**): `/security/analysts` → security,
-`/security/admins` → admin, `/legal` → license, `/developers` → read. Den som är med i flera kopplade grupper
-får alla rollerna.
+| Roll | Grupp i Keycloak | Vad rollen får göra |
+|------|------------------|---------------------|
+| **admin** | `/sbominator/admin` | Hanterar användare, gruppkopplingar, API-nycklar och inställningar. Fattar inga beslut om beroenden. |
+| **security** | `/sbominator/security` | Tillåter och blockerar beroenden och namnrymder, får säkerhetsnotiserna. |
+| **license** | `/sbominator/license` | Godkänner licenser på sidan Licences. |
+| **read** | `/sbominator/read` | Ser och filtrerar allt, fattar inga beslut. |
+
+Installationen kopplar varje grupp till rollen med samma namn (**Admin → Group links**). Den som är med i flera
+grupper får alla rollerna.
+
+| Användare | Grupper | Roller i SBOMinator |
+|-----------|---------|---------------------|
+| `alice` | `/sbominator/security` | security |
+| `bob` | `/sbominator/admin`, `/sbominator/read` | admin och read |
+| `erin` | `/sbominator/license`, `/sbominator/read` | license och read |
+| `carol` | `/sbominator/read` | read |
+| `dave` | ingen | ingen: nekas inloggning |
 
 Andra konton:
 
@@ -72,7 +82,7 @@ Andra konton:
 
 1. **Roller från grupper.** Logga in som `alice`, sedan som `bob`, `erin` och `carol` (använd ett privat fönster,
    eller logga ut). Logga in som `bob` och öppna **Admin** för att se gruppkopplingarna.
-2. **Gruppsynk.** Ta bort `alice` från `/security/analysts` i Keycloak (realm *demo*), eller stäng av henne. I
+2. **Gruppsynk.** Ta bort `alice` från `/sbominator/security` i Keycloak (realm *demo*), eller stäng av henne. I
    SBOMinator, som `bob`: **Admin → Sync now**. Alice är nu spärrad, och om hon var inloggad avslutas hennes
    session direkt.
 3. **Nya och blockerade beroenden.** Som `alice`, öppna **Dependencies**: allt är markerat **new**. Blockera ett,
@@ -114,5 +124,5 @@ docker compose down -v     # ta bort allt, även ändringar i Keycloak och datan
 Keycloak glömmer ändringar som gjorts i dess administrationskonsol när containern skapas om (den körs i
 utvecklingsläge); demoanvändarna och grupperna kommer tillbaka som de var.
 
-En demo som startades före 1.0.0 har den gamla gruppen `/security/owners`. Kör `docker compose pull`, sedan
+En demo som startades före 1.0.0 har de gamla grupperna (`/security/owners` och `/developers`). Kör `docker compose pull`, sedan
 `docker compose down -v` och starta igen, så används de nya grupperna och kopplingarna.

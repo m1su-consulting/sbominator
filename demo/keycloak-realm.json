@@ -4,21 +4,21 @@
   "displayName": "SBOMinator demo",
   "groups": [
     {
-      "name": "security",
+      "name": "sbominator",
       "subGroups": [
         {
-          "name": "analysts"
+          "name": "admin"
         },
         {
-          "name": "admins"
+          "name": "security"
+        },
+        {
+          "name": "license"
+        },
+        {
+          "name": "read"
         }
       ]
-    },
-    {
-      "name": "legal"
-    },
-    {
-      "name": "developers"
     }
   ],
   "users": [
@@ -37,7 +37,7 @@
         }
       ],
       "groups": [
-        "/security/analysts"
+        "/sbominator/security"
       ]
     },
     {
@@ -55,8 +55,8 @@
         }
       ],
       "groups": [
-        "/security/admins",
-        "/developers"
+        "/sbominator/admin",
+        "/sbominator/read"
       ]
     },
     {
@@ -74,7 +74,7 @@
         }
       ],
       "groups": [
-        "/developers"
+        "/sbominator/read"
       ]
     },
     {
@@ -92,8 +92,8 @@
         }
       ],
       "groups": [
-        "/legal",
-        "/developers"
+        "/sbominator/license",
+        "/sbominator/read"
       ]
     },
     {
