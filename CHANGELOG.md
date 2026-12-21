@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [1.0.0-rc2] - 2026-12-21
+
+Second release candidate for 1.0.0. Pre-release: the image gets the tag `1.0.0-rc2` only, not `latest`. Still to
+come before 1.0.0: load test against a full-size database, licence check of our own dependencies, a test that no
+secrets reach the logs, three code-review findings.
+
 ### Added
 - `SBOMINATOR_SSO_AUTO_REDIRECT`: sign-in goes straight to single sign-on, without the sign-in page; with Kerberos
   in Keycloak, Windows users (also with smart cards) are signed in without seeing a form. Username and password,

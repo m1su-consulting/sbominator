@@ -3,8 +3,8 @@ name: sbominator
 description: Allow/block lists of dependencies, fed by SBOMs. API, web UI and worker; bring your own PostgreSQL.
 type: application
 # The chart is versioned with the image (ADR 0012): both change in the version pull request.
-version: 1.0.0-rc1
-appVersion: "1.0.0-rc1"
+version: 1.0.0-rc2
+appVersion: "1.0.0-rc2"
 home: https://github.com/m1su-consulting/sbominator
 sources:
   - https://github.com/m1su-consulting/sbominator
