@@ -444,7 +444,7 @@ Artifactory repository and its rights, every command and setting, running it wit
 an internal or external PostgreSQL, HTTPS, single sign-on, notifications, vulnerability data without
 internet, CI pipelines, upgrades and backups. To try it on your own computer or test a branch, see
 [docs/local-testing.md](local-testing.md). For a full demo with single sign-on (Keycloak) and a Nexus
-vulnerability mirror on one machine, see [demo/](../../demo/README.md).
+vulnerability mirror on one machine, see [the demo](demo.md).
 
 The short version, with the database in a container:
 

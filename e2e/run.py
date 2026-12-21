@@ -69,7 +69,7 @@ def keycloak_admin() -> httpx.Client:
 
 
 def test_sso_roles() -> None:
-    for user, role in (("alice", "security"), ("bob", "admin"), ("carol", "read")):
+    for user, role in (("alice", "security"), ("bob", "admin"), ("erin", "license"), ("carol", "read")):
         try:
             c, r = sso_login(user)
             badge = f'class="badge b-muted">{role}</span>'  # the roles shown next to the user's name
@@ -85,17 +85,17 @@ def test_sso_roles() -> None:
 def test_keycloak_group_sync() -> None:
     kc = keycloak_admin()
     alice = kc.get("/users", params={"username": "alice", "exact": "true"}).json()[0]["id"]
-    owners = kc.get("/group-by-path/security/owners").json()["id"]
+    analysts = kc.get("/group-by-path/sbominator/security").json()["id"]
     session, r = sso_login("alice")
     check("Group sync: alice is signed in", r.url.path == "/")
-    kc.delete(f"/users/{alice}/groups/{owners}").raise_for_status()
+    kc.delete(f"/users/{alice}/groups/{analysts}").raise_for_status()
     out = compose_exec("sbominator", "python", "-m", "sbominator.cli", "group-sync")
     check("Group sync: runs against Keycloak", out.returncode == 0 and "blocked" in out.stdout, out.stdout + out.stderr)
     r = session.get(f"{APP}/packages")
     check("Group sync: alice's open session ends when she leaves the group", r.url.path == "/login", str(r.url))
     _, r = sso_login("alice")
     check("Group sync: alice can't sign in again", "not in a group" in r.text, str(r.url))
-    kc.put(f"/users/{alice}/groups/{owners}").raise_for_status()
+    kc.put(f"/users/{alice}/groups/{analysts}").raise_for_status()
     compose_exec("sbominator", "python", "-m", "sbominator.cli", "group-sync")
     _, r = sso_login("alice")
     check("Group sync: alice is back after rejoining",
