@@ -5,6 +5,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- Admin → Users: **Reset SSO link** for a user who was recreated in Keycloak or AD (new id, same name); the next
+  single sign-on with that name is linked to the existing account. The sign-in error now says what happened
+  instead of calling the account local.
 - Admin → Verdict: switches for the licence policy and for blocking on vulnerabilities (severity and CVSS score).
   A change applies on every instance within a few seconds, without a restart, and is audited. Settings in the
   environment or `config.toml` still win and lock the switch. Migration 0017 (`runtime_settings`).
@@ -19,6 +22,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   sizing table are in the installation guide, part 11.
 
 ### Changed
+- Demo: the Keycloak users have fixed ids, so recreating the Keycloak container (for example after
+  `docker compose pull`) no longer locks them out of SBOMinator.
 - Dependencies page: the first filter is now the dependency's own path from the start (`org`, then
   `org.spring`), in any case. The project filter box is gone; *Open in Dependencies* on a project's page still
   filters on that project (and the projects under it), shown as a removable "Used in project" label. The free-text

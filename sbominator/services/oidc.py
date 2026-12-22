@@ -192,10 +192,25 @@ def login(session: Session, ident: Identity) -> User:
         raise OidcError("Your account is not in a group that may use SBOMinator. Ask an administrator for access.")
     now = datetime.now(timezone.utc)
     if user is None:
-        if session.scalars(select(User).where(User.username == ident.username)).first():
-            # never attach an SSO identity to an existing local account just because the name matches
+        same_name = session.scalars(select(User).where(User.username == ident.username)).first()
+        if same_name is not None and same_name.oidc_issuer == issuer and same_name.oidc_subject is None:
+            # an administrator reset this account's SSO link (Admin → Users), so the next sign-in with the name
+            # takes it over, e.g. after the user was recreated in Keycloak or AD and got a new id
+            if not same_name.is_active:
+                raise OidcError("Your account has been deactivated in SBOMinator.")
+            same_name.oidc_subject = ident.subject
+            session.add(AuditEvent(actor_user_id=same_name.id, action="sso_relinked", target_type="user",
+                                   target_id=same_name.id, details={"username": same_name.username}))
+            user = same_name
+        elif same_name is not None and same_name.oidc_issuer:
+            # never attach a new SSO identity to an account just because the name matches
+            raise OidcError(f"An account named {ident.username!r} exists from an earlier single sign-on, with another "
+                            "identity in the directory (the user was probably recreated there). Ask an administrator "
+                            "to reset its SSO link under Admin → Users.")
+        elif same_name is not None:
             raise OidcError(f"A local user named {ident.username!r} already exists. Ask an administrator to "
                             "rename or remove it.")
+    if user is None:
         user = User(username=ident.username, display_name=ident.name, password_hash="!sso", roles=list(access.roles),
                     oidc_issuer=issuer, oidc_subject=ident.subject, email=ident.email,
                     is_active=True)

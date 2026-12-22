@@ -134,6 +134,21 @@ def admin_toggle_user(request: Request, session: DB, user: Admin, user_id: int):
     return back(request, "/admin", f"{u.username} {'activated' if u.is_active else 'deactivated'}")
 
 
+@router.post("/admin/users/{user_id}/reset-sso", dependencies=[CSRF])
+def admin_reset_sso(request: Request, session: DB, user: Admin, user_id: int):
+    """Forget the account's identity at the SSO provider, so the next sign-in with the same name links to it again
+    (the user was recreated in Keycloak or AD and has a new id). History and audit stay with the account."""
+    u = session.get(User, user_id)
+    if u is None or not u.is_sso:
+        raise HTTPException(404)
+    if u.id == user.id:
+        return back(request, "/admin#users", "You cannot reset your own SSO link")
+    u.oidc_subject = None
+    _audit(session, user, "sso_link_reset", "user", u.id, username=u.username)
+    session.commit()
+    return back(request, "/admin#users", f"{u.username} will be linked again at their next single sign-on")
+
+
 @router.post("/admin/users/{user_id}/roles", dependencies=[CSRF])
 def admin_set_roles(request: Request, session: DB, user: Admin, user_id: int,
                     roles: Annotated[list[str] | None, Form()] = None):

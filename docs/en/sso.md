@@ -168,6 +168,15 @@ claim**, choose security groups. Entra ID sends group **object ids**, so link th
 group's overview page). Someone in more than 200 groups gets no groups claim at all. To avoid that, limit the
 claim to "Groups assigned to the application" and assign the SBOMinator groups to the app.
 
+## A user recreated in Keycloak or AD
+
+SBOMinator recognises an SSO user by their id at the provider (the OIDC `sub`), not by name. When a user is deleted
+and created again in Keycloak or AD they get a new id, and sign-in is refused with "An account named … exists from
+an earlier single sign-on". That way nobody can take over an account just by getting the same username.
+
+If it is the same person: click **Reset SSO link** on the user under **Admin → Users**. The next sign-in with that
+username is then linked to the account, which keeps its history. Both steps go into the audit log.
+
 ## Run a sync by hand
 
 ```
