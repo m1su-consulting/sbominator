@@ -100,6 +100,40 @@ document.querySelectorAll("form.rule-form").forEach((form) => {
   form.addEventListener("change", () => syncVersionsField(form));
 });
 
+// Dependencies page: suggest namespaces, packages and licences already in the database while typing.
+document.querySelectorAll("form[data-live-filter] input[data-suggest]").forEach((input) => {
+  const list = document.getElementById(input.getAttribute("list"));
+  let timer = null;
+  let seq = 0;
+  const run = async () => {
+    const q = input.value.trim();
+    const mine = ++seq;
+    if (!q) return list.replaceChildren();
+    const params = new URLSearchParams({ q });
+    const type = input.form.querySelector("[name=type]");
+    if (type && type.value && input.name === "path") params.set("type", type.value);
+    try {
+      const url = input.getAttribute("data-suggest") + "&" + params;
+      const resp = await fetch(url, { credentials: "same-origin" });
+      if (!resp.ok || mine !== seq) return;
+      list.replaceChildren(
+        ...(await resp.json()).map((s) => {
+          const o = document.createElement("option");
+          o.value = s.value;
+          if (s.label) o.label = s.label;
+          return o;
+        }),
+      );
+    } catch (err) {
+      /* suggestions are a convenience; typing still works without them */
+    }
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, 150);
+  });
+});
+
 // Rules page: suggest namespaces or packages already in the database while typing.
 document.querySelectorAll("form.rule-form input[data-suggest]").forEach((input) => {
   const form = input.form;
