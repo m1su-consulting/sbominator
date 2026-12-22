@@ -1,5 +1,6 @@
 """Shared by the web UI modules: templates, rendering, CSRF and the role-checked user types."""
 
+import hashlib
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,6 +47,19 @@ def _ago(dt: datetime | None) -> str:
 
 templates.env.filters["ago"] = _ago
 templates.env.globals["version"] = __version__
+
+
+def _static_hash() -> str:
+    """A short hash of the static files, so a browser fetches them again whenever they change, also between builds
+    of one version (edge, release candidates) where ?v=<version> would stay the same."""
+    h = hashlib.sha256()
+    for f in sorted((Path(__file__).parent / "static").rglob("*")):
+        if f.is_file():
+            h.update(f.name.encode() + f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+templates.env.globals["static_hash"] = _static_hash()
 templates.env.globals["Role"] = Role
 templates.env.globals["role_help"] = {
     "admin": "users, group links, keys, settings",

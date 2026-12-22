@@ -71,3 +71,12 @@ def test_logout_and_login_redirect(client, session):
     r = client.post("/login", data={"username": "olle", "password": "password123", "next": "//evil.example"},
                     follow_redirects=False)
     assert r.headers["location"] == "/"
+
+
+def test_static_links_change_when_the_files_change(client):
+    # edge and release candidates keep one version number, so the link must follow the files, not the version
+    from sbominator.web.common import _static_hash, templates
+
+    page = client.get("/login").text
+    assert f"/static/app.css?v={_static_hash()}" in page
+    assert templates.env.globals["static_hash"] == _static_hash()
