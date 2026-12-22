@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Fixed
+- The web pages link the stylesheet and script by a hash of their content, so a browser no longer keeps the
+  old ones for a day after an update within one version (edge, release candidates).
+
 ### Added
 - Admin → Verdict: switches for the licence policy and for blocking on vulnerabilities (severity and CVSS score).
   A change applies on every instance within a few seconds, without a restart, and is audited. Settings in the

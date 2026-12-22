@@ -66,7 +66,7 @@ def create_app(parts: str = "all") -> FastAPI:
         if settings.secure_cookies:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         if request.url.path.startswith("/static/"):
-            response.headers.setdefault("Cache-Control", "public, max-age=86400")  # links carry ?v=<version>
+            response.headers.setdefault("Cache-Control", "public, max-age=86400")  # links carry ?v=<hash of the files>
         else:
             response.headers.setdefault("Cache-Control", "no-store")
         return response

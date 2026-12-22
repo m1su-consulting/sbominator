@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SBOMinator{% endblock %} · SBOMinator</title>
-  <link rel="stylesheet" href="/static/app.css?v={{ version }}">
-  <script src="/static/app.js?v={{ version }}" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v={{ static_hash }}">
+  <script src="/static/app.js?v={{ static_hash }}" defer></script>
 </head>
 <body>
 {% set nav_path = request.url.path %}
