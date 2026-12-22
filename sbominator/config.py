@@ -190,6 +190,9 @@ class Settings(BaseSettings):
     sso_auto_redirect: bool = False
     # Normally worked out from the request (https://<host>/login/oidc/callback); set it if a proxy hides the host.
     oidc_redirect_uri: str = ""
+    # Sign out at the provider (Keycloak, Entra ID, AD FS) too when someone signs out of SBOMinator, so the next
+    # "Sign in with SSO" asks who you are. Register https://<host>/login?signed_out=1 as a post-logout redirect URI.
+    oidc_logout: bool = True
     # Username/password sign-in. Turn off once SSO works (keep one local owner for emergencies if you like:
     # it still works from the CLI-created account when this is true).
     local_login: bool = True

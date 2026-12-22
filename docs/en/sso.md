@@ -45,7 +45,9 @@ the password: `python -m sbominator.cli set-password root`.
 ## Sign-in with OIDC
 
 Register SBOMinator as a confidential client (authorization code flow) with this redirect URI:
-`https://<your host>/login/oidc/callback`.
+`https://<your host>/login/oidc/callback`. Also register `https://<your host>/login?signed_out=1` as a
+*post logout redirect URI*. Signing out of SBOMinator then signs out at the provider too, so the next SSO sign-in
+asks who you are (turn it off with `SBOMINATOR_OIDC_LOGOUT=false`).
 
 ```
 SBOMINATOR_OIDC_ISSUER=https://sso.example.com/realms/acme
@@ -68,6 +70,7 @@ SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
 | `SBOMINATOR_OIDC_BUTTON_LABEL` | `Sign in with SSO` | |
 | `SBOMINATOR_SSO_AUTO_REDIRECT` | `false` | `true`: sign-in goes straight to SSO, without SBOMinator's sign-in page. Username and password (root) are at `/login/local`. See [Straight to SSO](#straight-to-sso-and-kerberos-with-smart-cards). |
 | `SBOMINATOR_OIDC_REDIRECT_URI` | from the request | Set it if a proxy hides the real host name. |
+| `SBOMINATOR_OIDC_LOGOUT` | `true` | Signing out of SBOMinator signs out at the provider too (OIDC RP-initiated logout). |
 | `SBOMINATOR_LOCAL_LOGIN` | `true` | Username and password sign-in. |
 | `SBOMINATOR_ROOT_LOGIN` | `true` | Root may sign in with its password even when local sign-in is off. |
 | `SBOMINATOR_INITIAL_ROOT_PASSWORD` | empty | Root's password on first start; empty leaves root without one until `set-password root`. |
@@ -107,7 +110,7 @@ do the same with *Seamless SSO* and *Windows integrated authentication*.
 ## Keycloak
 
 1. Create a client `sbominator`: client authentication on, standard flow on, valid redirect URI
-   `https://<host>/login/oidc/callback`.
+   `https://<host>/login/oidc/callback`, valid post logout redirect URI `https://<host>/login?signed_out=1`.
 2. Put the groups in the token: **Client scopes → sbominator-dedicated → Add mapper → Group Membership**,
    token claim name `groups`. With "Full group path" on, link groups by path (`/security/owners`). Either way
    a link may also use the plain group name. Subgroup members count as members of the parent group.

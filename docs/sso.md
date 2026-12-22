@@ -46,7 +46,9 @@ för att stänga ute även root. Glömt lösenordet: `python -m sbominator.cli s
 ## Inloggning med OIDC
 
 Registrera SBOMinator som en konfidentiell klient (authorization code flow) med den här omdirigerings-URI:n:
-`https://<din värd>/login/oidc/callback`.
+`https://<din värd>/login/oidc/callback`. Registrera också `https://<din värd>/login?signed_out=1` som
+*post logout redirect URI*. När någon loggar ut ur SBOMinator loggas den då ut hos leverantören också, så att nästa
+inloggning med SSO frågar vem man är (stäng av med `SBOMINATOR_OIDC_LOGOUT=false`).
 
 ```
 SBOMINATOR_OIDC_ISSUER=https://sso.example.com/realms/acme
@@ -69,6 +71,7 @@ SBOMINATOR_SSO_ADMIN_GROUPS=sbominator-admins
 | `SBOMINATOR_OIDC_BUTTON_LABEL` | `Sign in with SSO` | |
 | `SBOMINATOR_SSO_AUTO_REDIRECT` | `false` | `true`: inloggningen går direkt till SSO utan SBOMinators inloggningssida. Användarnamn och lösenord (root) finns på `/login/local`. Se [Direkt till SSO](#direkt-till-sso-och-kerberos-med-smartkort). |
 | `SBOMINATOR_OIDC_REDIRECT_URI` | från anropet | Sätt den om en proxy döljer det riktiga värdnamnet. |
+| `SBOMINATOR_OIDC_LOGOUT` | `true` | Utloggning ur SBOMinator loggar ut hos leverantören också (OIDC RP-initiated logout). |
 | `SBOMINATOR_LOCAL_LOGIN` | `true` | Inloggning med användarnamn och lösenord. |
 | `SBOMINATOR_ROOT_LOGIN` | `true` | Root får logga in med sitt lösenord även när lokal inloggning är avstängd. |
 | `SBOMINATOR_INITIAL_ROOT_PASSWORD` | tom | Roots lösenord vid första starten; tom lämnar root utan lösenord tills `set-password root`. |
@@ -108,7 +111,7 @@ samma sak med *Seamless SSO* respektive *Windows-integrerad autentisering*.
 ## Keycloak
 
 1. Skapa en klient `sbominator`: client authentication på, standard flow på, valid redirect URI
-   `https://<värd>/login/oidc/callback`.
+   `https://<värd>/login/oidc/callback`, valid post logout redirect URI `https://<värd>/login?signed_out=1`.
 2. Lägg grupperna i token: **Client scopes → sbominator-dedicated → Add mapper → Group Membership**, token claim
    name `groups`. Med "Full group path" påslaget kopplas grupper via sökväg (`/security/owners`). En koppling kan i
    båda fallen också använda det enkla gruppnamnet. Medlemmar i undergrupper räknas som medlemmar i föräldergruppen.

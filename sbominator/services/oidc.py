@@ -114,8 +114,8 @@ def _verify(id_token: str, nonce: str) -> dict:
     return claims
 
 
-def finish(pending: dict | None, state: str, code: str) -> dict:
-    """Exchange the code for tokens and return the verified ID token claims."""
+def finish(pending: dict | None, state: str, code: str) -> tuple[dict, str]:
+    """Exchange the code for tokens; returns the verified ID token claims and the ID token itself."""
     s = get_settings()
     if not pending or not secrets.compare_digest(pending.get("state", ""), state or ""):
         raise OidcError("The sign-in attempt expired or was started elsewhere. Please try again.")
@@ -137,7 +137,23 @@ def finish(pending: dict | None, state: str, code: str) -> dict:
         log.warning("Single sign-on: the token endpoint answered %s: %s", r.status_code,
                     body.get("error_description") or body.get("error") or "no id_token")
         raise OidcError(f"The sign-in service refused the login ({body.get('error', r.status_code)}).")
-    return _verify(body["id_token"], pending["nonce"])
+    return _verify(body["id_token"], pending["nonce"]), body["id_token"]
+
+
+def logout_url(post_logout_redirect_uri: str, id_token: str = "") -> str | None:
+    """Where to send the browser to sign out at the provider too (OIDC RP-initiated logout), or None if the
+    provider has no end_session_endpoint or can't be reached. With the ID token Keycloak signs out at once;
+    without it, it asks the person first."""
+    try:
+        endpoint = discovery().get("end_session_endpoint")
+    except OidcError:
+        return None
+    if not endpoint:
+        return None
+    params = {"client_id": get_settings().oidc_client_id, "post_logout_redirect_uri": post_logout_redirect_uri}
+    if id_token:
+        params["id_token_hint"] = id_token
+    return f"{endpoint}{'&' if '?' in endpoint else '?'}{urlencode(params)}"
 
 
 @dataclass

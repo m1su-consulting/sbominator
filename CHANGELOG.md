@@ -44,6 +44,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ### Fixed
 - The web pages link the stylesheet and script by a hash of their content, so a browser no longer keeps the
   old ones for a day after an update within one version (edge, release candidates).
+- Signing out after a single sign-on now also signs out at Keycloak, Entra ID or AD FS (OIDC RP-initiated
+  logout), so the next *Sign in with SSO* asks who you are and you can switch user. Register
+  `https://<host>/login?signed_out=1` as a post-logout redirect URI; `SBOMINATOR_OIDC_LOGOUT=false` turns it off.
+  The demo realm is set up for it.
 
 ### Security
 - httpx no longer logs request URLs at INFO. The worker logged the full Slack or Teams webhook URL, which is itself

@@ -1,6 +1,7 @@
 """Single sign-on (OIDC), group links, the admin role and group sync from Keycloak and LDAP/AD."""
 
 import json
+import re
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -46,6 +47,7 @@ class FakeIdP:
             return httpx.Response(200, json={
                 "issuer": ISSUER, "authorization_endpoint": f"{ISSUER}/protocol/openid-connect/auth",
                 "token_endpoint": f"{ISSUER}/protocol/openid-connect/token",
+                "end_session_endpoint": f"{ISSUER}/protocol/openid-connect/logout",
                 "jwks_uri": f"{ISSUER}/protocol/openid-connect/certs"})
         if url.endswith("/protocol/openid-connect/certs"):
             return httpx.Response(200, json={"keys": [_JWK]})
@@ -548,7 +550,8 @@ def test_sign_in_goes_straight_to_sso_with_auto_redirect(client, session, idp, m
     # signing out shows the page instead of signing straight in again
     csrf = client.get("/account").text.split('name="csrf" value="')[1].split('"')[0]
     r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
-    page = client.get(r.headers["location"], follow_redirects=False)
+    back_to = parse_qs(urlparse(r.headers["location"]).query)["post_logout_redirect_uri"][0]  # via the provider
+    page = client.get(urlparse(back_to).path + "?" + urlparse(back_to).query, follow_redirects=False)
     assert page.status_code == 200 and "You are signed out." in page.text and "/login/oidc" in page.text
     # root's way in: username and password at /login/local
     page = client.get("/login/local").text
@@ -597,3 +600,36 @@ def test_user_recreated_in_the_directory_is_linked_again_after_an_admin_reset(cl
     session.expire_all()
     assert alice.oidc_subject == "new-id"  # the same account, with its history
     assert session.scalar(select(func.count()).select_from(User).where(User.username == "alice")) == 1
+
+
+def test_sign_out_also_signs_out_at_the_provider(client, session, idp, monkeypatch):
+    """Otherwise "Sign in with SSO" signs the same person in again at once, and nobody can switch user."""
+    link(session, "readers", "read")
+    assert sso_login(client, idp, groups=["readers"]).status_code == 303
+    csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
+    r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
+    q = parse_qs(urlparse(r.headers["location"]).query)
+    assert r.headers["location"].startswith(f"{ISSUER}/protocol/openid-connect/logout?")
+    assert q["client_id"] == [CLIENT] and q["id_token_hint"][0].count(".") == 2
+    assert q["post_logout_redirect_uri"][0].endswith("://testserver/login?signed_out=1")
+    assert client.get("/", follow_redirects=False).status_code in (302, 303, 401)  # signed out here too
+
+    # behind a proxy, the public address comes from SBOMINATOR_OIDC_REDIRECT_URI
+    monkeypatch.setattr(get_settings(), "oidc_redirect_uri", "https://sbom.example/login/oidc/callback")
+    assert sso_login(client, idp, groups=["readers"]).status_code == 303
+    csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
+    r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
+    assert parse_qs(urlparse(r.headers["location"]).query)["post_logout_redirect_uri"] == [
+        "https://sbom.example/login?signed_out=1"]
+
+    # turned off, or a local sign-in: only SBOMinator's own session ends
+    monkeypatch.setattr(get_settings(), "oidc_logout", False)
+    assert sso_login(client, idp, groups=["readers"]).status_code == 303
+    csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
+    assert client.post("/logout", data={"csrf": csrf}, follow_redirects=False).headers["location"] == \
+        "/login?signed_out=1"
+    monkeypatch.setattr(get_settings(), "oidc_logout", True)
+    make_user(session, "localroot", Role.admin)
+    csrf = login(client, "localroot")
+    assert client.post("/logout", data={"csrf": csrf}, follow_redirects=False).headers["location"] == \
+        "/login?signed_out=1"
