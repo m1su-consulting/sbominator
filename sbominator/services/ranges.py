@@ -54,6 +54,14 @@ def validate(purl_type: str, spec: str) -> str:
     return norm
 
 
+def version_key(purl_type: str, version: str) -> tuple:
+    """Sort key that orders versions the way the ecosystem does (2.9 < 2.10); unparsable ones sort first, by text."""
+    try:
+        return (1, RANGE_CLASS_BY_SCHEMES[scheme_for(purl_type)].version_class(version or ""), "")
+    except Exception:  # noqa: BLE001 - univers raises several types
+        return (0, None, version or "")
+
+
 def matches(purl_type: str, spec: str, version: str) -> bool:
     if not version:
         return False

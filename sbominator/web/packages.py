@@ -28,7 +28,7 @@ from sbominator.models import (
 from sbominator.services import licenses
 from sbominator.services import namespaces as ns
 from sbominator.services.namespaces import new_clause
-from sbominator.services.ranges import RangeError
+from sbominator.services.ranges import RangeError, version_key
 from sbominator.services.ranges import validate as validate_range
 from sbominator.web.common import CSRF, CurrentUser, Security, _audit, _qs, back, render
 
@@ -102,6 +102,42 @@ class PackageRow:
     rule: NamespaceRule | None  # the namespace rule that decides the status, if any
     new: bool
     licences: list[str] = field(default_factory=list)  # every licence any of its versions has
+    in_use: list["VersionUse"] = field(default_factory=list)  # versions in the projects' latest SBOMs
+
+
+@dataclass
+class VersionUse:
+    """One version of a package and the projects whose latest SBOM has it."""
+    version: PackageVersion
+    projects: list[Project] = field(default_factory=list)
+
+    @property
+    def status(self) -> str:
+        return self.version.shown_status
+
+
+def _versions_in_use(session: Session, package_ids: list[int]) -> dict[int, list[VersionUse]]:
+    """Per package: the versions that some project uses now, newest version first, with those projects."""
+    if not package_ids:
+        return {}
+    usage = _current_usage()
+    found: dict[int, dict[int, VersionUse]] = {}
+    for ver, proj in session.execute(
+        select(PackageVersion, Project)
+        .join(usage, usage.c.version_id == PackageVersion.id)
+        .join(Project, Project.id == usage.c.project_id)
+        .where(PackageVersion.package_id.in_(package_ids))
+        .options(selectinload(PackageVersion.vulnerabilities),
+                 selectinload(PackageVersion.package).selectinload(Package.range_rules))
+        .order_by(Project.path)
+    ):
+        found.setdefault(ver.package_id, {}).setdefault(ver.id, VersionUse(ver)).projects.append(proj)
+    out = {}
+    for pid, by_version in found.items():
+        uses = list(by_version.values())
+        uses.sort(key=lambda u: version_key(u.version.package.purl_type, u.version.version), reverse=True)
+        out[pid] = uses
+    return out
 
 
 def _like_escape(text: str) -> str:
@@ -233,6 +269,9 @@ def packages(
         rows.append(PackageRow(pkg, n, shown, rule, new, sorted(ids or [], key=lambda i: (i == licenses.UNKNOWN, i))))
     total = len(rows)
     rows = rows[:PACKAGE_LIMIT]
+    in_use = _versions_in_use(session, [r.pkg.id for r in rows])
+    for r in rows:
+        r.in_use = in_use.get(r.pkg.id, [])
     groups: list[PackageGroup] = []
     for r in rows:
         nsp = unquote(r.pkg.namespace or "")
@@ -284,13 +323,17 @@ def package_detail(request: Request, session: DB, user: CurrentUser, package_id:
     if pkg is None:
         raise HTTPException(404)
     usage = _current_usage()
-    projects = session.execute(
-        select(Project, PackageVersion.version)
+    used = session.execute(
+        select(Project, PackageVersion.id, PackageVersion.version)
         .join(usage, usage.c.project_id == Project.id)
         .join(PackageVersion, PackageVersion.id == usage.c.version_id)
         .where(PackageVersion.package_id == pkg.id)
         .order_by(Project.path)
     ).all()
+    projects = [(pr, v) for pr, _, v in used]
+    used_in: dict[int, list[Project]] = {}
+    for pr, vid, _ in used:
+        used_in.setdefault(vid, []).append(pr)
     version_ids = [v.id for v in pkg.versions]
     history = session.scalars(
         select(AuditEvent).options(selectinload(AuditEvent.actor))
@@ -298,9 +341,12 @@ def package_detail(request: Request, session: DB, user: CurrentUser, package_id:
                    and_(AuditEvent.target_type == "version", AuditEvent.target_id.in_(version_ids or [-1]))))
         .order_by(AuditEvent.at.desc()).limit(50)
     ).all()
-    versions = sorted(pkg.versions, key=lambda v: v.first_seen_at, reverse=True)
+    # versions in use first, newest version first; the ones no project uses any more after them
+    versions = sorted(pkg.versions, key=lambda v: (v.id in used_in, version_key(pkg.purl_type, v.version)),
+                      reverse=True)
     ns_rule = ns.most_specific(ns.rules_for(session, pkg.purl_type), pkg)
     return render(request, "package.html", user, pkg=pkg, versions=versions, projects=projects, history=history,
+                  used_in=used_in,
                   ns_rule=ns_rule, tree_path=ns.split(pkg.purl_type, pkg.namespace.replace("%40", "@")))
 
 
@@ -363,6 +409,7 @@ def range_delete(request: Request, session: DB, user: Security, rule_id: int, re
 def version_update(
     request: Request, session: DB, user: Security, version_id: int,
     override: Annotated[str, Form()], note: Annotated[str, Form()] = "",
+    return_to: Annotated[str, Form()] = "",
 ):
     ver = session.get(PackageVersion, version_id)
     if ver is None:
@@ -371,9 +418,14 @@ def version_update(
         raise HTTPException(400, "Unknown override")
     before = ver.status_override.value if ver.status_override else "inherit"
     ver.status_override = None if override == "inherit" else Status(override)
-    ver.note = note
+    if note or not return_to:  # from the Dependencies list, an empty reason keeps the note the version has
+        ver.note = note
     ver.reviewed_at = datetime.now(timezone.utc)
     ver.reviewed_by_id = user.id
     _audit(session, user, "version_" + override, "version", ver.id, purl=ver.purl, before=before, note=note)
     session.commit()
+    if return_to:
+        what = {"blocked": "blocked", "allowed": "allowed", "inherit": "follows the package's status again"}[override]
+        return back(request, return_to, f"{ver.package.display_name} {ver.version or '(none)'} {what}",
+                    default=f"/packages/{ver.package_id}")
     return back(request, f"/packages/{ver.package_id}", f"Version {ver.version or '(none)'}: {override}")

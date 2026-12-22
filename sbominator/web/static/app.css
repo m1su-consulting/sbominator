@@ -173,3 +173,18 @@ nav.tabs a[aria-selected="true"] { color: var(--text); border-bottom-color: var(
 .switch input:disabled + span { opacity: .5; }
 .switch input:disabled { cursor: not-allowed; }
 [hidden] { display: none !important; }
+
+/* Versions in use, on the Dependencies list: one chip per version, with the number of projects */
+button.vers { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-align: left; }
+button.vers .chev { display: inline-block; width: 0; height: 0; border-left: 5px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-right: 2px; transition: transform .1s; color: var(--muted); }
+button.vers[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.vchip { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 12px; line-height: 18px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); white-space: nowrap; }
+.vchip small { color: var(--muted); font-family: inherit; }
+.vchip-allowed { border-color: var(--ok); }
+.vchip-blocked { background: var(--bad-weak); color: var(--bad); border-color: var(--bad); }
+.vchip-blocked small { color: var(--bad); }
+.vchip-vuln:not(.vchip-blocked) { border-color: #e8590c; box-shadow: inset 3px 0 0 #e8590c; }
+tr.versions-row > td { background: rgba(127,127,127,.04); padding: 6px 12px 10px 48px; }
+table.versions { width: auto; min-width: 60%; }
+table.versions th, table.versions td { padding: 4px 10px; }
+tr.unused > td { opacity: .6; }

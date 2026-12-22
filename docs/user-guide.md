@@ -74,6 +74,17 @@ bygge säger vilken regel som avgjorde, så att en utvecklare kan se varför ett
 För att besluta om många på en gång, kryssa i dem i listan på **Dependencies** och välj **Allow selected** eller
 **Block selected**.
 
+### Blockera en version som används
+
+Kolumnen **Versions in use** på **Dependencies** visar de versioner som projekten använder just nu, nyaste först,
+med antalet projekt efter varje version. En blockerad version är röd, och en version med kända sårbarheter har en
+orange kant. Klicka på versionerna för att fälla ut dem: varje version visas med status, sårbarheter och projekten
+som använder den, och med **Block this version** (eller **Unblock**) direkt i listan. Skälet i fältet ovanför
+listan sparas med beslutet. På paketets sida visar kolumnen **Used in** samma sak för alla versioner, och de som
+inget projekt använder längre ligger sist och nedtonade.
+
+![Dependencies: versionerna av log4j-api utfällda, med projekten som använder dem och knappen Block this version](images/packages-versions.png)
+
 ![Ett paket: beslutet, ett blockerat versionsintervall, projekten som använder det och versionerna med licens och sårbarheter](images/package.png)
 
 ### Lägga till en regel innan ett paket har setts

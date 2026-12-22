@@ -34,6 +34,15 @@ document.addEventListener("click", (e) => {
     setOpen(g, !g.classList.contains("is-open"));
     return;
   }
+  const vers = e.target.closest("[data-versions]");
+  if (vers) {
+    // the versions in use, under a package on the Dependencies list
+    const row = document.getElementById(vers.getAttribute("data-versions"));
+    const open = row.hidden;
+    row.hidden = !open;
+    vers.setAttribute("aria-expanded", open ? "true" : "false");
+    return;
+  }
   const drop = e.target.closest("[data-drop-project]");
   if (drop) {
     // "Open in Dependencies" from a project: dropping the project shows packages from every project again
