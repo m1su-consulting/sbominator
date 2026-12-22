@@ -69,6 +69,24 @@ def only_one(name: str) -> Iterator[bool]:
                 conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": key})
 
 
+def _osv_sync(session, interval_hours: int) -> None:
+    """Fetch the OSV files that changed since the last check, import them and check the versions again."""
+    from sbominator.services import osv_local
+    from sbominator.services.osv import scan
+
+    if not osv_local.sync_due(session, interval_hours):
+        return
+    with only_one("osv-sync") as mine:
+        if not mine or not osv_local.sync_due(session, interval_hours):
+            return
+        results = osv_local.sync(session)
+        for r in results:
+            log.info("OSV %s: %s%s", r["ecosystem"], r["status"],
+                     f", {r['records']} record(s)" if r["status"] == "imported" else "")
+        if any(r["status"] == "imported" for r in results):
+            scan(session, force=True)
+
+
 def run(stop: threading.Event | None = None) -> None:
     settings = get_settings()
     stop = stop or threading.Event()
@@ -77,6 +95,7 @@ def run(stop: threading.Event | None = None) -> None:
     next_group_sync = 0.0
     next_notify = 0.0
     next_prune = 0.0
+    next_osv_sync = 0.0
     log.info("Worker started")
     while not stop.is_set():
         try:
@@ -89,6 +108,10 @@ def run(stop: threading.Event | None = None) -> None:
                         if mine:
                             scan(session)  # versions whose data is older than SBOMINATOR_OSV_MAX_AGE_HOURS
                     next_scan = time.monotonic() + settings.worker_scan_interval_minutes * 60
+                if (settings.osv_enabled and settings.osv_source == "local" and settings.osv_sync_interval_hours > 0
+                        and time.monotonic() >= next_osv_sync):
+                    next_osv_sync = time.monotonic() + 60  # cheap check; the files are only fetched when due
+                    _osv_sync(session, settings.osv_sync_interval_hours)
                 if settings.group_sync and time.monotonic() >= next_group_sync:
                     from sbominator.services.groupsync import sync_all
 

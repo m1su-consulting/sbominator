@@ -402,10 +402,10 @@ python -m sbominator.cli osv-mirror Maven npm PyPI Go
 #   eller i två steg, med filerna överförda däremellan:
 #   osv-download Maven npm PyPI Go --dir ./osv   och senare   osv-upload ./osv/*.zip
 
-# På SBOMinator-servern: hämta från ert repository och importera
+# På SBOMinator-servern: workern hämtar från ert repository var 6:e timme och importerar det som ändrats
 export SBOMINATOR_OSV_SOURCE=local
 export SBOMINATOR_OSV_DOWNLOAD_URL=https://nexus.example.com/repository/osv/
-python -m sbominator.cli osv-sync
+python -m sbominator.cli osv-sync          # eller direkt, för hand
 ```
 
 Helt utan repository: `osv-download ... --dir ./osv` på utsidan, för in filerna, `osv-import osv/*.zip`.
@@ -517,6 +517,7 @@ Användare, gruppkopplingar och beslut finns i databasen och hanteras i gränssn
 | `SBOMINATOR_OSV_SOURCE` | `api` | `api`: fråga api.osv.dev. `local`: använd den importerade OSV-databasen, utan nätverk (se Utan internet). |
 | `SBOMINATOR_OSV_TIMEOUT_SECONDS` | 10 | Tidsgräns för anrop till OSV-API:et. |
 | `SBOMINATOR_OSV_DOWNLOAD_URL` | OSV:s bucket | Var `osv-sync` hämtar zip-filerna per ekosystem, t.ex. en raw-proxy i Nexus. |
+| `SBOMINATOR_OSV_SYNC_INTERVAL_HOURS` | 6 | Med `OSV_SOURCE=local`: hur ofta workern frågar efter nya OSV-filer och importerar de som ändrats. 0 = aldrig. |
 | `SBOMINATOR_OSV_DOWNLOAD_USERNAME` / `_PASSWORD` | tom | Basic auth mot spegeln (Nexus-användare eller användartoken). |
 | `SBOMINATOR_OSV_DOWNLOAD_TOKEN` | tom | Bearer-token mot spegeln, i stället för användarnamn och lösenord. |
 | `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | tom | PEM-fil med CA:n som signerat spegelns certifikat. |

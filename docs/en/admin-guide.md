@@ -87,8 +87,9 @@ Each person can also turn on email to themselves under **Account**. Email needs 
 
 - **OSV.dev** (default) needs internet access from the server.
 - **Local** (`SBOMINATOR_OSV_SOURCE=local`) works offline. A separate machine with internet downloads OSV data and
-  uploads it to Nexus or Artifactory; the server imports it with `osv-sync`, for example nightly. The page shows
-  the number of records per ecosystem and when they were imported, and warns when nothing has been imported.
+  uploads it to Nexus or Artifactory; the worker fetches it from there every six hours and imports only what changed.
+  The page shows the number of records per ecosystem, when they were imported, when the worker last asked and
+  what the answer was, and warns when nothing has been imported. **Sync now** has a worker ask within a minute.
   See [vulnerability-data.md](vulnerability-data.md).
 
 Blocking on vulnerabilities is off by default. Turn it on with the switch under **Admin → Verdict**, and choose

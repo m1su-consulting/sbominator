@@ -47,6 +47,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="Only save the zips in DIR, e.g. to carry them into an airgapped network")
     y.add_argument("--url", help="Download from this mirror instead, e.g. a Nexus raw repository "
                                  "(default: SBOMINATOR_OSV_DOWNLOAD_URL)")
+    y.add_argument("--force", action="store_true",
+                   help="Download and import even when the file has not changed since the last sync")
     to_help = ("Nexus raw (hosted) or Artifactory generic repository, e.g. https://nexus.example.com/repository/osv/ "
                "(default: SBOMINATOR_OSV_UPLOAD_URL; credentials: SBOMINATOR_OSV_UPLOAD_USERNAME/_PASSWORD or _TOKEN)")
     m = sub.add_parser("osv-mirror", help="Download the OSV database and upload it to an internal repository "
@@ -142,54 +144,70 @@ def _run(session, args) -> int:
 
 
 def _osv_local(session, args) -> int:
-    import tempfile
     from pathlib import Path
 
     from sbominator.config import get_settings
     from sbominator.services import osv_local
     from sbominator.services.osv import scan
 
-    if args.cmd == "osv-import":
-        files = [Path(f) for f in args.files]
-        tmp = None
-    else:
+    if args.cmd == "osv-sync":
         names = [osv_local.known_ecosystem(e) or e for e in args.ecosystems] or osv_local.ecosystems_in_use(session)
         if not names:
             print("No ecosystems to download: name them or send an SBOM first", file=sys.stderr)
             return 1
-        tmp = None if args.download_only else tempfile.TemporaryDirectory()
-        target = Path(args.download_only or tmp.name)
-        files = []
+        if not args.download_only:
+            return _osv_sync(session, names, args)
+        target = Path(args.download_only)
+        saved = 0
         for eco in names:
             print(f"Downloading {eco} ...", flush=True)
             try:
-                files.append(osv_local.download(eco, target, base_url=args.url))
+                osv_local.download(eco, target, base_url=args.url)
+                saved += 1
             except Exception as e:  # noqa: BLE001 - report and continue with the others
                 print(f"Error downloading {eco}: {e}", file=sys.stderr)
-        if args.download_only:
-            print(f"Saved {len(files)} file(s) in {target}")
-            return 0 if len(files) == len(names) else 1
-    failed = args.cmd == "osv-sync" and len(files) < len(names)
-    try:
-        for f in files:
-            try:
-                stats = osv_local.import_zip(session, f)
-            except Exception as e:  # noqa: BLE001
-                session.rollback()
-                print(f"Error importing {f}: {e}", file=sys.stderr)
-                failed = True
-                continue
-            ecos = ", ".join(sorted(stats["ecosystems"])) or "no packages"
-            print(f"Imported {stats['records']} record(s) from {f.name} ({ecos})")
-    finally:
-        if tmp is not None:
-            tmp.cleanup()
+        print(f"Saved {saved} file(s) in {target}")
+        return 0 if saved == len(names) else 1
+    files = [Path(f) for f in args.files]
+    failed = False
+    for f in files:
+        try:
+            stats = osv_local.import_zip(session, f)
+        except Exception as e:  # noqa: BLE001
+            session.rollback()
+            print(f"Error importing {f}: {e}", file=sys.stderr)
+            failed = True
+            continue
+        ecos = ", ".join(sorted(stats["ecosystems"])) or "no packages"
+        print(f"Imported {stats['records']} record(s) from {f.name} ({ecos})")
     if get_settings().osv_source != "local":
         print("Note: set SBOMINATOR_OSV_SOURCE=local to use the imported data", file=sys.stderr)
     elif not getattr(args, "no_rescan", False):
         stats = scan(session, force=True)
         print(f"Re-checked {stats['checked']} version(s), {stats['vulnerable']} vulnerable")
     return 1 if failed else 0
+
+
+def _osv_sync(session, names: list[str], args) -> int:
+    from sbominator.config import get_settings
+    from sbominator.services import osv_local
+    from sbominator.services.osv import scan
+
+    print(f"Checking {', '.join(names)} for new data ...", flush=True)
+    results = osv_local.sync(session, names, force=args.force, base_url=args.url)
+    for r in results:
+        if r["status"] == "imported":
+            print(f"{r['ecosystem']}: imported {r['records']} record(s)")
+        elif r["status"] == "unchanged":
+            print(f"{r['ecosystem']}: no new data")
+        else:
+            print(f"Error syncing {r['ecosystem']}: {r['error']}", file=sys.stderr)
+    if get_settings().osv_source != "local":
+        print("Note: set SBOMINATOR_OSV_SOURCE=local to use the imported data", file=sys.stderr)
+    elif any(r["status"] == "imported" for r in results):
+        stats = scan(session, force=True)
+        print(f"Re-checked {stats['checked']} version(s), {stats['vulnerable']} vulnerable")
+    return 1 if any(r["status"] == "error" for r in results) else 0
 
 
 def _osv_transfer(args) -> int:

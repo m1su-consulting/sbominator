@@ -415,7 +415,9 @@ ge containrarna `worker` och `api` `HTTPS_PROXY=http://proxy.example.com:3128` (
 source = "local"
 ```
 
-och läs in datan enligt ett schema (t.ex. varje natt med cron):
+Workern hämtar då datan själv. Var sjätte timme frågar den om filerna har ändrats, och den laddar bara ner och
+importerar de som har det (`SBOMINATOR_OSV_SYNC_INTERVAL_HOURS`, 0 stänger av). Ingen cron behövs. Se resultatet
+under **Admin → Vulnerability data**, där **Sync now** kör en kontroll direkt. Samma sak för hand:
 
 ```sh
 docker compose exec worker python -m sbominator.cli osv-sync
@@ -438,16 +440,12 @@ Artifactory, och SBOMinator-servern synkar därifrån.
    `osv-mirror` är `osv-download` och `osv-upload` i ett svep; kör de två separat för att föra över filerna för
    hand.
 
-2. På SBOMinator-servern, peka på repositoryt och synka därifrån:
+2. På SBOMinator-servern, peka på repositoryt. Workern synkar därifrån av sig själv, som ovan:
 
    ```toml
    [osv]
    source = "local"
    download_url = "https://nexus.example.com/repository/osv/"
-   ```
-
-   ```sh
-   docker compose exec worker python -m sbominator.cli osv-sync
    ```
 
 **[vulnerability-data.md](vulnerability-data.md)** går igenom allt: att skapa repositoryt och dess rättigheter i

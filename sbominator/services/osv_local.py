@@ -7,13 +7,15 @@ package versions against their ``affected`` ranges locally, so lookups need no n
 This makes SBOMinator usable in airgapped networks and independent of api.osv.dev being up.
 """
 
+import hashlib
 import io
 import json
+import tempfile
 import logging
 import re
 import zipfile
 from collections.abc import Iterable, Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -25,7 +27,7 @@ from univers.version_range import RANGE_CLASS_BY_SCHEMES
 
 from sbominator import tls
 from sbominator.config import get_settings
-from sbominator.models import OsvAffected, OsvImport, Package, PackageVersion, Vulnerability
+from sbominator.models import OsvAffected, OsvDownload, OsvImport, Package, PackageVersion, Vulnerability
 from sbominator.services.ranges import scheme_for
 
 log = logging.getLogger(__name__)
@@ -308,6 +310,87 @@ def download(ecosystem: str, target_dir: Path, base_url: str | None = None,
         raise ValueError(f"{url} did not return a zip file (login page or wrong path?)")
     tmp.replace(out)
     return out
+
+
+# ---------------------------------------------------------------- sync: download and import what changed
+
+def sync(session: Session, ecosystems: list[str] | None = None, force: bool = False, base_url: str | None = None,
+         transport: httpx.BaseTransport | None = None) -> list[dict]:
+    """Download each ecosystem's zip and import it, but only when it changed since the last sync.
+
+    Asks the server first (If-None-Match / If-Modified-Since: an unchanged file is not even downloaded), and
+    compares a SHA-256 of what came, for servers that ignore those headers. Returns one result per ecosystem:
+    {"ecosystem", "status": "imported" | "unchanged" | "error", "records", "error"}. Commits.
+    """
+    names = ecosystems or ecosystems_in_use(session)
+    now = datetime.now(timezone.utc)
+    results = []
+    with _download_client(transport) as http, tempfile.TemporaryDirectory() as tmp:
+        for eco in names:
+            url = download_url(eco, base_url)
+            state = session.get(OsvDownload, eco) or OsvDownload(ecosystem=eco)
+            same_url = state.url == url
+            headers = {}
+            if not force and same_url:
+                if state.etag:
+                    headers["If-None-Match"] = state.etag
+                if state.last_modified:
+                    headers["If-Modified-Since"] = state.last_modified
+            result = {"ecosystem": eco, "status": "unchanged", "records": 0, "error": ""}
+            try:
+                out = Path(tmp) / f"{eco.replace(' ', '_')}.zip"
+                digest = hashlib.sha256()
+                with http.stream("GET", url, headers=headers) as r:
+                    if r.status_code == 304:
+                        etag, modified = state.etag, state.last_modified
+                    else:
+                        r.raise_for_status()
+                        etag, modified = r.headers.get("etag", ""), r.headers.get("last-modified", "")
+                        with out.open("wb") as f:
+                            for chunk in r.iter_bytes(1 << 20):
+                                f.write(chunk)
+                                digest.update(chunk)
+                if out.exists():
+                    if not zipfile.is_zipfile(out):
+                        raise ValueError(f"{url} did not return a zip file (login page or wrong path?)")
+                    sha = digest.hexdigest()
+                    if force or not same_url or sha != state.sha256:
+                        stats = import_zip(session, out)
+                        result.update(status="imported", records=stats["records"])
+                        state.sha256, state.changed_at = sha, now
+                    out.unlink()
+                state.url, state.etag, state.last_modified, state.error = url, etag[:500], modified[:100], ""
+            except Exception as e:  # noqa: BLE001 - report it and go on with the next ecosystem
+                session.rollback()
+                state = session.get(OsvDownload, eco) or OsvDownload(ecosystem=eco)
+                result.update(status="error", error=str(e)[:500])
+                state.error = result["error"]
+                log.warning("OSV sync of %s failed: %s", eco, result["error"])
+            state.checked_at = now
+            session.merge(state)
+            session.commit()
+            results.append(result)
+    return results
+
+
+def sync_due(session: Session, interval_hours: int) -> bool:
+    """Whether some ecosystem in use was not checked within the interval, or an administrator asked for a sync."""
+    names = ecosystems_in_use(session)
+    if not names or interval_hours <= 0:
+        return False
+    checked = dict(session.execute(select(OsvDownload.ecosystem, OsvDownload.checked_at)
+                                   .where(OsvDownload.ecosystem.in_(names))).all())
+    limit = datetime.now(timezone.utc) - timedelta(hours=interval_hours)
+    return any(checked.get(n) is None or checked[n] < limit for n in names)
+
+
+def request_sync(session: Session) -> None:
+    """Make the next worker round check every ecosystem in use (Admin → Vulnerability data → Sync now)."""
+    for eco in ecosystems_in_use(session):
+        state = session.get(OsvDownload, eco) or OsvDownload(ecosystem=eco)
+        state.checked_at = None
+        session.merge(state)
+    session.commit()
 
 
 def upload(path: Path, ecosystem: str, target_url: str, transport: httpx.BaseTransport | None = None) -> str:

@@ -393,10 +393,10 @@ python -m sbominator.cli osv-mirror Maven npm PyPI Go
 #   or in two steps, carrying the files in between:
 #   osv-download Maven npm PyPI Go --dir ./osv   and later   osv-upload ./osv/*.zip
 
-# On the SBOMinator server: download from your repository and import
+# On the SBOMinator server: the worker fetches from your repository every 6 h and imports what changed
 export SBOMINATOR_OSV_SOURCE=local
 export SBOMINATOR_OSV_DOWNLOAD_URL=https://nexus.example.com/repository/osv/
-python -m sbominator.cli osv-sync
+python -m sbominator.cli osv-sync          # or at once, by hand
 ```
 
 Without a repository at all: `osv-download ... --dir ./osv` outside, carry the files in, `osv-import osv/*.zip`.
@@ -506,6 +506,7 @@ Users, group links and decisions are kept in the database and managed in the UI,
 | `SBOMINATOR_OSV_SOURCE` | `api` | `api`: ask api.osv.dev. `local`: use the imported OSV database, no network (see Offline). |
 | `SBOMINATOR_OSV_TIMEOUT_SECONDS` | 10 | Timeout for calls to the OSV API. |
 | `SBOMINATOR_OSV_DOWNLOAD_URL` | OSV bucket | Where `osv-sync` downloads ecosystem zips from, e.g. a Nexus raw proxy. |
+| `SBOMINATOR_OSV_SYNC_INTERVAL_HOURS` | 6 | With `OSV_SOURCE=local`: how often the worker asks for new OSV files and imports the ones that changed. 0 = never. |
 | `SBOMINATOR_OSV_DOWNLOAD_USERNAME` / `_PASSWORD` | empty | Basic auth for the mirror (Nexus user or user token). |
 | `SBOMINATOR_OSV_DOWNLOAD_TOKEN` | empty | Bearer token for the mirror, instead of username and password. |
 | `SBOMINATOR_OSV_DOWNLOAD_CA_BUNDLE` | empty | PEM file with the CA that signed the mirror's certificate. |
