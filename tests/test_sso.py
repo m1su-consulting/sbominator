@@ -8,7 +8,7 @@ import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from sbominator.config import get_settings
 from sbominator.models import AuditEvent, GroupLink, Role, User
@@ -573,3 +573,27 @@ def test_auto_redirect_needs_sso(monkeypatch):
     s = Settings(secret_key="x" * 40, sso_auto_redirect=True)
     with pytest.raises(RuntimeError, match="AUTO_REDIRECT"):
         s.validate_for_startup()
+
+
+def test_user_recreated_in_the_directory_is_linked_again_after_an_admin_reset(client, session, idp):
+    link(session, "readers", "read")
+    assert sso_login(client, idp, groups=["readers"], sub="old-id").status_code == 303
+    client.get("/logout")
+    # alice was deleted and created again in Keycloak: same name, new id
+    r = sso_login(client, idp, groups=["readers"], sub="new-id")
+    assert r.status_code == 403 and "with another identity in the directory" in r.text
+    alice = session.scalars(select(User).where(User.username == "alice")).one()
+    assert alice.oidc_subject == "old-id"
+
+    make_user(session, "ada", Role.admin, admin=True)
+    csrf = login(client, "ada")
+    assert "Reset SSO link" in client.get("/admin").text
+    client.post(f"/admin/users/{alice.id}/reset-sso", data={"csrf": csrf})
+    session.expire_all()
+    assert alice.oidc_subject is None and "linked again at next sign-in" in client.get("/admin").text
+    client.get("/logout")
+
+    assert sso_login(client, idp, groups=["readers"], sub="new-id").status_code == 303
+    session.expire_all()
+    assert alice.oidc_subject == "new-id"  # the same account, with its history
+    assert session.scalar(select(func.count()).select_from(User).where(User.username == "alice")) == 1

@@ -167,6 +167,15 @@ välj säkerhetsgrupper. Entra ID skickar gruppernas **object id**, så koppla d
 översiktssida). Den som är med i fler än 200 grupper får inget groups-claim alls. Undvik det genom att begränsa
 claimet till "Groups assigned to the application" och tilldela SBOMinator-grupperna till appen.
 
+## En användare som skapats om i Keycloak eller AD
+
+SBOMinator känner igen en SSO-användare på dess id hos leverantören (OIDC:s `sub`), inte på namnet. Tas en
+användare bort och skapas om i Keycloak eller AD får den ett nytt id, och inloggningen nekas med "An account named
+… exists from an earlier single sign-on". Så kan ingen ta över ett konto bara genom att få samma användarnamn.
+
+Är det samma person: klicka **Reset SSO link** på användaren under **Admin → Users**. Nästa inloggning med
+användarnamnet kopplas då till kontot, som behåller sin historik. Båda stegen hamnar i granskningsloggen.
+
 ## Köra en synk för hand
 
 ```
