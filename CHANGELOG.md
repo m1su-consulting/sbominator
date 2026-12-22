@@ -4,11 +4,13 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
-### Fixed
-- The web pages link the stylesheet and script by a hash of their content, so a browser no longer keeps the
-  old ones for a day after an update within one version (edge, release candidates).
-
 ### Added
+- With `SBOMINATOR_OSV_SOURCE=local` the worker keeps the OSV database up to date itself: every
+  `SBOMINATOR_OSV_SYNC_INTERVAL_HOURS` (6) it asks the download address whether the files changed
+  (`If-None-Match`/`If-Modified-Since`, then a SHA-256 of the content) and imports only the ones that did. No cron
+  job or Kubernetes CronJob is needed any more. `osv-sync` skips unchanged files too (`--force` imports anyway).
+  Admin → Vulnerability data shows when each ecosystem was last checked and the result, and has **Sync now**.
+  Migration 0018 (`osv_downloads`).
 - Admin → Users: **Reset SSO link** for a user who was recreated in Keycloak or AD (new id, same name); the next
   single sign-on with that name is linked to the existing account. The sign-in error now says what happened
   instead of calling the account local.
@@ -38,6 +40,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   (the link from the Licences page) matches only itself.
 - `GET /api/v1/packages?status=allowed|blocked` works out namespace-rule status in SQL instead of in Python.
 - The periodic OSV refresh checks versions 1,000 at a time, so a first scan of a large database uses little memory.
+
+### Fixed
+- The web pages link the stylesheet and script by a hash of their content, so a browser no longer keeps the
+  old ones for a day after an update within one version (edge, release candidates).
 
 ### Security
 - httpx no longer logs request URLs at INFO. The worker logged the full Slack or Teams webhook URL, which is itself

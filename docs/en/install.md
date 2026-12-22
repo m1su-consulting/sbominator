@@ -418,7 +418,9 @@ internet through a proxy, give the `worker` and `api` containers `HTTPS_PROXY=ht
 source = "local"
 ```
 
-and load the data on a schedule (e.g. nightly with cron):
+The worker then fetches the data itself. Every six hours it asks whether the files changed, and only downloads
+and imports the ones that did (`SBOMINATOR_OSV_SYNC_INTERVAL_HOURS`, 0 turns it off). No cron is needed. See
+the result under **Admin → Vulnerability data**, where **Sync now** runs a check at once. The same by hand:
 
 ```sh
 docker compose exec worker python -m sbominator.cli osv-sync
@@ -441,16 +443,12 @@ repository, and the SBOMinator server syncs from there.
    `osv-mirror` is `osv-download` and `osv-upload` in one go; run those two separately to carry the files
    across by hand.
 
-2. On the SBOMinator server, point at the repository and sync from it:
+2. On the SBOMinator server, point at the repository. The worker syncs from it by itself, as above:
 
    ```toml
    [osv]
    source = "local"
    download_url = "https://nexus.example.com/repository/osv/"
-   ```
-
-   ```sh
-   docker compose exec worker python -m sbominator.cli osv-sync
    ```
 
 **[vulnerability-data.md](vulnerability-data.md)** walks through it all: creating the repository and its

@@ -91,8 +91,9 @@ Var och en kan också slå på e-post till sig själv under **Account**. E-post 
 
 - **OSV.dev** (standard) kräver internetåtkomst från servern.
 - **Lokal** (`SBOMINATOR_OSV_SOURCE=local`) fungerar utan internet. En separat dator med internet hämtar OSV-data
-  och laddar upp den till Nexus eller Artifactory; servern importerar den med `osv-sync`, till exempel varje natt.
-  Sidan visar antalet poster per ekosystem och när de importerades, och varnar när inget har importerats. Se
+  och laddar upp den till Nexus eller Artifactory; workern hämtar den därifrån var sjätte timme och importerar
+  bara det som ändrats. Sidan visar antalet poster per ekosystem, när de importerades, när workern senast frågade och
+  vad svaret blev, och varnar när inget har importerats. **Sync now** gör att en worker frågar inom en minut. Se
   [vulnerability-data.md](vulnerability-data.md).
 
 Blockering på sårbarheter är avstängd som standard. Slå på den med reglaget under **Admin → Verdict**, och välj

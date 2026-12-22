@@ -155,6 +155,9 @@ def test_cli_import_and_sync(client, session, api_key, local, monkeypatch, tmp_p
     monkeypatch.setattr(osv_local, "download",
                         lambda eco, target, base_url=None: orig(eco, target, base_url,
                                                                 transport=httpx.MockTransport(handler)))
+    orig_client = osv_local._download_client
+    monkeypatch.setattr(osv_local, "_download_client",
+                        lambda transport=None: orig_client(httpx.MockTransport(handler)))
     assert main(["osv-sync"]) == 0  # ecosystems in use: Maven
     assert calls == ["/Maven/all.zip"]
     assert main(["osv-sync", "pypi", "--download-only", str(tmp_path / "dl")]) == 1  # 404
@@ -225,7 +228,7 @@ def test_mirror_to_nexus_and_sync_from_it(client, session, api_key, local, monke
         return httpx.Response(404)
     t = httpx.MockTransport(handler)
 
-    orig_mirror, orig_download = osv_local.mirror, osv_local.download
+    orig_mirror = osv_local.mirror
     monkeypatch.setattr(osv_local, "mirror", lambda *a, **k: orig_mirror(*a, transport=t, **k))
     assert main(["osv-mirror", "maven", "pypi", "--to", "https://nexus.example/repository/osv/"]) == 1  # PyPI: 404
     out = capsys.readouterr().out
@@ -238,8 +241,8 @@ def test_mirror_to_nexus_and_sync_from_it(client, session, api_key, local, monke
     # the internal server reads from the same repository
     client.post("/api/v1/sbom?project=java/app", content=fixture("spdx.json"), headers={"X-API-Key": api_key})
     monkeypatch.setattr(s, "osv_download_url", "https://nexus.example/repository/osv/")
-    monkeypatch.setattr(osv_local, "download", lambda eco, target, base_url=None: orig_download(
-        eco, target, base_url, transport=t))
+    orig_client = osv_local._download_client
+    monkeypatch.setattr(osv_local, "_download_client", lambda transport=None: orig_client(t))
     assert main(["osv-sync"]) == 0
     assert "1 vulnerable" in capsys.readouterr().out
 
@@ -291,3 +294,55 @@ def test_ecosystem_from_file_name():
     assert osv_local.ecosystem_of_file(Path("x/crates.io.zip")) == "crates.io"
     assert osv_local.ecosystem_of_file(Path("x/GitHub_Actions.zip")) == "GitHub Actions"
     assert osv_local.ecosystem_of_file(Path("mirror/npm/all.zip")) == "npm"
+
+
+def test_sync_imports_only_what_changed(client, session, api_key, local, monkeypatch, capsys):
+    """The worker and osv-sync ask the server first, and compare a hash when the server does not answer 304."""
+    from sbominator import worker
+    from sbominator.cli import main
+    from sbominator.models import OsvDownload
+
+    client.post("/api/v1/sbom?project=java/app", content=fixture("spdx.json"), headers={"X-API-Key": api_key})
+    served = {"zip": make_zip(LOG4SHELL), "etag": '"v1"', "honour": True}
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("if-none-match"))
+        if served["honour"] and request.headers.get("if-none-match") == served["etag"]:
+            return httpx.Response(304)
+        return httpx.Response(200, content=served["zip"], headers={"ETag": served["etag"]})
+    orig_client = osv_local._download_client
+    monkeypatch.setattr(osv_local, "_download_client",
+                        lambda transport=None: orig_client(httpx.MockTransport(handler)))
+
+    assert osv_local.sync_due(session, 6)
+    assert [r["status"] for r in osv_local.sync(session)] == ["imported"]
+    assert not osv_local.sync_due(session, 6)
+    assert [r["status"] for r in osv_local.sync(session)] == ["unchanged"]  # 304
+    assert seen[-1] == '"v1"'
+    served["honour"] = False  # a server that ignores If-None-Match: same bytes, still not imported
+    assert [r["status"] for r in osv_local.sync(session)] == ["unchanged"]
+    served.update(zip=make_zip(LOG4SHELL, ANGULAR), etag='"v2"')
+    assert [r["status"] for r in osv_local.sync(session)] == ["imported"]
+    assert main(["osv-sync", "--force"]) == 0
+    assert "Maven: imported" in capsys.readouterr().out
+
+    # Sync now on the Admin page makes it due again, and the worker picks it up
+    admin = make_user(session, "osvadmin", Role.admin)
+    csrf = login(client, admin.username)
+    page = client.get("/admin").text
+    assert "Sync now" in page and "/admin/osv-sync" in page
+    r = client.post("/admin/osv-sync", data={"csrf": csrf}, follow_redirects=False)
+    assert r.status_code == 303
+    session.expire_all()
+    assert session.get(OsvDownload, "Maven").checked_at is None
+    worker._osv_sync(session, 6)
+    session.expire_all()
+    assert session.get(OsvDownload, "Maven").checked_at is not None
+
+    # an error is kept and shown, and the next ecosystem still runs
+    served["zip"] = b"<html>sign in</html>"
+    served["honour"] = False
+    served["etag"] = '"v3"'
+    assert osv_local.sync(session)[0]["status"] == "error"
+    assert "did not return a zip" in client.get("/admin").text

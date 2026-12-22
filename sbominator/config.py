@@ -149,6 +149,9 @@ class Settings(BaseSettings):
     # Extra CA (PEM) for the mirror only. SBOMINATOR_CA_BUNDLE covers every outgoing connection.
     osv_download_ca_bundle: str = ""
     osv_max_age_hours: int = 24
+    # With osv_source = "local": how often the worker asks the download address whether the OSV files changed,
+    # and imports the ones that did. 0 = never; run `sbominator osv-sync` yourself (cron, CronJob).
+    osv_sync_interval_hours: int = 6
     # Block versions with a known vulnerability at or above this severity: LOW, MODERATE, HIGH or CRITICAL.
     # Empty = only report vulnerabilities, never block on them.
     block_on_severity: str = ""
