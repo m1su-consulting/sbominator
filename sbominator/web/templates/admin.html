@@ -206,19 +206,31 @@
   <p class="muted">The security role can still allow a specific vulnerable version with a version rule on the package page.</p>
   {% if settings.osv_source == 'local' or osv_imports %}
   <h3>Local OSV database</h3>
-  {% if osv_imports %}
+  {% set imports = {} %}{% for i in osv_imports %}{% set _ = imports.update({i.ecosystem: i}) %}{% endfor %}
+  {% set ecosystems = (imports.keys()|list + osv_downloads.keys()|list)|unique|sort %}
+  {% if ecosystems %}
   <table>
-    <thead><tr><th>Ecosystem</th><th>Records</th><th>Imported</th></tr></thead>
+    <thead><tr><th>Ecosystem</th><th>Records</th><th>Imported</th><th>Last checked</th><th>Result</th></tr></thead>
     <tbody>
-    {% for i in osv_imports %}
-      <tr><td>{{ i.ecosystem }}</td><td>{{ i.records }}</td><td>{{ i.imported_at.strftime('%Y-%m-%d %H:%M') }} UTC</td></tr>
+    {% for e in ecosystems %}{% set i = imports.get(e) %}{% set d = osv_downloads.get(e) %}
+      <tr>
+        <td>{{ e }}</td>
+        <td>{{ i.records if i else '' }}</td>
+        <td>{{ i.imported_at.strftime('%Y-%m-%d %H:%M') ~ ' UTC' if i else 'not yet' }}</td>
+        <td>{% if d and d.checked_at %}{{ d.checked_at.strftime('%Y-%m-%d %H:%M') }} UTC{% elif d %}waiting for a worker{% endif %}</td>
+        <td>{% if d and d.error %}<span class="badge b-blocked">failed</span> {{ d.error }}{% elif d and d.changed_at and d.checked_at and d.changed_at >= d.checked_at %}new data imported{% elif d and d.checked_at %}no new data{% endif %}</td>
+      </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="flash">Nothing imported yet, so no vulnerabilities will be found. Run <code>sbominator osv-sync</code>, or <code>sbominator osv-import &lt;zip&gt;</code> in an airgapped network.</p>
   {% endif %}
-  <p class="muted">Update it regularly, e.g. nightly: <code>python -m sbominator.cli osv-sync</code>.</p>
+  {% if not osv_imports %}
+  <p class="flash">Nothing imported yet, so no vulnerabilities will be found.{% if settings.osv_sync_interval_hours > 0 %} A worker downloads the data for the ecosystems in your SBOMs; it needs to reach <code>{{ settings.osv_download_url }}</code>.{% else %} Run <code>sbominator osv-sync</code>, or <code>sbominator osv-import &lt;zip&gt;</code> in an airgapped network.{% endif %}</p>
+  {% endif %}
+  {% if settings.osv_source == 'local' %}
+  <p class="muted">{% if settings.osv_sync_interval_hours > 0 %}A worker asks <code>{{ settings.osv_download_url }}</code> every {{ settings.osv_sync_interval_hours }} h whether the files changed, and only downloads and imports the ones that did (SBOMINATOR_OSV_SYNC_INTERVAL_HOURS).{% else %}The worker does not sync (SBOMINATOR_OSV_SYNC_INTERVAL_HOURS=0): run <code>sbominator osv-sync</code> regularly, e.g. nightly. It only imports files that changed.{% endif %}</p>
+  <form method="post" action="/admin/osv-sync" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Sync now</button></form>
+  {% endif %}
   {% endif %}
 </div>
 </section>

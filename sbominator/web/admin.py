@@ -14,6 +14,7 @@ from sbominator.models import (
     ApiKey,
     GroupLink,
     NotificationRule,
+    OsvDownload,
     OsvImport,
     KeyScope,
     Role,
@@ -40,6 +41,7 @@ def admin(request: Request, session: DB, user: Admin):
     keys = session.scalars(select(ApiKey).order_by(ApiKey.created_at.desc())).all()
     new_key = request.session.pop("new_key", None)
     osv_imports = session.scalars(select(OsvImport).order_by(OsvImport.ecosystem)).all()
+    osv_downloads = {d.ecosystem: d for d in session.scalars(select(OsvDownload))}
     from sbominator.services.groupsync import last_sync
     from sbominator.services.ingest import stats as ingest_stats
 
@@ -54,7 +56,7 @@ def admin(request: Request, session: DB, user: Admin):
     fixed = {name: runtime_settings.fixed(name) for name in runtime_settings.SPECS}
     return render(request, "admin.html", user, users=users, keys=keys, new_key=new_key, settings=get_settings(),
                   verdict=verdict, fixed=fixed,
-                  osv_imports=osv_imports, queue=ingest_stats(session), links=links,
+                  osv_imports=osv_imports, osv_downloads=osv_downloads, queue=ingest_stats(session), links=links,
                   last_sync=last_sync(session), rules=rules, personal_rules=personal, kinds=notify.KINDS,
                   channels=notify.CHANNELS, digests=notify.DIGESTS, new_secret=request.session.pop("new_secret", None))
 
@@ -226,6 +228,26 @@ def admin_failed_job(request: Request, session: DB, user: Admin, job_id: int, ac
         message = f"Dropped the SBOM for {job.project_path}"
     session.commit()
     return back(request, "/admin", message)
+
+
+@router.post("/admin/osv-sync", dependencies=[CSRF])
+def admin_osv_sync(request: Request, session: DB, user: Admin):
+    from sqlalchemy import text
+
+    from sbominator.services import ingest, osv_local
+
+    s = get_settings()
+    if not (s.osv_enabled and s.osv_source == "local"):
+        return back(request, "/admin#vulnerabilities", "Only a local OSV database is synced")
+    if not osv_local.ecosystems_in_use(session):
+        return back(request, "/admin#vulnerabilities", "Nothing to sync yet: no SBOM has been received")
+    osv_local.request_sync(session)
+    session.execute(text(f"NOTIFY {ingest.CHANNEL}"))  # wake a worker
+    session.commit()
+    if s.osv_sync_interval_hours <= 0:
+        return back(request, "/admin#vulnerabilities", "Marked for sync, but the worker does not sync "
+                    "(SBOMINATOR_OSV_SYNC_INTERVAL_HOURS=0): run sbominator osv-sync")
+    return back(request, "/admin#vulnerabilities", "A worker checks for new vulnerability data within a minute")
 
 
 @router.post("/admin/group-sync", dependencies=[CSRF])

@@ -337,6 +337,21 @@ class OsvImport(Base):
     source: Mapped[str] = mapped_column(String(1000), default="")
 
 
+class OsvDownload(Base):
+    """What `osv-sync` last saw at an ecosystem's download address. An unchanged file is not imported again."""
+
+    __tablename__ = "osv_downloads"
+
+    ecosystem: Mapped[str] = mapped_column(String(100), primary_key=True)
+    url: Mapped[str] = mapped_column(String(1000), default="")
+    etag: Mapped[str] = mapped_column(String(500), default="")
+    last_modified: Mapped[str] = mapped_column(String(100), default="")
+    sha256: Mapped[str] = mapped_column(String(64), default="")
+    checked_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)  # None: check at the next chance
+    changed_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)  # the file last held new data
+    error: Mapped[str] = mapped_column(Text, default="")
+
+
 class VersionVulnerability(Base):
     __tablename__ = "version_vulnerabilities"
 
