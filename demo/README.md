@@ -96,13 +96,12 @@ Andra konton:
 5. **Sårbarheter utan internet.** Versionerna i demoprojekten kontrolleras mot kopian i Nexus (repository
    `osv`). Öppna ett paket för att se dess sårbarheter, till exempel `log4j-core` 2.14.1 (Log4Shell) i
    Javaprojektet `acme/payments/ledger-service`, eller `spring-webmvc` 5.3.17 (Spring4Shell). Projektet
-   `acme/mobile/android-app` är ett Gradle-bygge. Sätt `SBOMINATOR_BLOCK_ON_SEVERITY: CRITICAL` i
-   `docker-compose.yml` och kör `docker compose up -d` för att blockera de värsta automatiskt.
+   `acme/mobile/android-app` är ett Gradle-bygge. Logga in som `bob` och slå på
+   **Vulnerabilities** under **Admin → Verdict** för att blockera de värsta automatiskt, utan omstart.
 6. **Licenser.** Logga in som `erin` och öppna **Licences**: alla licenser som demoprojekten använder, och vilka
    projekt som använder dem. Godkänn `MIT` för alla projekt, och `LicenseRef-Acme-Proprietary` (de interna
-   paketen) bara för `acme`. Licenspolicyn är avstängd från början, så inget blockeras än; sätt
-   `SBOMINATOR_LICENCE_POLICY: "true"` i `docker-compose.yml` och kör `docker compose up -d` så underkänns
-   SBOM:er med en licens som inte är godkänd.
+   paketen) bara för `acme`. Licenspolicyn är avstängd från början, så inget blockeras än; som `bob`,
+   slå på **Licences** under **Admin → Verdict** så underkänns SBOM:er med en licens som inte är godkänd.
 
 ## Fler ekosystem
 

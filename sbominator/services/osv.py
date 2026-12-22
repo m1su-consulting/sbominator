@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from sbominator import tls
 from sbominator.config import get_settings
+from sbominator.services import runtime_settings
 from sbominator.models import PackageVersion, Vulnerability, VersionVulnerability
 
 log = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ def severity_rank(sev: str | None) -> int:
 
 
 def block_threshold() -> int | None:
-    raw = get_settings().block_on_severity.strip().upper()
+    raw = runtime_settings.block_on_severity().strip().upper()
     if not raw:
         return None
     sev = _ALIASES.get(raw)
@@ -46,7 +47,7 @@ def block_threshold() -> int | None:
 def blocking_vulnerability(ver: PackageVersion | None) -> Vulnerability | None:
     """The worst vulnerability that blocks the version: severity at or above SBOMINATOR_BLOCK_ON_SEVERITY, or a
     CVSS base score at or above SBOMINATOR_BLOCK_ON_CVSS. None when both are off (the default: only report)."""
-    threshold, cvss = block_threshold(), get_settings().block_on_cvss
+    threshold, cvss = block_threshold(), runtime_settings.block_on_cvss()
     if (threshold is None and cvss is None) or ver is None:
         return None
     hits = [v for v in ver.vulnerabilities

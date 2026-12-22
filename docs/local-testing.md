@@ -61,7 +61,7 @@ gjort ett eget för `localhost`: godkänn varningen. Logga in som `root`.
 
 ### 3. Skicka en test-SBOM
 
-I webbgränssnittet: **Admin → Create API key**, döp den till "test" och kopiera nyckeln. Skicka sedan
+I webbgränssnittet: **Admin → API keys**, döp den till "test" och kopiera nyckeln. Skicka sedan
 exempel-SBOM:en som följer med repot:
 
 ```sh

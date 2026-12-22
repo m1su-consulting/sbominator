@@ -167,6 +167,18 @@ class RateLimitCounter(Base):
     expires_at: Mapped[datetime] = mapped_column(TS, index=True)
 
 
+class RuntimeSetting(Base):
+    """A setting an administrator changed on the Admin page (sbominator.services.runtime_settings). The value is
+    JSON. Settings given in the environment, a secret file or config.toml win over these."""
+
+    __tablename__ = "runtime_settings"
+
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), onupdate=func.now())
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
 class LicenseRule(Base):
     """Approves a licence, or takes the approval back, for every project or a project path (ADR 0011, FR-64)."""
 

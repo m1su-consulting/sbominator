@@ -5,6 +5,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- Admin → Verdict: switches for the licence policy and for blocking on vulnerabilities (severity and CVSS score).
+  A change applies on every instance within a few seconds, without a restart, and is audited. Settings in the
+  environment or `config.toml` still win and lock the switch. Migration 0017 (`runtime_settings`).
+- The Admin page is split into tabs: Users, Single sign-on, API keys, Verdict, Notifications, Vulnerability data,
+  Processing, Export and import.
 - Demo: one Keycloak group per role, with the role's name (`/sbominator/admin`, `/sbominator/security`,
   `/sbominator/license`, `/sbominator/read`), and a new user `erin` with the license role; the demo guide is in Swedish, with an English copy
   in `docs/en/demo.md`, and shows the Licences page.

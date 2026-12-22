@@ -7,7 +7,6 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.orm import selectinload
 
-from sbominator.config import get_settings
 from sbominator.deps import DB
 from sbominator.models import LicenseRule, Package, PackageVersion, Project, SbomSubmission
 from sbominator.services import licenses
@@ -25,7 +24,7 @@ def licences_page(request: Request, session: DB, user: CurrentUser, q: str = "")
     rules = session.scalars(select(LicenseRule).options(selectinload(LicenseRule.created_by))
                             .order_by(func.lower(LicenseRule.license), LicenseRule.project_prefix)).all()
     return render(request, "licenses.html", user, in_use=in_use, rules=rules, q=q,
-                  blocked=licenses.blocked_projects(session), policy_on=get_settings().licence_policy)
+                  blocked=licenses.blocked_projects(session), policy_on=licenses.enabled())
 
 
 @router.get("/licenses/{licence:path}")
@@ -54,7 +53,7 @@ def licence_detail(request: Request, session: DB, user: CurrentUser, licence: st
     if not rows and not packages and not rules:
         raise HTTPException(404)
     return render(request, "license.html", user, licence=licence, projects=projects, packages=packages, rules=rules,
-                  policy_on=get_settings().licence_policy)
+                  policy_on=licenses.enabled())
 
 
 @router.post("/licenses/rules", dependencies=[CSRF])

@@ -73,7 +73,7 @@ och i [API-specifikationen](docs/project/openapi.json).
 
 ```sh
 export SBOMINATOR_URL=https://sbominator.example.com
-export SBOMINATOR_API_KEY=sbom_...        # från Admin → Create API key
+export SBOMINATOR_API_KEY=sbom_...        # från Admin → API keys
 
 # Skicka en SBOM för ett projekt (det vanliga anropet från CI på huvudgrenen), med var den kom från
 curl -sS --fail-with-body -X POST \
@@ -376,8 +376,8 @@ allvarlighetsgrad och CVSS-baspoäng (`cvss_score`, `cvss_vector`: den nyaste CV
 före 2.0), syns i API-svaren (`vulnerabilities` per beroende), på översikten ("Known vulnerabilities in use"), på
 projektsidorna (filtret "Only vulnerable") och per version på paketsidan.
 
-- Som standard **rapporteras** sårbarheter bara, de blockerar aldrig. För att slå på blockering, sätt
-  `SBOMINATOR_BLOCK_ON_SEVERITY` till `LOW`, `MODERATE`, `HIGH` eller `CRITICAL`, och/eller
+- Som standard **rapporteras** sårbarheter bara, de blockerar aldrig. För att slå på blockering, använd reglaget
+  under **Admin → Verdict**, eller sätt `SBOMINATOR_BLOCK_ON_SEVERITY` till `LOW`, `MODERATE`, `HIGH` eller `CRITICAL`, och/eller
   `SBOMINATOR_BLOCK_ON_CVSS` till en CVSS-baspoäng som `9.0`, för att **blockera** versioner med en sårbarhet på
   eller över den nivån (vilken som helst av dem blockerar). Säkerhetspersonalen kan ändå acceptera risken för en
   exakt version med en versionsregel.
@@ -531,8 +531,8 @@ Användare, gruppkopplingar och beslut finns i databasen och hanteras i gränssn
 | `SBOMINATOR_ANONYMOUS_CHECK_PER_MINUTE` | 60 | Kontroller utan nyckel per minut och IP-adress, för alla API-instanser tillsammans. 0 = ingen gräns. |
 | `SBOMINATOR_METRICS_ENABLED` | `true` | Prometheus-mätvärden på API:ets `/metrics`. Se [administratörshandboken](docs/admin-guide.md#mätvärden). |
 | `SBOMINATOR_METRICS_TOKEN` | tom | Kräv den här bearer-token för `/metrics`. |
-| `SBOMINATOR_BLOCK_ON_SEVERITY` | tom | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: blockera versioner med en sårbarhet så allvarlig eller värre. Tom rapporterar bara. |
-| `SBOMINATOR_LICENCE_POLICY` | `false` | `true`: blockera beroenden vars licens inte är godkänd för projektet. Se först på sidan **Licences** vilka projekt det skulle blockera. |
+| `SBOMINATOR_BLOCK_ON_SEVERITY` | tom | `LOW`/`MODERATE`/`HIGH`/`CRITICAL`: blockera versioner med en sårbarhet så allvarlig eller värre. Tom rapporterar bara. Låser fältet under **Admin → Verdict**. |
+| `SBOMINATOR_LICENCE_POLICY` | `false` | `true`: blockera beroenden vars licens inte är godkänd för projektet. Se först på sidan **Licences** vilka projekt det skulle blockera. Utan den slås policyn på och av under **Admin → Verdict**. |
 | `SBOMINATOR_BLOCK_ON_CVSS` | tom | En CVSS-baspoäng (0.1–10.0), t.ex. `9.0`: blockera versioner med en sårbarhet med den poängen eller högre. Tom rapporterar bara. |
 
 Kör bakom HTTPS i produktion: sessionscookies är märkta `Secure`, så inloggning fungerar bara över HTTPS om inte

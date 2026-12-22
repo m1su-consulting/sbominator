@@ -143,3 +143,46 @@ document.querySelectorAll("form.rule-form input[data-suggest]").forEach((input) 
     }
   });
 });
+
+// Admin page: one tab at a time. The tab is kept in the address (#verdict) and across form posts.
+document.querySelectorAll("nav[data-tabs]").forEach((nav) => {
+  const links = [...nav.querySelectorAll("[data-tab-link]")];
+  const panels = [...document.querySelectorAll("[data-tab-panel]")];
+  if (!panels.length) return;
+  document.body.classList.add("js-tabs");
+  const show = (name, push) => {
+    // panels are id="tab-<name>", so "#<name>" in the address doesn't make the browser jump down to it
+    if (!panels.some((p) => p.id === "tab-" + name)) name = panels[0].id.slice(4);
+    panels.forEach((p) => p.classList.toggle("is-active", p.id === "tab-" + name));
+    links.forEach((a) => a.setAttribute("aria-selected", String(a.dataset.tabLink === name)));
+    sessionStorage.setItem("adminTab", name);
+    if (push) history.replaceState(null, "", "#" + name);
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-tab-link]");
+    if (!a) return;
+    e.preventDefault();
+    show(a.dataset.tabLink, true);
+  });
+  window.addEventListener("hashchange", () => show(location.hash.slice(1), false));
+  show(nav.dataset.tabInitial || location.hash.slice(1) || sessionStorage.getItem("adminTab") || "", false);
+});
+
+// Verdict tab: the vulnerability switch turns the severity and CVSS fields on and off.
+const vulnSwitch = document.getElementById("vuln-switch");
+if (vulnSwitch) {
+  const sev = document.querySelector('select[name="block_on_severity"]');
+  const cvss = document.querySelector('input[name="block_on_cvss"]');
+  const sync = () => {
+    document.getElementById("vuln-options").hidden = !vulnSwitch.checked;
+  };
+  vulnSwitch.addEventListener("change", () => {
+    if (vulnSwitch.checked && !sev.value && !cvss.value && !sev.disabled) sev.value = "CRITICAL";
+    if (!vulnSwitch.checked) {
+      if (!sev.disabled) sev.value = "";
+      if (!cvss.disabled) cvss.value = "";
+    }
+    sync();
+  });
+  sync();
+}

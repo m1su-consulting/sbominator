@@ -146,7 +146,7 @@ Sign in as **`root`** with the password from step 2. Then:
 
 ### Step 5: Create an API key and send a first SBOM
 
-Under **Admin → Create API key**, give the key a name (for example "CI") and copy it. It is only shown once.
+Under **Admin → API keys**, give the key a name (for example "CI") and copy it. It is only shown once.
 
 Send an SBOM (CycloneDX or SPDX, JSON or XML):
 
@@ -350,7 +350,7 @@ Roles combine: someone in both the security and the license group can do both. E
 
 ### Local users
 
-Without single sign-on, an administrator adds users under **Admin → Add user**. Everyone can change their own
+Without single sign-on, an administrator adds users under **Admin → Users**. Everyone can change their own
 password by clicking their name at the top right.
 
 ### The root account
@@ -457,20 +457,20 @@ repository, and the SBOMinator server syncs from there.
 rights in Nexus or Artifactory, logins and tokens for upload and download, internal CAs, and doing it without
 any repository.
 
-By default vulnerabilities are only reported. To **block** vulnerable versions automatically, set
-`SBOMINATOR_BLOCK_ON_SEVERITY` to `CRITICAL`, `HIGH`, `MODERATE` or `LOW`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
+By default vulnerabilities are only reported. To **block** vulnerable versions automatically, turn it on under
+**Admin → Verdict**, or set `SBOMINATOR_BLOCK_ON_SEVERITY` to `CRITICAL`, `HIGH`, `MODERATE` or `LOW`, and/or `SBOMINATOR_BLOCK_ON_CVSS` to a
 CVSS base score such as `9.0`.
 
 Licences are always read and shown. The **licence policy**, which blocks dependencies whose licence isn't
-approved for the project, is turned on with `SBOMINATOR_LICENCE_POLICY=true` (`licence_policy = true` in
-`config.toml`). Let the license role approve the licences in use on the **Licences** page first: it shows which
+approved for the project, is turned on under **Admin → Verdict**, or with `SBOMINATOR_LICENCE_POLICY=true`
+(`licence_policy = true` in `config.toml`), which then locks the switch. Let the license role approve the licences in use on the **Licences** page first: it shows which
 projects would otherwise be blocked. See [admin-guide.md](admin-guide.md#6-the-licence-policy).
 
 ---
 
 ## 8. Connecting CI pipelines
 
-Each pipeline needs an API key (**Admin → Create API key**, scope "Submit and read"). Store it as a secret
+Each pipeline needs an API key (**Admin → API keys**, scope "Submit and read"). Store it as a secret
 variable in the CI system, generate an SBOM in the build, and send it. The project path groups the
 dependencies in SBOMinator. Use something stable such as the repository path.
 

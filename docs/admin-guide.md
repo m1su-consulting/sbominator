@@ -30,7 +30,7 @@ lösenordet i ert lösenordsvalv.
 
 ## 2. Användare och roller
 
-![Admin: lägga till användare med roller, skapa API-nycklar och länka grupper till roller](images/admin.png)
+![Admin, fliken Users: lägga till användare med roller och ändra deras roller. Övriga flikar: single sign-on och gruppkopplingar, API-nycklar, Verdict, notiser, sårbarhetsdata, bearbetning, export och import](images/admin.png)
 
 ### Med single sign-on
 
@@ -53,7 +53,7 @@ direkt. Utan synk uppdateras rollerna vid varje inloggning.
 
 ### Lokala användare
 
-Utan single sign-on lägger du till användare under **Admin → Add user** och kryssar i deras roller. Rollerna ändras
+Utan single sign-on lägger du till användare under **Admin → Users** och kryssar i deras roller. Rollerna ändras
 i listan **Users**; för SSO-användare följer de grupperna. Du kan inte ta bort din egen admin-roll, och `root` har
 alltid alla roller. **Deactivate** hindrar en person från att
 logga in. Användare byter sitt eget lösenord under **Account**; återställ ett glömt lösenord med
@@ -63,7 +63,7 @@ logga in. Användare byter sitt eget lösenord under **Account**; återställ et
 
 Byggen skickar SBOM:er med en API-nyckel.
 
-1. Under **Admin → Create API key**, ge nyckeln ett namn som säger vilket bygge eller team som använder den.
+1. Under **Admin → API keys**, ge nyckeln ett namn som säger vilket bygge eller team som använder den.
 2. Nyckeln visas **en gång**. Lägg den i CI-systemets hemlighetslager, till exempel som `SBOMINATOR_API_KEY`.
 3. Listan visar när varje nyckel senast användes. **Revoke** en nyckel som har läckt eller inte längre används;
    byggen som använder den får `401` direkt.
@@ -95,18 +95,22 @@ Var och en kan också slå på e-post till sig själv under **Account**. E-post 
   Sidan visar antalet poster per ekosystem och när de importerades, och varnar när inget har importerats. Se
   [vulnerability-data.md](vulnerability-data.md).
 
-Blockering på sårbarheter är avstängd som standard. Slå på den med `SBOMINATOR_BLOCK_ON_SEVERITY` eller
-`SBOMINATOR_BLOCK_ON_CVSS`, bara om organisationen vill att SBOMinator, snarare än byggsystemet, ska stoppa byggen
-på grund av sårbarheter.
+Blockering på sårbarheter är avstängd som standard. Slå på den med reglaget under **Admin → Verdict**, och välj
+från vilken allvarlighetsgrad eller CVSS-poäng, bara om organisationen vill att SBOMinator, snarare än byggsystemet,
+ska stoppa byggen på grund av sårbarheter. Ändringen gäller på alla instanser inom några sekunder, utan omstart, och
+hamnar i granskningsloggen. Sätts `SBOMINATOR_BLOCK_ON_SEVERITY` eller `SBOMINATOR_BLOCK_ON_CVSS` i miljön eller i
+`config.toml` gäller det värdet, och fältet på sidan är låst.
 
 ## 6. Licenspolicyn
 
+![Admin, fliken Verdict: reglage för licenspolicyn och för blockering på sårbarheter](images/admin-verdict.png)
+
 Licenser läses och visas alltid. Policyn som stoppar byggen med licenser som inte är godkända är avstängd som
-standard (`SBOMINATOR_LICENCE_POLICY`). Att slå på den blockerar alla byggen vars licenser ingen har godkänt, så
+standard, och slås på med reglaget under **Admin → Verdict** (eller låses med `SBOMINATOR_LICENCE_POLICY`). Att slå på den blockerar alla byggen vars licenser ingen har godkänt, så
 kom överens med license-rollen först, och låt dem godkänna licenserna som används på sidan **Licences** innan du
 slår på den. Sidan visar vilka projekt som skulle blockeras, och med policyn på vilka som blockeras.
 
-Licensreglerna följer med i export och import av policyn (`GET`/`POST /api/v1/policy`, eller **Admin → Export and import decisions**),
+Licensreglerna följer med i export och import av policyn (`GET`/`POST /api/v1/policy`, eller **Admin → Export and import**),
 så de kan flyttas mellan installationer. Utvecklare som kontrollerar en SBOM lokalt med `/check` kan ge
 `?project=<sökväg>` för att få projektets licensregler; utan den gäller bara regler för alla projekt.
 
@@ -145,7 +149,7 @@ Larmgränser finns i [driftöverlämningen](project/08-handover.md#larm).
 
 ## 8. Flytta och spara beslut
 
-**Admin → Export and import decisions** laddar ner alla beslut som en JSON-fil, och importerar en. Använd det för
+**Admin → Export and import** laddar ner alla beslut som en JSON-fil, och importerar en. Använd det för
 att flytta beslut mellan installationer, hålla dem i git, eller som en extra säkerhetskopia. En import skapar eller
 uppdaterar det den listar och lämnar allt annat orört.
 

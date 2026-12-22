@@ -29,7 +29,7 @@ vault.
 
 ## 2. Users and roles
 
-![Admin: adding users with roles, creating API keys and linking groups to roles](../images/admin.png)
+![Admin, the Users tab: adding users with roles and changing their roles. The other tabs: single sign-on and group links, API keys, Verdict, notifications, vulnerability data, processing, export and import](../images/admin.png)
 
 ### With single sign-on
 
@@ -51,7 +51,7 @@ runs it at once. Without sync, roles are updated at each sign-in.
 
 ### Local users
 
-Without single sign-on, add people under **Admin → Add user** and tick their roles. Change roles in the
+Without single sign-on, add people under **Admin → Users** and tick their roles. Change roles in the
 **Users** list; for SSO users they follow their groups. You cannot remove your own admin role, and `root` always
 has every role. **Deactivate** stops a person from signing in. People change their own password under **Account**; reset a forgotten one with
 `python -m sbominator.cli set-password <user>`.
@@ -60,7 +60,7 @@ has every role. **Deactivate** stops a person from signing in. People change the
 
 Builds send SBOMs with an API key.
 
-1. Under **Admin → Create API key**, give it a name that says which build or team uses it.
+1. Under **Admin → API keys**, give it a name that says which build or team uses it.
 2. The key is shown **once**. Put it in the CI system's secret store, for example as `SBOMINATOR_API_KEY`.
 3. The list shows when each key was last used. **Revoke** a key that has leaked or is no longer used; builds using
    it get `401` at once.
@@ -91,18 +91,22 @@ Each person can also turn on email to themselves under **Account**. Email needs 
   the number of records per ecosystem and when they were imported, and warns when nothing has been imported.
   See [vulnerability-data.md](vulnerability-data.md).
 
-Blocking on vulnerabilities is off by default. Turn it on with `SBOMINATOR_BLOCK_ON_SEVERITY` or
-`SBOMINATOR_BLOCK_ON_CVSS`, only if your organisation wants SBOMinator, rather than the build system, to stop
-builds for vulnerabilities.
+Blocking on vulnerabilities is off by default. Turn it on with the switch under **Admin → Verdict**, and choose
+from which severity or CVSS score, only if your organisation wants SBOMinator, rather than the build system, to stop
+builds for vulnerabilities. The change applies on every instance within a few seconds, without a restart, and goes
+into the audit log. If `SBOMINATOR_BLOCK_ON_SEVERITY` or `SBOMINATOR_BLOCK_ON_CVSS` is set in the environment or in
+`config.toml`, that value applies and the field on the page is locked.
 
 ## 6. The licence policy
 
+![Admin, the Verdict tab: switches for the licence policy and for blocking on vulnerabilities](../images/admin-verdict.png)
+
 Licences are always read and shown. The policy that stops builds for licences that are not approved is off by
-default (`SBOMINATOR_LICENCE_POLICY`). Turning it on blocks every build whose licences nobody has approved, so
+default, and is turned on with the switch under **Admin → Verdict** (or locked with `SBOMINATOR_LICENCE_POLICY`). Turning it on blocks every build whose licences nobody has approved, so
 agree with the license role first, and let them approve the licences in use on the **Licences** page before you
 turn it on. The page shows which projects would be blocked, and with the policy on which ones are.
 
-Licence rules are part of the policy export and import (`GET`/`POST /api/v1/policy`, or **Admin → Export and import decisions**), so
+Licence rules are part of the policy export and import (`GET`/`POST /api/v1/policy`, or **Admin → Export and import**), so
 they can be moved between installations. Developers checking an SBOM locally with `/check` can pass
 `?project=<path>` to get the project's licence rules; without it only rules for all projects apply.
 
@@ -141,7 +145,7 @@ Alert thresholds are in the [operations handover](project/08-handover.md#alerts)
 
 ## 8. Moving and keeping decisions
 
-**Admin → Export and import decisions** downloads every decision as a JSON file, and imports one. Use it to move
+**Admin → Export and import** downloads every decision as a JSON file, and imports one. Use it to move
 decisions between installations, to keep them in git, or as an extra backup. An import creates or updates what it
 lists and leaves everything else unchanged.
 

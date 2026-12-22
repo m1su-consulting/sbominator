@@ -91,7 +91,7 @@ def test_block_on_cvss_is_off_by_default_and_can_be_turned_on(client, session, a
 
     make_user(session, "olle", Role.security)
     login(client, "olle")
-    assert "CVSS 9.0 or higher" in client.get("/admin").text
+    assert 'value="9.0"' in client.get("/admin").text
 
     import pytest
     with pytest.raises(RuntimeError, match="BLOCK_ON_CVSS"):
