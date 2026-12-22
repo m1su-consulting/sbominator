@@ -5,6 +5,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- Dependencies: a **Versions in use** column shows the versions the projects use now, newest first, with how
+  many projects use each; blocked and vulnerable versions stand out. Unfold it to see the projects per version and
+  block (or unblock) a version right from the list. The package page's Versions table has a **Used in** column, with
+  versions no longer in use last.
 - With `SBOMINATOR_OSV_SOURCE=local` the worker keeps the OSV database up to date itself: every
   `SBOMINATOR_OSV_SYNC_INTERVAL_HOURS` (6) it asks the download address whether the files changed
   (`If-None-Match`/`If-Modified-Since`, then a SHA-256 of the content) and imports only the ones that did. No cron

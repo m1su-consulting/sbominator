@@ -1,4 +1,4 @@
-{% from "_macros.html" import status as status_badge, origin %}
+{% from "_macros.html" import status as status_badge, origin, vulns %}
 <p class="sub">{{ total }} package{{ '' if total == 1 else 's' }}{% if shown < total %}, showing the first {{ shown }}: narrow the filter to see the rest{% endif %}.
   {% if groups|length > 1 %}<a href="#" data-expand-all>Expand all</a> · <a href="#" data-collapse-all>Collapse all</a>{% endif %}</p>
 <div class="card flush">
@@ -16,7 +16,7 @@
   <table class="tree-table">
     <thead><tr>
       {% if user.has(Role.security) %}<th style="width:32px"><input type="checkbox" data-select-all aria-label="Select all"></th>{% endif %}
-      <th style="width:90px">Type</th><th>Package</th><th>Origin</th><th>Licence</th><th>Status</th><th class="num">Projects</th><th>First seen</th><th>Note</th>
+      <th style="width:90px">Type</th><th>Package</th><th>Origin</th><th>Licence</th><th>Status</th><th>Versions in use</th><th class="num">Projects</th><th>First seen</th><th>Note</th>
     </tr></thead>
     {% for g in groups %}
     {% set foldable = g.namespace and g.rows|length > 1 %}
@@ -30,7 +30,7 @@
             <span class="muted">{{ g.rows|length }} packages{% if g.new %} · {{ g.new }} new{% endif %}{% if g.blocked %} · {{ g.blocked }} blocked{% endif %}</span></td>
         <td></td><td></td>
         <td>{% if g.rule %}{{ status_badge(g.rule.status) }} <span class="muted">namespace rule</span>{% endif %}</td>
-        <td colspan="3"></td>
+        <td colspan="4"></td>
       </tr>
       {% endif %}
       {% for r in g.rows %}
@@ -42,14 +42,51 @@
         <td>{{ origin(r.pkg.origin) }}</td>
         <td class="small">{% for l in r.licences %}<a class="mono" href="/licenses/{{ l|urlencode }}">{{ l }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
         <td>{{ status_badge(r.status) }}{% if r.rule %} <span class="muted" title="Decided by the rule on {{ r.rule.prefix }}">via {{ r.rule.prefix }}</span>{% endif %}</td>
+        <td>{% if r.in_use %}
+          <button type="button" class="vers" data-versions="vers-{{ r.pkg.id }}" aria-expanded="false" aria-controls="vers-{{ r.pkg.id }}"
+                  title="Show the versions in use, their projects{{ ' and block buttons' if user.has(Role.security) }}">
+            <span class="chev" aria-hidden="true"></span>
+            {% for u in r.in_use[:4] %}<span class="vchip vchip-{{ u.status }}{{ ' vchip-vuln' if u.version.vulnerabilities }}">{{ u.version.version or '(none)' }}<small>{{ u.projects|length }}</small></span>{% endfor %}
+            {% if r.in_use|length > 4 %}<span class="muted">+{{ r.in_use|length - 4 }}</span>{% endif %}
+          </button>
+        {% endif %}</td>
         <td class="num">{{ r.projects }}</td>
         <td class="muted">{{ r.pkg.first_seen_at|ago }}</td>
         <td class="muted">{{ (r.pkg.note or (r.rule.note if r.rule else ''))|truncate(60) }}</td>
       </tr>
+      {% if r.in_use %}
+      <tr class="versions-row {{ 'child' if foldable }}" id="vers-{{ r.pkg.id }}" hidden>
+        <td colspan="10">
+          <table class="versions">
+            <thead><tr><th>Version</th><th>Status</th><th>Vulnerabilities</th><th>Used in</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
+            <tbody>
+            {% for u in r.in_use %}{% set v = u.version %}
+              <tr>
+                <td class="mono">{{ v.version or '(none)' }}</td>
+                <td>{{ status_badge(u.status) }}{% if v.status_override %} <span class="muted">version rule</span>{% endif %}</td>
+                <td>{{ vulns(v, 3) }}{% if not v.vulnerabilities %}<span class="muted">{{ 'none known' if v.vulns_checked_at else 'not checked' }}</span>{% endif %}</td>
+                <td class="small">{% for p in u.projects %}<a class="mono" href="/projects/{{ p.id }}">{{ p.path }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
+                {% if user.has(Role.security) %}
+                <td class="row-actions">
+                  {% if v.status_override and v.status_override.value == 'blocked' %}
+                  <button class="small" formaction="/versions/{{ v.id }}" name="override" value="inherit">Unblock</button>
+                  {% else %}
+                  <button class="bad small" formaction="/versions/{{ v.id }}" name="override" value="blocked"
+                          data-confirm="Block {{ r.pkg.display_name }} {{ v.version }}? Builds of {{ u.projects|length }} project(s) that use it will fail.">Block this version</button>
+                  {% endif %}
+                </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </td>
+      </tr>
+      {% endif %}
       {% endfor %}
     </tbody>
     {% else %}
-    <tbody><tr><td colspan="9" class="empty">No packages match.</td></tr></tbody>
+    <tbody><tr><td colspan="10" class="empty">No packages match.</td></tr></tbody>
     {% endfor %}
   </table>
 </form>

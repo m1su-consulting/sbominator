@@ -78,15 +78,17 @@
 <div class="card flush">
   <h2>Versions</h2>
   <table>
-    <thead><tr><th>Version</th><th>Effective</th><th>Rule</th><th>Licence</th><th>Vulnerabilities</th><th>First seen</th><th>Note</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th>Version</th><th>Effective</th><th>Rule</th><th>Licence</th><th>Vulnerabilities</th><th>Used in</th><th>First seen</th><th>Note</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for v in versions %}
-      <tr>
+      {% set users_of = used_in.get(v.id, []) %}
+      <tr class="{{ 'unused' if not users_of }}">
         <td class="mono">{{ v.version or '(none)' }}</td>
         <td>{{ status(v.shown_status) }}</td>
         <td class="muted">{{ v.rule_label or 'inherits package' }}</td>
         <td>{{ licence(v.license) }}</td>
         <td>{{ vulns(v) }}{% if not v.vulnerabilities %}<span class="muted">{{ 'none known' if v.vulns_checked_at else 'not checked' }}</span>{% endif %}</td>
+        <td class="small">{% for p in users_of %}<a class="mono" href="/projects/{{ p.id }}">{{ p.path }}</a>{{ ', ' if not loop.last }}{% else %}<span class="muted">not in use</span>{% endfor %}</td>
         <td class="muted">{{ v.first_seen_at|ago }}</td>
         <td class="muted">{{ v.note }}</td>
         {% if user.has(Role.security) %}

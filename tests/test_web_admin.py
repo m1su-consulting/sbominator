@@ -80,3 +80,37 @@ def test_static_links_change_when_the_files_change(client):
     page = client.get("/login").text
     assert f"/static/app.css?v={_static_hash()}" in page
     assert templates.env.globals["static_hash"] == _static_hash()
+
+
+def test_dependencies_show_the_versions_in_use_and_block_one(client, session, api_key):
+    """Which versions the projects use now, and by which projects, with a quick block from the list."""
+    import json
+
+    csrf = _setup(client, session, api_key)
+    doc = json.loads(fixture("cyclonedx.json"))
+    for c in doc["components"]:
+        if c.get("name") == "lodash":
+            c["version"] = "4.17.4"
+            c["purl"] = c["purl"].replace("@4.17.21", "@4.17.4")
+    client.post("/api/v1/sbom?project=acme/old", content=json.dumps(doc), headers={"X-API-Key": api_key})
+    page = client.get("/packages?q=lodash").text
+    assert "Versions in use" in page
+    # newest version first, each with how many projects use it, and the projects in the folded row
+    assert page.index('vchip vchip-unverified">4.17.21<small>1') < page.index('">4.17.4<small>1')
+    assert '/projects/' in page and ">acme/old</a>" in page and ">acme/app</a>" in page
+
+    old = session.scalars(select(PackageVersion).where(PackageVersion.version == "4.17.4")).one()
+    old.note = "kept"
+    session.commit()
+    r = client.post(f"/versions/{old.id}", data={"csrf": csrf, "override": "blocked", "note": "",
+                                                 "return_to": "/packages?q=lodash"}, follow_redirects=False)
+    assert r.headers["location"] == "/packages?q=lodash"
+    page = client.get(r.headers["location"]).text
+    assert "lodash 4.17.4 blocked" in page and 'vchip vchip-blocked">4.17.4' in page and ">Unblock<" in page
+    session.expire_all()
+    assert session.get(PackageVersion, old.id).note == "kept"  # an empty reason from the list keeps the note
+
+    # the package page: who uses each version, unused ones last
+    detail = client.get(f"/packages/{old.package_id}").text
+    assert "Used in" in detail and ">acme/old</a>" in detail
+    assert client.get("/packages?q=lodash", headers={"x-partial": "1"}).status_code == 200
