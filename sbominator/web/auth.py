@@ -95,12 +95,15 @@ def oidc_callback(request: Request, session: DB, code: str = "", state: str = ""
     if error:
         return _login_page(request, next, f"Sign-in was cancelled or refused: {error_description or error}"[:300], 400)
     try:
-        claims = oidc.finish(pending, state, code)
+        claims, id_token = oidc.finish(pending, state, code)
         user = oidc.login(session, oidc.identity(claims))
     except oidc.OidcError as e:
         session.rollback()
         return _login_page(request, next, str(e), 403)
     start_session(request.session, user)
+    request.session["sso"] = True
+    if len(id_token) <= 2500:  # the session is a cookie; a big token (many groups) would not fit
+        request.session["idt"] = id_token
     return RedirectResponse(_safe_next(next), status_code=303)
 
 
@@ -204,5 +207,17 @@ def account_password(
 
 @router.post("/logout", dependencies=[CSRF])
 def logout(request: Request):
+    s = get_settings()
+    sso, id_token = request.session.get("sso"), request.session.get("idt", "")
     request.session.clear()
+    if sso and s.oidc_enabled and s.oidc_logout:
+        from sbominator.services import oidc
+
+        if s.oidc_redirect_uri:  # the public address, when a proxy hides it
+            back_to = s.oidc_redirect_uri.split("/login/oidc/callback")[0] + "/login?signed_out=1"
+        else:
+            back_to = f"{request.url_for('login_form')}?signed_out=1"
+        url = oidc.logout_url(back_to, id_token)
+        if url:
+            return RedirectResponse(url, status_code=303)
     return RedirectResponse("/login?signed_out=1", status_code=303)
