@@ -10,28 +10,29 @@
 </div>
 
 {% if user.has(Role.security) %}
-<div class="card">
+<div class="card" id="rule-form">
   <h2>Block or allow</h2>
   <form method="post" action="/rules" class="rule-form">
     <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if prefill.back_to %}<input type="hidden" name="back_to" value="{{ prefill.back_to }}">{% endif %}
     <label>Type
-      <select name="type">{% for t in types %}<option value="{{ t }}" {{ 'selected' if t == 'maven' }}>{{ t }}</option>{% endfor %}</select>
+      <select name="type">{% for t in types %}<option value="{{ t }}" {{ 'selected' if t == (prefill.type or 'maven') }}>{{ t }}</option>{% endfor %}</select>
     </label>
     <fieldset class="seg">
       <legend>What</legend>
-      <label><input type="radio" name="scope" value="namespace" checked> A namespace and everything under it</label>
-      <label><input type="radio" name="scope" value="package"> One package</label>
+      <label><input type="radio" name="scope" value="namespace" {{ 'checked' if prefill.scope != 'package' }}> A namespace and everything under it</label>
+      <label><input type="radio" name="scope" value="package" {{ 'checked' if prefill.scope == 'package' }}> One package, all or some of its versions</label>
     </fieldset>
     <label class="grow">Namespace or package
-      <input type="text" name="value" required autocomplete="off" list="rule-suggestions" data-suggest="/rules/suggest"
+      <input type="text" name="value" required autocomplete="off" list="rule-suggestions" data-suggest="/rules/suggest" value="{{ prefill.value }}"
              placeholder="e.g. ch.qos.logback  or  ch.qos.logback/logback-classic  or  @acme  or  left-pad">
       <datalist id="rule-suggestions"></datalist>
     </label>
     <label class="versions-field">Versions <span class="muted">(only for one package)</span>
-      <input type="text" name="versions" placeholder="all versions, or e.g. <2.17.1  >=2.0.0|<2.17.1  1.2.3">
+      <input type="text" name="versions" value="{{ prefill.versions }}" placeholder="all versions, or e.g. <2.17.1  >=2.0.0|<2.17.1  1.2.3">
     </label>
     <label class="grow">Reason
-      <input type="text" name="note" placeholder="Shown to everyone and in CI results (optional)">
+      <input type="text" name="note" placeholder="Shown to everyone and in CI results (optional)"{% if prefill.value %} autofocus{% endif %}>
     </label>
     <div class="inline">
       <button class="bad" name="action" value="blocked">Block</button>
@@ -41,7 +42,10 @@
   <p class="muted small">Examples: Maven namespace <code>ch.qos</code> covers <code>ch.qos.logback/logback-classic</code>;
     npm namespace <code>@acme</code> covers <code>@acme/ui-kit</code>. A package that hasn't been seen yet can be blocked in
     advance. Versions: leave empty for every version, or give one version (<code>2.14.1</code>) or a range
-    (<code>&lt;2.17.1</code>, <code>&gt;=2.0.0|&lt;2.17.1</code>); a version rule wins over the package's own status.</p>
+    (<code>&lt;2.17.1</code>, <code>&gt;=2.0.0|&lt;2.17.1</code>); a version rule wins over the package's own status.
+    To block a namespace but let some versions of one package in, block the namespace, then allow that package with
+    the versions filled in (e.g. <code>org.apache.logging.log4j/log4j-api</code>, <code>&gt;=2.17.1</code>): other
+    versions stay blocked by the namespace. Leave the versions empty to let every version of it in.</p>
 </div>
 {% endif %}
 

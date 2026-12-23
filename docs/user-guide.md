@@ -99,6 +99,16 @@ På **Rules**, under *Block or allow*:
 Regler tas bort på samma sida. På en paketsida kan du också lägga till versionsintervall och tillåta eller
 blockera en enskild version.
 
+**Från Dependencies.** Länken **Block or allow…** på en namnrymd, ett paket eller (bland de utfällda versionerna,
+som **Range…**) en version öppnar formuläret ovan redan ifyllt. När du klickar **Block** eller **Allow** kommer du
+tillbaka till listan med samma filter.
+
+**Blockera en namnrymd men släppa in vissa versioner av ett paket.** Blockera namnrymden, till exempel
+`org.apache.logging.log4j`. Tillåt sedan paketet med versionerna ifyllda, till exempel
+`org.apache.logging.log4j/log4j-api` och `>=2.17.1`. De versionerna går igenom, andra versioner av paketet och
+alla andra paket i namnrymden förblir blockerade. Lämna versionerna tomma för att släppa in alla versioner av
+paketet.
+
 ![Rules: formuläret för att blockera eller tillåta, namespace-regler och paketbeslut](images/rules.png)
 
 ### Egen kod

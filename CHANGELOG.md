@@ -5,6 +5,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- Dependencies: **Block or allow…** on a namespace, a package and (as **Range…**) a version in use opens the Rules
+  form already filled in, and comes back to the list with the same filters when done. The Rules page explains how
+  to block a namespace but let some versions of one package in.
 - Dependencies: a **Versions in use** column shows the versions the projects use now, newest first, with how
   many projects use each; blocked and vulnerable versions stand out. Unfold it to see the projects per version and
   block (or unblock) a version right from the list. The package page's Versions table has a **Used in** column, with

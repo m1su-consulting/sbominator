@@ -30,7 +30,7 @@
             <span class="muted">{{ g.rows|length }} packages{% if g.new %} · {{ g.new }} new{% endif %}{% if g.blocked %} · {{ g.blocked }} blocked{% endif %}</span></td>
         <td></td><td></td>
         <td>{% if g.rule %}{{ status_badge(g.rule.status) }} <span class="muted">namespace rule</span>{% endif %}</td>
-        <td colspan="4"></td>
+        <td colspan="4">{% if user.has(Role.security) %}<a class="small" href="/rules{{ qs({}, type=g.type, scope='namespace', value=g.namespace, back_to='/packages' ~ qs(params)) }}#rule-form">Block or allow…</a>{% endif %}</td>
       </tr>
       {% endif %}
       {% for r in g.rows %}
@@ -52,7 +52,8 @@
         {% endif %}</td>
         <td class="num">{{ r.projects }}</td>
         <td class="muted">{{ r.pkg.first_seen_at|ago }}</td>
-        <td class="muted">{{ (r.pkg.note or (r.rule.note if r.rule else ''))|truncate(60) }}</td>
+        <td class="muted">{{ (r.pkg.note or (r.rule.note if r.rule else ''))|truncate(60) }}
+          {% if user.has(Role.security) %}<a class="small rule-link" href="/rules{{ qs({}, type=r.pkg.purl_type, scope='package', value=r.pkg.display_name, back_to='/packages' ~ qs(params)) }}#rule-form">Block or allow…</a>{% endif %}</td>
       </tr>
       {% if r.in_use %}
       <tr class="versions-row {{ 'child' if foldable }}" id="vers-{{ r.pkg.id }}" hidden>
@@ -74,6 +75,8 @@
                   <button class="bad small" formaction="/versions/{{ v.id }}" name="override" value="blocked"
                           data-confirm="Block {{ r.pkg.display_name }} {{ v.version }}? Builds of {{ u.projects|length }} project(s) that use it will fail.">Block this version</button>
                   {% endif %}
+                  <a class="small" href="/rules{{ qs({}, type=r.pkg.purl_type, scope='package', value=r.pkg.display_name, versions='>=' ~ v.version, back_to='/packages' ~ qs(params)) }}#rule-form"
+                     title="A version range, e.g. this version and newer">Range…</a>
                 </td>
                 {% endif %}
               </tr>
