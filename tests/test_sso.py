@@ -109,6 +109,15 @@ def sso_login(client, idp, groups=None, **claims):
     return client.get(f"/login/oidc/callback?code=the-code&state={q['state'][0]}", follow_redirects=False)
 
 
+def provider_logout(r) -> str:
+    """Sign-out after SSO answers with a page that moves on to the provider (not a redirect, because of the CSP
+    form-action rule); returns where it goes."""
+    import html
+
+    assert r.status_code == 200 and "location" not in r.headers, "a form's redirect to another site is blocked"
+    return html.unescape(re.search(r'http-equiv="refresh" content="0;url=([^"]+)"', r.text).group(1))
+
+
 # ------------------------------------------------------------------ matching
 def test_group_names_match_keycloak_paths_ad_cns_and_ids():
     names = groupsync.expand({"/Security/Owners", "CN-Style", "0b9e-guid"})
@@ -550,7 +559,7 @@ def test_sign_in_goes_straight_to_sso_with_auto_redirect(client, session, idp, m
     # signing out shows the page instead of signing straight in again
     csrf = client.get("/account").text.split('name="csrf" value="')[1].split('"')[0]
     r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
-    back_to = parse_qs(urlparse(r.headers["location"]).query)["post_logout_redirect_uri"][0]  # via the provider
+    back_to = parse_qs(urlparse(provider_logout(r)).query)["post_logout_redirect_uri"][0]  # via the provider
     page = client.get(urlparse(back_to).path + "?" + urlparse(back_to).query, follow_redirects=False)
     assert page.status_code == 200 and "You are signed out." in page.text and "/login/oidc" in page.text
     # root's way in: username and password at /login/local
@@ -608,8 +617,9 @@ def test_sign_out_also_signs_out_at_the_provider(client, session, idp, monkeypat
     assert sso_login(client, idp, groups=["readers"]).status_code == 303
     csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
     r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
-    q = parse_qs(urlparse(r.headers["location"]).query)
-    assert r.headers["location"].startswith(f"{ISSUER}/protocol/openid-connect/logout?")
+    url = provider_logout(r)
+    q = parse_qs(urlparse(url).query)
+    assert url.startswith(f"{ISSUER}/protocol/openid-connect/logout?")
     assert q["client_id"] == [CLIENT] and q["id_token_hint"][0].count(".") == 2
     assert q["post_logout_redirect_uri"][0].endswith("://testserver/login?signed_out=1")
     assert client.get("/", follow_redirects=False).status_code in (302, 303, 401)  # signed out here too
@@ -619,7 +629,7 @@ def test_sign_out_also_signs_out_at_the_provider(client, session, idp, monkeypat
     assert sso_login(client, idp, groups=["readers"]).status_code == 303
     csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/").text).group(1)
     r = client.post("/logout", data={"csrf": csrf}, follow_redirects=False)
-    assert parse_qs(urlparse(r.headers["location"]).query)["post_logout_redirect_uri"] == [
+    assert parse_qs(urlparse(provider_logout(r)).query)["post_logout_redirect_uri"] == [
         "https://sbom.example/login?signed_out=1"]
 
     # turned off, or a local sign-in: only SBOMinator's own session ends

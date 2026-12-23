@@ -219,5 +219,7 @@ def logout(request: Request):
             back_to = f"{request.url_for('login_form')}?signed_out=1"
         url = oidc.logout_url(back_to, id_token)
         if url:
-            return RedirectResponse(url, status_code=303)
+            # not a 303 straight there: browsers apply the CSP form-action rule to a form's redirects, and would
+            # silently stay on the page
+            return render(request, "signing_out.html", None, url=url)
     return RedirectResponse("/login?signed_out=1", status_code=303)

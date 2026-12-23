@@ -81,8 +81,12 @@ def test_sso_roles() -> None:
     for cookie in c.cookies.jar:  # send Keycloak's session cookie, as a browser would, so the test means something
         cookie.secure = False
     out = c.post(f"{APP}/logout", data={"csrf": csrf})
+    # a page that moves on to Keycloak (a redirect would be blocked by the CSP form-action rule in a browser)
+    m = re.search(r'http-equiv="refresh" content="0;url=([^"]+)"', out.text)
+    if m:
+        out = c.get(html.unescape(m.group(1)))
     page = c.get(f"{APP}/login/oidc?next=/")
-    check("SSO: signing out also signs out of Keycloak", "You are signed out" in out.text
+    check("SSO: signing out also signs out of Keycloak", m is not None and "You are signed out." in out.text
           and 'id="kc-form-login"' in page.text, f"{out.url} {page.url}")
     _, r = sso_login("dave")
     check("SSO: dave (no linked group) is refused", "not in a group" in r.text, str(r.url))
