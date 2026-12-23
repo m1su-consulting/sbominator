@@ -188,3 +188,4 @@ tr.versions-row > td { background: rgba(127,127,127,.04); padding: 6px 12px 10px
 table.versions { width: auto; min-width: 60%; }
 table.versions th, table.versions td { padding: 4px 10px; }
 tr.unused > td { opacity: .6; }
+.rule-link { display: block; white-space: nowrap; }

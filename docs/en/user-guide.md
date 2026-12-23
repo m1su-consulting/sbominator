@@ -98,6 +98,15 @@ On **Rules**, under *Block or allow*:
 Rules are removed from the same page. On a package page you can also add version ranges and allow or block a
 single version.
 
+**From Dependencies.** The **Block or allow…** link on a namespace, a package or (among the unfolded versions, as
+**Range…**) a version opens the form above already filled in. When you click **Block** or **Allow** you come back
+to the list with the same filters.
+
+**Block a namespace but let some versions of one package in.** Block the namespace, for example
+`org.apache.logging.log4j`. Then allow the package with the versions filled in, for example
+`org.apache.logging.log4j/log4j-api` and `>=2.17.1`. Those versions pass; other versions of the package and every
+other package in the namespace stay blocked. Leave the versions empty to let every version of the package in.
+
 ![Rules: the form to block or allow, namespace rules and package decisions](../images/rules.png)
 
 ### In-house code

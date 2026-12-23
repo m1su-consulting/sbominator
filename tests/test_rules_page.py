@@ -145,3 +145,49 @@ def test_only_owners_get_rule_suggestions(client, session, api_key):
     make_user(session, "rita", Role.read)
     login(client, "rita")
     assert client.get("/rules/suggest", params={"type": "maven", "q": "qos"}).status_code == 403
+
+
+def test_block_a_namespace_from_dependencies_and_let_some_versions_of_one_package_in(client, session, api_key):
+    """Block or allow… on the list opens the Rules form filled in, and comes back to the list when done."""
+    import html
+    import re
+    from urllib.parse import parse_qs, urlparse
+
+    make_user(session, "olle", Role.security)
+    _seed(client, api_key)
+    csrf = login(client, "olle")
+    page = client.get("/packages?path=ch.qos").text
+    links = [html.unescape(x) for x in re.findall(r'href="(/rules\?[^"]+)"', page)]
+    ns_link = next(x for x in links if "scope=namespace" in x)
+    q = parse_qs(urlparse(ns_link).query)
+    assert q["type"] == ["maven"] and q["value"] == ["ch.qos.logback"] and q["back_to"] == ["/packages?path=ch.qos"]
+    form = client.get(ns_link).text
+    assert 'value="ch.qos.logback"' in form and 'name="back_to" value="/packages?path=ch.qos"' in form
+
+    r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "namespace", "value": "ch.qos.logback",
+                                    "action": "blocked", "back_to": "/packages?path=ch.qos"}, follow_redirects=False)
+    assert r.headers["location"] == "/packages?path=ch.qos"
+    assert "Blocked everything under maven ch.qos.logback" in client.get(r.headers["location"]).text
+
+    # let logback-classic 1.2.11 and newer in; logback-core stays blocked by the namespace
+    pkg_link = next(x for x in re.findall(r'href="(/rules\?[^"]+)"', client.get("/packages?path=ch.qos").text)
+                    if "logback-classic" in x and "versions" in html.unescape(x))
+    assert parse_qs(urlparse(html.unescape(pkg_link)).query)["versions"] == [">=1.2.11"]
+    r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+                                    "value": "ch.qos.logback/logback-classic", "versions": ">=1.2.11",
+                                    "action": "allowed", "back_to": "/packages?path=ch.qos"}, follow_redirects=False)
+    assert r.headers["location"] == "/packages?path=ch.qos"
+    verdict = client.post("/api/v1/check", content=json.dumps(BOM), headers={"X-API-Key": api_key}).json()
+    blocked = " ".join(d["package"] for d in verdict["dependencies"] if d["status"] == "blocked")
+    assert "logback-core" in blocked and "logback-classic" not in blocked
+
+    # a mistake keeps the form filled in
+    r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+                                    "value": "ch.qos.logback/logback-core", "versions": "~~1",
+                                    "action": "allowed", "back_to": "/packages?path=ch.qos"}, follow_redirects=False)
+    assert r.headers["location"].startswith("/rules?") and "back_to=%2Fpackages" in r.headers["location"]
+    # a link to another site is not followed
+    assert client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "namespace", "value": "org.slf4j",
+                                       "action": "blocked", "back_to": "//evil.example/"},
+                       follow_redirects=False).headers["location"] == "/rules"
+    assert 'name="back_to"' not in client.get("/rules?back_to=//evil.example/").text

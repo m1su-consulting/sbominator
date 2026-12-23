@@ -165,7 +165,12 @@ def _package_purl(purl_type: str, value: str) -> str:
 
 
 @router.get("/rules")
-def rules_page(request: Request, session: DB, user: CurrentUser):
+def rules_page(request: Request, session: DB, user: CurrentUser, type: str = "", scope: str = "", value: str = "",
+               versions: str = "", back_to: str = ""):
+    # filled in from a link elsewhere, e.g. "Block or allow…" on the Dependencies list
+    prefill = {"type": type.strip().lower()[:50], "scope": scope if scope in ("namespace", "package") else "",
+               "value": value.strip()[:500], "versions": versions.strip()[:200],
+               "back_to": back_to if back_to.startswith("/") and not back_to.startswith("//") else ""}
     namespace_rules = session.scalars(select(NamespaceRule).order_by(NamespaceRule.purl_type, NamespaceRule.prefix)).all()
     decided = session.scalars(select(Package).where(Package.reviewed_at.is_not(None))
                               .order_by(Package.status.desc(), Package.purl_type, Package.namespace, Package.name)).all()
@@ -175,7 +180,7 @@ def rules_page(request: Request, session: DB, user: CurrentUser):
     covered = {r.id: sum(1 for _ in ns.packages_under(session, r.purl_type, r.prefix)) for r in namespace_rules}
     types = sorted(set(RULE_TYPES) | set(session.scalars(select(Package.purl_type).distinct())))
     return render(request, "rules.html", user, namespace_rules=namespace_rules, decided=decided, versions=versions,
-                  ranges=ranges, covered=covered, types=types)
+                  ranges=ranges, covered=covered, types=types, prefill=prefill)
 
 
 @router.get("/rules/suggest")
@@ -193,9 +198,23 @@ def rules_add(
     request: Request, session: DB, user: Security,
     type: Annotated[str, Form()], scope: Annotated[str, Form()], value: Annotated[str, Form()],
     action: Annotated[str, Form()], note: Annotated[str, Form()] = "", versions: Annotated[str, Form()] = "",
+    back_to: Annotated[str, Form()] = "",
 ):
     if action not in ("allowed", "blocked") or scope not in ("namespace", "package"):
         raise HTTPException(400, "Unknown action")
+    request.session.pop("flash", None)  # what _rules_add says decides where to go next
+    response = _rules_add(request, session, user, type, scope, value, action, note, versions)
+    if back_to:
+        if request.session.get("flash", "").startswith(("Blocked", "Allowed")):
+            return back(request, back_to, None, default="/rules")  # done: back to e.g. the Dependencies list
+        # not done (a typo in the versions, ...): the form again, as it was filled in
+        return back(request, "/rules" + _qs({"type": type, "scope": scope, "value": value, "versions": versions,
+                                             "back_to": back_to}) + "#rule-form", None)
+    return response
+
+
+def _rules_add(request: Request, session, user, type: str, scope: str, value: str, action: str, note: str,
+               versions: str):
     purl_type = type.strip().lower()
     verb = "Blocked" if action == "blocked" else "Allowed"
     if scope == "namespace":
