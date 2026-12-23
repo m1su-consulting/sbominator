@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/app.css?v={{ static_hash }}">
   <script src="/static/app.js?v={{ static_hash }}" defer></script>
 </head>
-<body>
+<body class="{% block main_class %}{% endblock %}">
 {% set nav_path = request.url.path %}
 <header class="top"><div class="inner">
   <a class="brand" href="/">SBOM<span>inator</span></a>

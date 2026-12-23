@@ -191,3 +191,23 @@ def test_block_a_namespace_from_dependencies_and_let_some_versions_of_one_packag
                                        "action": "blocked", "back_to": "//evil.example/"},
                        follow_redirects=False).headers["location"] == "/rules"
     assert 'name="back_to"' not in client.get("/rules?back_to=//evil.example/").text
+
+
+def test_blocked_versions_and_rules_from_higher_up_show_on_the_list(client, session, api_key):
+    from sbominator.models import PackageVersion
+
+    make_user(session, "olle", Role.security)
+    _seed(client, api_key)
+    csrf = login(client, "olle")
+    ver = session.scalars(select(PackageVersion).join(Package).where(Package.name == "logback-core")).one()
+    client.post(f"/versions/{ver.id}", data={"csrf": csrf, "override": "blocked", "return_to": "/packages"})
+    page = client.get("/packages?path=ch.qos").text
+    # on the package and on its namespace, although the package itself is still allowed
+    assert page.count('1 version blocked<') == 2 and 'title="1.2.11">1 version blocked' in page
+    # a rule higher up shows on the namespace row too
+    client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "namespace", "value": "ch",
+                                "action": "blocked"})
+    page = client.get("/packages?path=ch.qos").text
+    assert "rule on ch<" in page and 'b-blocked">2 packages blocked<' in page
+    assert "1 version blocked" not in page  # the whole package is blocked now, so its versions aren't counted
+    assert '<body class="wide">' in page

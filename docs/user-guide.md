@@ -83,6 +83,10 @@ som använder den, och med **Block this version** (eller **Unblock**) direkt i l
 listan sparas med beslutet. På paketets sida visar kolumnen **Used in** samma sak för alla versioner, och de som
 inget projekt använder längre ligger sist och nedtonade.
 
+Är en version blockerad fast paketet inte är det (en versionsregel, ett intervall eller en sårbarhet) står det
+**1 version blocked** under paketets status och på namnrymdens rad. Namnrymdens rad visar också regeln som gäller
+för den, även när regeln ligger högre upp (till exempel *rule on org.apache*).
+
 ![Dependencies: versionerna av log4j-api utfällda, med projekten som använder dem och knappen Block this version](images/packages-versions.png)
 
 ![Ett paket: beslutet, ett blockerat versionsintervall, projekten som använder det och versionerna med licens och sårbarheter](images/package.png)
