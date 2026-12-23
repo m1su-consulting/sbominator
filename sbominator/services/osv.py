@@ -46,13 +46,15 @@ def block_threshold() -> int | None:
 
 def blocking_vulnerability(ver: PackageVersion | None) -> Vulnerability | None:
     """The worst vulnerability that blocks the version: severity at or above SBOMINATOR_BLOCK_ON_SEVERITY, or a
-    CVSS base score at or above SBOMINATOR_BLOCK_ON_CVSS. None when both are off (the default: only report)."""
+    CVSS base score at or above SBOMINATOR_BLOCK_ON_CVSS. None when both are off (the default: only report).
+    A vulnerability someone has accepted for the package (and version) doesn't block while the exception lasts."""
     threshold, cvss = block_threshold(), runtime_settings.block_on_cvss()
     if (threshold is None and cvss is None) or ver is None:
         return None
     hits = [v for v in ver.vulnerabilities
-            if (threshold is not None and severity_rank(v.severity) >= threshold)
-            or (cvss is not None and v.cvss_score is not None and v.cvss_score >= cvss)]
+            if ((threshold is not None and severity_rank(v.severity) >= threshold)
+                or (cvss is not None and v.cvss_score is not None and v.cvss_score >= cvss))
+            and ver.package.accepted(v, ver.version) is None]
     return max(hits, key=lambda v: (severity_rank(v.severity), v.cvss_score or 0), default=None)
 
 

@@ -60,8 +60,8 @@ def test_namespace_block_applies_to_known_and_unknown(client, session, api_key):
 def test_most_specific_and_package_decision_win(client, session, api_key):
     client.post("/api/v1/sbom?project=java/app", content=fixture("maven.json"), headers=H(api_key))
     csrf = _owner(client, session)
-    client.post("/tree/rule", data={"csrf": csrf, "type": "maven", "path": "org.springframework", "action": "blocked"})
-    client.post("/tree/rule", data={"csrf": csrf, "type": "maven", "path": "org.springframework.boot", "action": "allowed"})
+    client.post("/tree/rule", data={"csrf": csrf, "note": "test", "type": "maven", "path": "org.springframework", "action": "blocked"})
+    client.post("/tree/rule", data={"csrf": csrf, "note": "test", "type": "maven", "path": "org.springframework.boot", "action": "allowed"})
     core = session.scalars(select(Package).where(Package.name == "spring-core")).one()
     lookup = lambda p: client.get("/api/v1/lookup", params={"purl": p}, headers=H(api_key)).json()  # noqa: E731
     assert lookup("pkg:maven/org.springframework.boot/spring-boot@3.2.0")["status"] == "allowed"
@@ -79,17 +79,17 @@ def test_tree_pages_and_counts(client, session, api_key):
     assert ">org<" in maven and ">io<" in maven
     org = client.get("/tree?type=maven&path=org").text
     assert ">springframework<" in org and ">apache<" in org
-    client.post("/tree/rule", data={"csrf": csrf, "type": "maven", "path": "org.springframework", "action": "blocked"})
+    client.post("/tree/rule", data={"csrf": csrf, "note": "test", "type": "maven", "path": "org.springframework", "action": "blocked"})
     boot = client.get("/tree?type=maven&path=org.springframework.boot").text
     assert "inherits" in boot and "spring-boot-starter-web" in boot and "namespace org.springframework" in boot
     page = client.get("/tree?type=maven&path=org.springframework").text
     assert "3 packages · 0 new · 3 blocked" in page
     assert "Remove rule" in page
     assert 'name="path" value="org.springframework"' in page
-    r = client.post("/tree/rule", data={"csrf": csrf, "type": "maven", "path": "org.springframework", "action": "remove"})
+    r = client.post("/tree/rule", data={"csrf": csrf, "note": "test", "type": "maven", "path": "org.springframework", "action": "remove"})
     assert "Removed rule" in r.text
     # new filter on the packages page respects namespace rules
-    client.post("/tree/rule", data={"csrf": csrf, "type": "maven", "path": "org.apache", "action": "allowed"})
+    client.post("/tree/rule", data={"csrf": csrf, "note": "test", "type": "maven", "path": "org.apache", "action": "allowed"})
     new_only = client.get("/packages?new=1").text
     assert "commons-lang3" not in new_only and "spring-core" in new_only
 
@@ -97,16 +97,16 @@ def test_tree_pages_and_counts(client, session, api_key):
 def test_reporter_cannot_set_rules(client, session, api_key):
     make_user(session, "rita", Role.read)
     csrf = login(client, "rita")
-    r = client.post("/tree/rule", data={"csrf": csrf, "type": "maven", "path": "org", "action": "blocked"})
+    r = client.post("/tree/rule", data={"csrf": csrf, "note": "test", "type": "maven", "path": "org", "action": "blocked"})
     assert r.status_code == 403
 
 
 def test_namespaces_in_export_import(client, session, api_key):
     _, admin = create_api_key(session, "admin", None, KeyScope.admin)
     doc = {"namespaces": [{"type": "maven", "prefix": "org.springframework", "status": "blocked", "note": "x"}]}
-    assert client.post("/api/v1/policy", json=doc, headers=H(admin)).json()["namespace_rules"] == 1
+    assert client.post("/api/v1/policy?reason=test", json=doc, headers=H(admin)).json()["namespace_rules"] == 1
     exported = client.get("/api/v1/policy", headers=H(api_key)).json()
     assert exported["namespaces"] == [{"type": "maven", "prefix": "org.springframework", "status": "blocked", "note": "x"}]
-    assert client.post("/api/v1/policy", json=exported, headers=H(admin)).json()["namespace_rules"] == 0
+    assert client.post("/api/v1/policy?reason=test", json=exported, headers=H(admin)).json()["namespace_rules"] == 0
     body = client.post("/api/v1/check", content=fixture("maven.json"), headers=H(api_key)).json()
     assert body["verdict"] == "blocked" and body["blocked"] == 3

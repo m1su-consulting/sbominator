@@ -11,8 +11,8 @@
     <label class="grow">Project path <span class="muted">(empty: every project)</span>
       <input type="text" name="project" placeholder="e.g. acme/payments, covers everything under it">
     </label>
-    <label class="grow">Note
-      <input type="text" name="note" placeholder="e.g. agreement with the vendor, ticket LEGAL-12 (optional)">
+    <label class="grow">Reason
+      <input type="text" name="note" required maxlength="2000" placeholder="e.g. agreement with the vendor, ticket LEGAL-12">
     </label>
     <div class="inline">
       <button class="ok" name="action" value="approve">Approve</button>
@@ -36,7 +36,7 @@
         <td class="muted">{{ r.note }}</td>
         <td class="muted">{{ r.created_at|ago }}{% if r.created_by %} by {{ r.created_by.username }}{% endif %}</td>
         {% if user.has(Role.license) %}<td class="num">
-          <form method="post" action="/licenses/rules/{{ r.id }}/delete" data-confirm="Remove the rule for {{ r.license }} on {{ r.project_prefix or 'all projects' }}?">
+          <form method="post" action="/licenses/rules/{{ r.id }}/delete" data-confirm="Remove the rule for {{ r.license }} on {{ r.project_prefix or 'all projects' }}?" data-reason="Why? The reason is kept in the History.">
             <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="return_to" value="{{ return_to }}">
             <button class="small">Remove</button></form></td>{% endif %}
       </tr>

@@ -226,7 +226,7 @@ def test_admin_without_security_cannot_decide(client, session):
     csrf = login(client, "ops")
     assert client.get("/admin").status_code == 200
     assert "needs the security role" in client.get("/admin").text
-    r = client.post("/admin/policy", data={"csrf": csrf}, files={"file": ("p.json", b"{}")})
+    r = client.post("/admin/policy", data={"csrf": csrf, "note": "test"}, files={"file": ("p.json", b"{}")})
     assert r.status_code == 403
     client.post("/logout", data={"csrf": csrf})
     login(client, "dec")

@@ -36,9 +36,9 @@ def test_in_house_in_export_import(client, session, api_key):
     client.post("/api/v1/sbom?project=java/app", content=fixture("maven.json"), headers=H(api_key))
     _, admin = create_api_key(session, "admin", None, KeyScope.admin)
     doc = {"internal_namespaces": [{"type": "maven", "prefix": "org.springframework"}]}
-    assert client.post("/api/v1/policy", json=doc, headers=H(admin)).json()["internal_namespaces"] == 1
+    assert client.post("/api/v1/policy?reason=test", json=doc, headers=H(admin)).json()["internal_namespaces"] == 1
     exported = client.get("/api/v1/policy", headers=H(api_key)).json()
     assert exported["internal_namespaces"] == [{"type": "maven", "prefix": "org.springframework"}]
-    assert client.post("/api/v1/policy", json=exported, headers=H(admin)).json()["internal_namespaces"] == 0
+    assert client.post("/api/v1/policy?reason=test", json=exported, headers=H(admin)).json()["internal_namespaces"] == 0
     session.expire_all()
     assert session.scalars(select(Package).where(Package.name == "spring-boot")).one().origin == Origin.internal

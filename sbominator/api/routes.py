@@ -292,5 +292,8 @@ def export(session: DB, client: Client, include_unreviewed: bool = False):
 
 @router.post("/policy", summary="Import decisions (admin-scoped API key)")
 def import_(session: DB, doc: PolicyDocument, key: Annotated[ApiKey, Depends(admin_api_key)],
+            reason: Annotated[str, Query(min_length=1, max_length=2000, pattern=r"\S",
+                                         description="Why the import is made, e.g. 'Copy from test to production'. "
+                                                     "Kept in the audit log with every change the import makes.")],
             dry_run: bool = False):
-    return import_policy(session, doc, actor=None, dry_run=dry_run, source=f"api key {key.name}")
+    return import_policy(session, doc, actor=None, reason=reason, dry_run=dry_run, source=f"api key {key.name}")

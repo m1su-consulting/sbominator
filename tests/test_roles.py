@@ -60,7 +60,7 @@ def test_security_and_license_together(client, session):
     make_user(session, "sam", Role.security, admin=False, also=(Role.license,))
     csrf = login(client, "sam")
     assert "security, license" in client.get("/account").text
-    assert client.post("/packages/review", data={"csrf": csrf, "action": "allowed"}).status_code == 200
+    assert client.post("/packages/review", data={"csrf": csrf, "note": "test", "action": "allowed"}).status_code == 200
     assert client.get("/admin").status_code == 403  # admin is a role of its own
 
 

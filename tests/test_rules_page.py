@@ -62,10 +62,10 @@ def test_block_a_package_before_it_is_seen_and_remove_rules(client, session, api
     pkg = session.scalars(select(Package).where(Package.key == "pkg:npm/event-stream")).one()
     assert pkg.status == Status.blocked and pkg.reviewed_at is not None
     assert "event-stream" in client.get("/rules").text
-    client.post("/rules", data={"csrf": csrf, "type": "npm", "scope": "namespace", "value": "@acme", "action": "allowed"})
+    client.post("/rules", data={"csrf": csrf, "note": "test", "type": "npm", "scope": "namespace", "value": "@acme", "action": "allowed"})
     rule = session.scalars(select(NamespaceRule).where(NamespaceRule.prefix == "@acme")).one()
-    client.post(f"/rules/namespace/{rule.id}/delete", data={"csrf": csrf})
-    client.post(f"/rules/package/{pkg.id}/reset", data={"csrf": csrf})
+    client.post(f"/rules/namespace/{rule.id}/delete", data={"csrf": csrf, "note": "test"})
+    client.post(f"/rules/package/{pkg.id}/reset", data={"csrf": csrf, "note": "test"})
     session.expire_all()
     assert session.scalars(select(NamespaceRule)).first() is None
     assert session.get(Package, pkg.id).reviewed_at is None
@@ -78,7 +78,7 @@ def test_reporters_see_rules_but_cannot_change_them(client, session, api_key):
     csrf = login(client, "rita")
     page = client.get("/rules").text
     assert "Namespace rules" in page and "Block or allow" not in page
-    r = client.post("/rules", data={"csrf": csrf, "type": "npm", "scope": "package", "value": "x", "action": "blocked"})
+    r = client.post("/rules", data={"csrf": csrf, "note": "test", "type": "npm", "scope": "package", "value": "x", "action": "blocked"})
     assert r.status_code == 403
 
 
@@ -92,12 +92,12 @@ def test_version_ranges_from_the_rules_page(client, session, api_key):
     pkg = session.scalars(select(Package).where(Package.name == "log4j-core")).one()
     assert pkg.reviewed_at is None and pkg.status == Status.allowed  # the package itself stays undecided
     # a bare version means exactly that version; a version in the purl works too
-    client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+    client.post("/rules", data={"csrf": csrf, "note": "test", "type": "maven", "scope": "package",
                                 "value": "org.apache.logging.log4j/log4j-core", "versions": "2.17.1",
                                 "action": "allowed"})
-    client.post("/rules", data={"csrf": csrf, "type": "npm", "scope": "package", "value": "lodash@4.17.20",
+    client.post("/rules", data={"csrf": csrf, "note": "test", "type": "npm", "scope": "package", "value": "lodash@4.17.20",
                                 "action": "blocked"})
-    assert "comparator" in client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+    assert "comparator" in client.post("/rules", data={"csrf": csrf, "note": "test", "type": "maven", "scope": "package",
                                                        "value": "a/b", "versions": "<<1", "action": "blocked"}).text
     session.expire_all()
     specs = {r.spec for p in session.scalars(select(Package)) for r in p.range_rules}
@@ -110,7 +110,7 @@ def test_version_ranges_from_the_rules_page(client, session, api_key):
     page = client.get("/rules").text
     assert "&lt;2.17.1" in page and "Log4Shell" in page
     rule = next(r for p in session.scalars(select(Package)) for r in p.range_rules if r.spec == "<2.17.1")
-    r = client.post(f"/ranges/{rule.id}/delete?return_to=/rules", data={"csrf": csrf}, follow_redirects=False)
+    r = client.post(f"/ranges/{rule.id}/delete?return_to=/rules", data={"csrf": csrf, "note": "test"}, follow_redirects=False)
     assert r.headers["location"].startswith("/rules")
 
 
@@ -164,7 +164,7 @@ def test_block_a_namespace_from_dependencies_and_let_some_versions_of_one_packag
     form = client.get(ns_link).text
     assert 'value="ch.qos.logback"' in form and 'name="back_to" value="/packages?path=ch.qos"' in form
 
-    r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "namespace", "value": "ch.qos.logback",
+    r = client.post("/rules", data={"csrf": csrf, "note": "test", "type": "maven", "scope": "namespace", "value": "ch.qos.logback",
                                     "action": "blocked", "back_to": "/packages?path=ch.qos"}, follow_redirects=False)
     assert r.headers["location"] == "/packages?path=ch.qos"
     assert "Blocked everything under maven ch.qos.logback" in client.get(r.headers["location"]).text
@@ -173,7 +173,7 @@ def test_block_a_namespace_from_dependencies_and_let_some_versions_of_one_packag
     pkg_link = next(x for x in re.findall(r'href="(/rules\?[^"]+)"', client.get("/packages?path=ch.qos").text)
                     if "logback-classic" in x and "versions" in html.unescape(x))
     assert parse_qs(urlparse(html.unescape(pkg_link)).query)["versions"] == [">=1.2.11"]
-    r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+    r = client.post("/rules", data={"csrf": csrf, "note": "test", "type": "maven", "scope": "package",
                                     "value": "ch.qos.logback/logback-classic", "versions": ">=1.2.11",
                                     "action": "allowed", "back_to": "/packages?path=ch.qos"}, follow_redirects=False)
     assert r.headers["location"] == "/packages?path=ch.qos"
@@ -182,12 +182,12 @@ def test_block_a_namespace_from_dependencies_and_let_some_versions_of_one_packag
     assert "logback-core" in blocked and "logback-classic" not in blocked
 
     # a mistake keeps the form filled in
-    r = client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "package",
+    r = client.post("/rules", data={"csrf": csrf, "note": "test", "type": "maven", "scope": "package",
                                     "value": "ch.qos.logback/logback-core", "versions": "~~1",
                                     "action": "allowed", "back_to": "/packages?path=ch.qos"}, follow_redirects=False)
     assert r.headers["location"].startswith("/rules?") and "back_to=%2Fpackages" in r.headers["location"]
     # a link to another site is not followed
-    assert client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "namespace", "value": "org.slf4j",
+    assert client.post("/rules", data={"csrf": csrf, "note": "test", "type": "maven", "scope": "namespace", "value": "org.slf4j",
                                        "action": "blocked", "back_to": "//evil.example/"},
                        follow_redirects=False).headers["location"] == "/rules"
     assert 'name="back_to"' not in client.get("/rules?back_to=//evil.example/").text
@@ -200,12 +200,12 @@ def test_blocked_versions_and_rules_from_higher_up_show_on_the_list(client, sess
     _seed(client, api_key)
     csrf = login(client, "olle")
     ver = session.scalars(select(PackageVersion).join(Package).where(Package.name == "logback-core")).one()
-    client.post(f"/versions/{ver.id}", data={"csrf": csrf, "override": "blocked", "return_to": "/packages"})
+    client.post(f"/versions/{ver.id}", data={"csrf": csrf, "note": "test", "override": "blocked", "return_to": "/packages"})
     page = client.get("/packages?path=ch.qos").text
     # on the package and on its namespace, although the package itself is still allowed
     assert page.count('1 version blocked<') == 2 and 'title="1.2.11">1 version blocked' in page
     # a rule higher up shows on the namespace row too
-    client.post("/rules", data={"csrf": csrf, "type": "maven", "scope": "namespace", "value": "ch",
+    client.post("/rules", data={"csrf": csrf, "note": "test", "type": "maven", "scope": "namespace", "value": "ch",
                                 "action": "blocked"})
     page = client.get("/packages?path=ch.qos").text
     assert "rule on ch<" in page and 'b-blocked">2 packages blocked<' in page

@@ -45,7 +45,7 @@ async def seed(http: httpx.AsyncClient, known: int) -> None:
     policy = {"format": "sbominator-policy", "version": 1,
               "packages": [{"package": f"pkg:npm/loadtest-pkg-{i}", "status": "blocked", "note": "load test"}
                            for i in range(0, known, 50)]}
-    r = await http.post("/api/v1/policy", content=json.dumps(policy))
+    r = await http.post("/api/v1/policy?reason=load+test", content=json.dumps(policy))
     if r.status_code == 403:
         print("Note: the key is not admin-scoped, so no packages were blocked for the test.")
     else:

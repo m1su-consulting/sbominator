@@ -67,7 +67,7 @@ def test_range_blocks_via_ui_and_api(client, session, api_key):
 
 def test_exact_version_rule_beats_range(client, session, api_key):
     csrf, pkg = _setup(client, session, api_key)
-    client.post(f"/packages/{pkg.id}/ranges", data={"csrf": csrf, "spec": "<3", "status": "blocked"})
+    client.post(f"/packages/{pkg.id}/ranges", data={"csrf": csrf, "note": "test", "spec": "<3", "status": "blocked"})
     ver = pkg.versions[0]
     client.post(f"/versions/{ver.id}", data={"csrf": csrf, "override": "allowed", "note": "patched build"})
     body = client.post("/api/v1/check", content=fixture("spdx.json"), headers={"X-API-Key": api_key}).json()
@@ -77,23 +77,23 @@ def test_exact_version_rule_beats_range(client, session, api_key):
 def test_invalid_range_in_ui_and_delete(client, session, api_key):
     csrf, pkg = _setup(client, session, api_key)
     assert "Invalid range" in client.post(f"/packages/{pkg.id}/ranges",
-                                          data={"csrf": csrf, "spec": "~~x", "status": "blocked"}).text
-    client.post(f"/packages/{pkg.id}/ranges", data={"csrf": csrf, "spec": "<3", "status": "blocked"})
+                                          data={"csrf": csrf, "note": "test", "spec": "~~x", "status": "blocked"}).text
+    client.post(f"/packages/{pkg.id}/ranges", data={"csrf": csrf, "note": "test", "spec": "<3", "status": "blocked"})
     session.expire_all()
     rule = session.get(Package, pkg.id).range_rules[0]
-    assert "Removed range" in client.post(f"/ranges/{rule.id}/delete", data={"csrf": csrf}).text
+    assert "Removed range" in client.post(f"/ranges/{rule.id}/delete", data={"csrf": csrf, "note": "test"}).text
 
 
 def test_ranges_in_export_import(client, session, api_key):
     _, admin = create_api_key(session, "admin", None, KeyScope.admin)
     doc = {"packages": [{"package": "pkg:maven/org.apache.logging.log4j/log4j-core", "status": "allowed",
                          "ranges": [{"range": ">= 2.0.0, <2.17.1", "status": "blocked", "note": "Log4Shell"}]}]}
-    r = client.post("/api/v1/policy", json=doc, headers={"X-API-Key": admin}).json()
+    r = client.post("/api/v1/policy?reason=test", json=doc, headers={"X-API-Key": admin}).json()
     assert r["range_rules"] == 1
     exported = client.get("/api/v1/policy", headers={"X-API-Key": api_key}).json()
     assert exported["packages"][0]["ranges"] == [{"range": ">=2.0.0|<2.17.1", "status": "blocked", "note": "Log4Shell"}]
-    assert client.post("/api/v1/policy", json=exported, headers={"X-API-Key": admin}).json()["range_rules"] == 0
+    assert client.post("/api/v1/policy?reason=test", json=exported, headers={"X-API-Key": admin}).json()["range_rules"] == 0
     bad = {"packages": [{"package": "pkg:npm/x", "status": "allowed", "ranges": [{"range": "~~", "status": "blocked"}]}]}
-    assert client.post("/api/v1/policy", json=bad, headers={"X-API-Key": admin}).status_code == 422
+    assert client.post("/api/v1/policy?reason=test", json=bad, headers={"X-API-Key": admin}).status_code == 422
     body = client.post("/api/v1/check", content=fixture("spdx.json"), headers={"X-API-Key": api_key}).json()
     assert body["verdict"] == "blocked"

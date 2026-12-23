@@ -60,7 +60,7 @@ Every call except `/check` needs an API key. Create one on the **Admin** page un
 | `GET /api/v1/licenses` | Licences in use (number of packages and projects, approved for all projects), the licence rules, whether the licence policy is on, and which projects it blocks or would block. |
 | `GET /api/v1/licenses/<licence>/projects` | Projects using a licence in their latest SBOM, with the dependencies. |
 | `GET /api/v1/policy` | Exports all decisions, licence rules included, as JSON. `?include_unreviewed=true` adds the rest. |
-| `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin** key. `?dry_run=true` only reports what would change. |
+| `POST /api/v1/policy` | Imports decisions in the export format. Needs an **admin** key and a reason, `?reason=...`, which is kept in the History. `?dry_run=true` only reports what would change. |
 
 The SBOM is CycloneDX (JSON or XML) or SPDX (JSON), sent as the raw request body or as a multipart field named
 `file`. The full description is at `https://<host>/docs` and `https://<host>/openapi.json`.
@@ -107,7 +107,7 @@ curl -sS -G "$SBOMINATOR_URL/api/v1/packages" -H "Authorization: Bearer $SBOMINA
 
 # Export all decisions; import them elsewhere with an admin-scoped key, first as a dry run
 curl -sS "$SBOMINATOR_URL/api/v1/policy" -H "Authorization: Bearer $SBOMINATOR_API_KEY" -o policy.json
-curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization: Bearer $SBOMINATOR_ADMIN_KEY" \
+curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true&reason=Copy+from+test" -H "Authorization: Bearer $SBOMINATOR_ADMIN_KEY" \
   -H "Content-Type: application/json" --data-binary @policy.json
 ```
 

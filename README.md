@@ -63,7 +63,7 @@ via API:et, men att skicka en SBOM kräver alltid en nyckel.
 | `GET /api/v1/licenses` | Licenser som används (antal paket och projekt, godkänd för alla projekt), licensreglerna, om licenspolicyn är på, och vilka projekt den blockerar eller skulle blockera. |
 | `GET /api/v1/licenses/<licens>/projects` | Projekt som använder en licens i sin senaste SBOM, med beroendena. |
 | `GET /api/v1/policy` | Exporterar alla beslut, även licensregler, som JSON. `?include_unreviewed=true` tar med resten. |
-| `POST /api/v1/policy` | Importerar beslut i exportformatet. Kräver en **admin**-nyckel. `?dry_run=true` rapporterar bara vad som skulle ändras. |
+| `POST /api/v1/policy` | Importerar beslut i exportformatet. Kräver en **admin**-nyckel och ett skäl, `?reason=...`, som sparas i historiken. `?dry_run=true` rapporterar bara vad som skulle ändras. |
 
 SBOM:en är CycloneDX (JSON eller XML) eller SPDX (JSON), skickad som rå request-body eller som ett multipart-fält
 med namnet `file`. Den fullständiga beskrivningen finns på `https://<värd>/docs` och `https://<värd>/openapi.json`,
@@ -111,7 +111,7 @@ curl -sS -G "$SBOMINATOR_URL/api/v1/packages" -H "Authorization: Bearer $SBOMINA
 
 # Exportera alla beslut; importera dem någon annanstans med en admin-nyckel, först som provkörning
 curl -sS "$SBOMINATOR_URL/api/v1/policy" -H "Authorization: Bearer $SBOMINATOR_API_KEY" -o policy.json
-curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true" -H "Authorization: Bearer $SBOMINATOR_ADMIN_KEY" \
+curl -sS -X POST "$SBOMINATOR_URL/api/v1/policy?dry_run=true&reason=Kopia+fr%C3%A5n+test" -H "Authorization: Bearer $SBOMINATOR_ADMIN_KEY" \
   -H "Content-Type: application/json" --data-binary @policy.json
 ```
 

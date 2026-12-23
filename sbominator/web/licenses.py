@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from sbominator.deps import DB
 from sbominator.models import LicenseRule, Package, PackageVersion, Project, SbomSubmission
 from sbominator.services import licenses
-from sbominator.web.common import CSRF, CurrentUser, License, _audit, back, render
+from sbominator.web.common import NO_REASON, CSRF, CurrentUser, License, _audit, back, reason_of, render
 
 router = APIRouter(include_in_schema=False)
 
@@ -70,8 +70,10 @@ def licence_rule_set(
     except ValueError as e:
         return back(request, return_to, str(e), default="/licenses")
     prefix = licenses.normalise_prefix(project)
-    if len(prefix) > 500 or len(note) > 2000:
-        return back(request, return_to, "Project path or note is too long", default="/licenses")
+    if len(prefix) > 500:
+        return back(request, return_to, "Project path is too long", default="/licenses")
+    if (note := reason_of(note)) is None:
+        return back(request, return_to, NO_REASON, default="/licenses")
     approved = action == "approve"
     rule = session.scalars(select(LicenseRule).where(func.lower(LicenseRule.license) == name.lower(),
                                                      LicenseRule.project_prefix == prefix)).first()
@@ -93,11 +95,13 @@ def licence_rule_set(
 
 @router.post("/licenses/rules/{rule_id}/delete", dependencies=[CSRF])
 def licence_rule_delete(request: Request, session: DB, user: License, rule_id: int,
-                        return_to: Annotated[str, Form()] = "/licenses"):
+                        return_to: Annotated[str, Form()] = "/licenses", note: Annotated[str, Form()] = ""):
     rule = session.get(LicenseRule, rule_id)
     if rule is not None:
+        if (reason := reason_of(note)) is None:
+            return back(request, return_to, NO_REASON, default="/licenses")
         _audit(session, user, "license_rule_removed", "license_rule", rule.id, license=rule.license,
-               project=rule.project_prefix or "all projects")
+               project=rule.project_prefix or "all projects", note=reason)
         session.delete(rule)
         session.commit()
         licenses.clear_cache(session)

@@ -65,6 +65,10 @@ När flera regler gäller vinner den mest specifika: exakt version, sedan versio
 intervall vinner över ett tillåtande), sedan paketet, sedan det mest specifika namespacet. Varje svar till ett
 bygge säger vilken regel som avgjorde, så att en utvecklare kan se varför ett bygge stoppades.
 
+Varje beslut kräver ett **skäl**: att blockera, tillåta eller häva, att lägga till eller ta bort en regel, ett
+undantag för en sårbarhet och en import av beslut. Utan skäl sparas ingenting. Skälet står i **History** tillsammans
+med vem som gjorde ändringen och när, och skälet till ett blockerat paket visas också i svaret till bygget.
+
 ### Granska det som är nytt
 
 1. På **Overview**, öppna *Newest unreviewed*, eller kryssa i *new* på **Dependencies**.
@@ -124,8 +128,14 @@ visas inte som nya, och filtret för ursprung skiljer dem från paket från tred
 
 Kända sårbarheter från OSV visas på varje version, med allvarlighetsgrad och CVSS-poäng, och sammanfattas på
 **Overview**. Som standard visas de bara: SBOMinator stoppar inga byggen på grund av dem. En administratör kan slå
-på blockering från en viss allvarlighetsgrad eller CVSS-poäng. När den är på kan security-rollen ändå tillåta en
-viss sårbar version med en versionsregel på paketsidan.
+på blockering från en viss allvarlighetsgrad eller CVSS-poäng.
+
+När blockeringen är på kan security-rollen **godkänna en enskild sårbarhet** under *Accepted vulnerabilities* på
+paketsidan, för en version eller alla versioner av paketet. Man väljer sårbarheten och anger ett skäl, och kan välja
+ett slutdatum. Sårbarheten blockerar då inte, men andra sårbarheter i samma version blockerar som vanligt, och
+dagen efter slutdatumet blockerar den igen. En godkänd sårbarhet visas överstruken, och i API-svaret har den
+`accepted` med skälet. Att i stället tillåta hela versionen med en versionsregel gäller även sårbarheter som hittas
+senare, så ett undantag för sårbarheten är oftast bättre.
 
 ## 6. Licenser (license-rollen)
 

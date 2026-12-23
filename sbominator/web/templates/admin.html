@@ -263,8 +263,9 @@
 <section id="tab-decisions" class="tab-panel" role="tabpanel" data-tab-panel>
 <div class="card">
   <h2>Export and import decisions</h2>
-  <p class="muted">The export contains every reviewed package, every version, namespace and licence rule as JSON. Importing the same format
-  creates or updates those packages and leaves all others as they are.</p>
+  <p class="muted">The export contains every reviewed package, every version, namespace and licence rule and every accepted
+  vulnerability as JSON. Importing the same format creates or updates those packages and leaves all others as they are.
+  An import needs a reason, which the History keeps with every change it makes.</p>
   <div class="inline">
     <a class="btn" href="/api/v1/policy">Download export</a>
     <a class="btn" href="/api/v1/policy?include_unreviewed=true">Export including unreviewed</a>
@@ -273,6 +274,7 @@
   <form method="post" action="/admin/policy" enctype="multipart/form-data" class="inline" style="margin-top:14px">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="file" name="file" accept="application/json,.json" required>
+    <input type="text" name="note" required maxlength="2000" placeholder="Reason, e.g. copy from test to production" style="flex:1;min-width:240px">
     <label class="check"><input type="checkbox" name="dry_run" value="1" checked> Dry run first</label>
     <button class="primary">Import</button>
   </form>

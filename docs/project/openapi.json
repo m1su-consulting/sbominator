@@ -1,6 +1,52 @@
 {
   "components": {
     "schemas": {
+      "ExceptionModel": {
+        "properties": {
+          "expires_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "last day the exception applies; null: until removed",
+            "title": "Expires On"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the one version it is accepted for; null: every version",
+            "title": "Version"
+          },
+          "vulnerability": {
+            "description": "OSV id or alias, e.g. GHSA-jfh8-c2jp-5v3q or CVE-2021-44228",
+            "title": "Vulnerability",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vulnerability",
+          "reason"
+        ],
+        "title": "ExceptionModel",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -101,6 +147,15 @@
       },
       "PackageRule": {
         "properties": {
+          "exceptions": {
+            "default": [],
+            "description": "vulnerabilities accepted for this package",
+            "items": {
+              "$ref": "#/components/schemas/ExceptionModel"
+            },
+            "title": "Exceptions",
+            "type": "array"
+          },
           "note": {
             "default": "",
             "title": "Note",
@@ -836,6 +891,20 @@
       "post": {
         "operationId": "import__api_v1_policy_post",
         "parameters": [
+          {
+            "description": "Why the import is made, e.g. 'Copy from test to production'. Kept in the audit log with every change the import makes.",
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "description": "Why the import is made, e.g. 'Copy from test to production'. Kept in the audit log with every change the import makes.",
+              "maxLength": 2000,
+              "minLength": 1,
+              "pattern": "\\S",
+              "title": "Reason",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "dry_run",

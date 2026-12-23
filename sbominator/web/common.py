@@ -111,6 +111,16 @@ def back(request: Request, url: str, msg: str | None = None, default: str = "/")
     return RedirectResponse(_safe_next(url, default), status_code=303)
 
 
+REASON_MAX = 2000
+NO_REASON = "Give a reason (at most 2,000 characters): every block, allow, exception and rule change needs one"
+
+
+def reason_of(note: str) -> str | None:
+    """The reason a person gave for a decision, or None when it is missing or too long (FR: every decision has one)."""
+    n = (note or "").strip()
+    return n if n and len(n) <= REASON_MAX else None
+
+
 def _audit(session: Session, user: User, action: str, ttype: str, tid: int, **details) -> None:
     session.add(AuditEvent(actor_user_id=user.id, action=action, target_type=ttype, target_id=tid, details=details))
 

@@ -8,7 +8,7 @@
   {% if user.has(Role.security) %}
   <div class="bulk">
     <span class="muted"><span data-selected-count>0</span> selected</span>
-    <input type="text" name="note" placeholder="Reason (optional)">
+    <input type="text" name="note" maxlength="2000" placeholder="Reason (required, kept in the History)">
     <button class="ok small" name="action" value="allowed">Allow selected</button>
     <button class="bad small" name="action" value="blocked" data-confirm="Block the selected packages?">Block selected</button>
   </div>
@@ -73,10 +73,12 @@
                 {% if user.has(Role.security) %}
                 <td class="row-actions">
                   {% if v.status_override and v.status_override.value == 'blocked' %}
-                  <button class="small" formaction="/versions/{{ v.id }}" name="override" value="inherit">Unblock</button>
+                  <button class="small" formaction="/versions/{{ v.id }}" name="override" value="inherit"
+                          data-reason="Why unblock {{ r.pkg.display_name }} {{ v.version }}? The reason is kept in the History.">Unblock</button>
                   {% else %}
                   <button class="bad small" formaction="/versions/{{ v.id }}" name="override" value="blocked"
-                          data-confirm="Block {{ r.pkg.display_name }} {{ v.version }}? Builds of {{ u.projects|length }} project(s) that use it will fail.">Block this version</button>
+                          data-confirm="Block {{ r.pkg.display_name }} {{ v.version }}? Builds of {{ u.projects|length }} project(s) that use it will fail."
+                          data-reason="Why? The reason is kept in the History and shown in CI results.">Block this version</button>
                   {% endif %}
                   <a class="small" href="/rules{{ qs({}, type=r.pkg.purl_type, scope='package', value=r.pkg.display_name, versions='>=' ~ v.version, back_to='/packages' ~ qs(params)) }}#rule-form"
                      title="A version range, e.g. this version and newer">Range…</a>

@@ -5,7 +5,8 @@
 {% macro origin(o) -%}<span class="muted">{{ 'in-house' if o.value == 'internal' else 'third-party' }}</span>{%- endmacro %}
 {% macro vulns(ver, limit=4) -%}
 {%- set ranked = ver.vulnerabilities|sort(attribute='severity_rank', reverse=True) -%}
-{%- for v in ranked[:limit] %}<a class="sev sev-{{ v.severity }}" href="{{ v.url }}" target="_blank" rel="noopener noreferrer" title="{{ v.summary }}{% if v.cvss_vector %} · CVSS {{ v.cvss_version }} {{ '%.1f'|format(v.cvss_score) }} {{ v.cvss_vector }}{% endif %}">{{ v.id }}{% if v.cvss_score is not none %} <b class="cvss">{{ '%.1f'|format(v.cvss_score) }}</b>{% endif %}</a>{% endfor -%}
+{%- set accepted = ver.accepted_vulnerabilities -%}
+{%- for v in ranked[:limit] %}{% set a = accepted.get(v.id) %}<a class="sev sev-{{ v.severity }}{{ ' accepted' if a }}" href="{{ v.url }}" target="_blank" rel="noopener noreferrer" title="{% if a %}Accepted: {{ a.reason }}{% if a.expires_on %} (until {{ a.expires_on.isoformat() }}){% endif %} · {% endif %}{{ v.summary }}{% if v.cvss_vector %} · CVSS {{ v.cvss_version }} {{ '%.1f'|format(v.cvss_score) }} {{ v.cvss_vector }}{% endif %}">{{ v.id }}{% if v.cvss_score is not none %} <b class="cvss">{{ '%.1f'|format(v.cvss_score) }}</b>{% endif %}</a>{% endfor -%}
 {%- if ranked|length > limit %}<span class="muted"> +{{ ranked|length - limit }}</span>{% endif -%}
 {%- endmacro %}
 {% macro licence(expr) -%}

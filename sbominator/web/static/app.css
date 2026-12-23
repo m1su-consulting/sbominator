@@ -192,3 +192,5 @@ tr.unused > td { opacity: .6; }
 .badge.b-blocked-soft { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
 /* long lists use the whole window */
 body.wide main, body.wide header.top .inner, body.wide .foot { max-width: none; }
+.sev.accepted { opacity: .55; text-decoration: line-through; }
+.sev.accepted:hover { text-decoration: line-through; }
