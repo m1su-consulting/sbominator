@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  {# A page, not a redirect: the CSP rule form-action 'self' stops a sign-out form from being redirected to the
+     sign-in service, while a refresh from a page of our own may go there. #}
+  <meta http-equiv="refresh" content="0;url={{ url }}">
+  <title>Signing out · SBOMinator</title>
+  <link rel="stylesheet" href="/static/app.css?v={{ static_hash }}">
+</head>
+<body>
+<div class="login-wrap"><div class="login">
+  <span class="brand">SBOM<span>inator</span></span>
+  <div class="card">
+    <p>You are signed out of SBOMinator. Signing you out of the sign-in service too ...</p>
+    <p class="muted"><a href="{{ url }}">Continue</a> if nothing happens.</p>
+  </div>
+</div></div>
+</body>
+</html>

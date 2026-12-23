@@ -52,6 +52,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   logout), so the next *Sign in with SSO* asks who you are and you can switch user. Register
   `https://<host>/login?signed_out=1` as a post-logout redirect URI; `SBOMINATOR_OIDC_LOGOUT=false` turns it off.
   The demo realm is set up for it.
+- Signing out after a single sign-on did nothing in a browser (and a second click gave "invalid token"): the
+  redirect from the sign-out form to the sign-in service broke the page's own CSP rule `form-action 'self'`.
+  Sign-out now shows a short page that moves on to the sign-in service.
 
 ### Security
 - httpx no longer logs request URLs at INFO. The worker logged the full Slack or Teams webhook URL, which is itself
