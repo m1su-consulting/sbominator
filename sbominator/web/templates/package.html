@@ -22,7 +22,7 @@
     {% if user.has(Role.security) %}
     <form method="post" action="/packages/{{ pkg.id }}" class="stack" style="margin-top:16px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <textarea name="note" rows="2" placeholder="Reason / note">{{ pkg.note }}</textarea>
+      <textarea name="note" rows="2" required maxlength="2000" placeholder="Reason (required, kept in the History and shown in CI results)">{{ pkg.note }}</textarea>
       <div class="inline">
         <button class="ok" name="action" value="allowed">Approve</button>
         <button class="bad" name="action" value="blocked" data-confirm="Block {{ pkg.key }} in all projects?">Block</button>
@@ -59,7 +59,7 @@
     {% for r in pkg.range_rules %}
       <tr><td class="mono">{{ r.spec|replace('|', ' and ') }}</td><td>{{ status(r.status) }}</td><td class="muted">{{ r.note }}</td>
         <td class="muted">{{ r.created_at|dt }}</td>
-        {% if user.has(Role.security) %}<td><form method="post" action="/ranges/{{ r.id }}/delete" class="row-actions" data-confirm="Remove this range rule?">
+        {% if user.has(Role.security) %}<td><form method="post" action="/ranges/{{ r.id }}/delete" class="row-actions" data-confirm="Remove this range rule?" data-reason="Why? The reason is kept in the History.">
           <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td>{% endif %}</tr>
     {% else %}<tr><td colspan="5" class="empty">No range rules.</td></tr>{% endfor %}
     </tbody>
@@ -69,7 +69,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input type="text" name="spec" placeholder="e.g. <2.17.1  or  >=2.0.0, <2.17.1" required style="max-width:260px" class="mono">
     <select name="status"><option value="blocked">Block</option><option value="allowed">Allow</option></select>
-    <input type="text" name="note" placeholder="Reason, e.g. CVE-2021-44228">
+    <input type="text" name="note" required maxlength="2000" placeholder="Reason, e.g. CVE-2021-44228">
     <button class="primary small">Add rule</button>
   </form>
   {% endif %}
@@ -95,7 +95,7 @@
         <td>
           <form method="post" action="/versions/{{ v.id }}" class="row-actions">
             <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="text" name="note" value="{{ v.note }}" placeholder="Note" style="width:160px">
+            <input type="text" name="note" value="{{ v.note }}" required maxlength="2000" placeholder="Reason" style="width:160px">
             <select name="override">
               <option value="inherit" {{ 'selected' if not v.status_override }}>Inherit</option>
               <option value="allowed" {{ 'selected' if v.status_override and v.status_override.value == 'allowed' }}>Allow this version</option>
@@ -109,6 +109,45 @@
     {% else %}<tr><td colspan="8" class="empty">No versions seen.</td></tr>{% endfor %}
     </tbody>
   </table>
+</div>
+
+{% set known = {} %}{% for v in versions %}{% for x in v.vulnerabilities %}{% set _ = known.update({x.id: x}) %}{% endfor %}{% endfor %}
+<div class="card flush" id="exceptions">
+  <h2>Accepted vulnerabilities</h2>
+  <p class="muted" style="padding:0 20px">A vulnerability accepted here doesn't block {{ pkg.display_name }}, in one version or all of them,
+  until the end date. Other vulnerabilities still block as usual.{% if not vuln_blocking %} Blocking on vulnerabilities is off
+  (Admin → Verdict), so today vulnerabilities are only shown.{% endif %}</p>
+  <table>
+    <thead><tr><th>Vulnerability</th><th>Versions</th><th>Reason</th><th>Until</th><th>Accepted</th>{% if user.has(Role.security) %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for e in pkg.vuln_exceptions %}
+      <tr class="{{ 'unused' if not e.active }}">
+        <td class="mono">{% set k = known.get(e.vulnerability) %}{% if k %}<a href="{{ k.url }}" target="_blank" rel="noopener noreferrer">{{ e.vulnerability }}</a>{% else %}{{ e.vulnerability }}{% endif %}</td>
+        <td class="mono">{{ e.version or 'all versions' }}</td>
+        <td>{{ e.reason }}</td>
+        <td>{% if e.expires_on %}{{ e.expires_on.isoformat() }}{% if not e.active %} <span class="badge b-blocked">expired</span>{% endif %}{% else %}<span class="muted">until removed</span>{% endif %}</td>
+        <td class="muted">{{ e.created_at|ago }}{% if e.created_by %} by {{ e.created_by.display_name }}{% endif %}</td>
+        {% if user.has(Role.security) %}<td class="num"><form method="post" action="/exceptions/{{ e.id }}/delete" data-confirm="Remove the exception for {{ e.vulnerability }}?" data-reason="Why? The reason is kept in the History.">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Remove</button></form></td>{% endif %}
+      </tr>
+    {% else %}<tr><td colspan="6" class="empty">No accepted vulnerabilities.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if user.has(Role.security) and known %}
+  <form method="post" action="/packages/{{ pkg.id }}/exceptions" class="bulk" style="border-top:1px solid var(--line);border-bottom:0">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <select name="vulnerability" required aria-label="Vulnerability">
+      {% for id, x in known|dictsort %}<option value="{{ id }}">{{ id }} ({{ x.severity }}{% if x.aliases %}, {{ x.aliases[:2]|join(', ') }}{% endif %})</option>{% endfor %}
+    </select>
+    <select name="version" aria-label="Versions">
+      <option value="">All versions</option>
+      {% for v in versions if v.vulnerabilities %}<option value="{{ v.version }}">{{ v.version or '(none)' }}</option>{% endfor %}
+    </select>
+    <input type="text" name="note" required maxlength="2000" placeholder="Reason, e.g. the vulnerable code isn't used (ticket SEC-42)" style="flex:1;min-width:240px">
+    <label class="muted">Until <input type="date" name="expires_on" min="{{ today }}" aria-label="Last day"></label>
+    <button class="primary small">Accept</button>
+  </form>
+  {% endif %}
 </div>
 
 <div class="card flush">

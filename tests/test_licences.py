@@ -269,7 +269,7 @@ def test_licences_page_and_rules_need_the_license_role(client, session, api_key)
     csrf = login(client, "sam")
     page = client.get("/licenses").text
     assert "GPL-3.0-only" in page and "Would be blocked" in page and "Approve a licence" not in page
-    assert client.post("/licenses/rules", data={"csrf": csrf, "licence": "MIT", "action": "approve"}).status_code == 403
+    assert client.post("/licenses/rules", data={"csrf": csrf, "note": "test", "licence": "MIT", "action": "approve"}).status_code == 403
 
     client.post("/logout", data={"csrf": csrf})
     make_user(session, "lena", Role.license, admin=False)
@@ -280,14 +280,14 @@ def test_licences_page_and_rules_need_the_license_role(client, session, api_key)
     assert "Approved: GPL-3.0-only for acme" in r.text
     rule = session.scalars(select(LicenseRule)).one()
     assert (rule.license, rule.project_prefix, rule.approved, rule.note) == ("GPL-3.0-only", "acme", True, "LEGAL-12")
-    client.post("/licenses/rules", data={"csrf": csrf, "licence": "GPL-3.0-only", "project": "acme", "action": "revoke"})
+    client.post("/licenses/rules", data={"csrf": csrf, "note": "test", "licence": "GPL-3.0-only", "project": "acme", "action": "revoke"})
     session.refresh(rule)
     assert rule.approved is False and session.scalars(select(LicenseRule)).all() == [rule]
-    bad = client.post("/licenses/rules", data={"csrf": csrf, "licence": "MIT OR ISC", "action": "approve"})
+    bad = client.post("/licenses/rules", data={"csrf": csrf, "note": "test", "licence": "MIT OR ISC", "action": "approve"})
     assert "Give one licence" in bad.text
     detail = client.get("/licenses/GPL-3.0-only").text
     assert "acme/a" in detail and "pkg:npm/g" not in detail or "g@1" in detail
-    client.post(f"/licenses/rules/{rule.id}/delete", data={"csrf": csrf})
+    client.post(f"/licenses/rules/{rule.id}/delete", data={"csrf": csrf, "note": "test"})
     assert session.scalars(select(LicenseRule)).all() == []
     assert client.get("/licenses/No-Such-1.0").status_code == 404
 
@@ -303,7 +303,7 @@ def test_policy_export_and_import_include_licence_rules(client, session):
     session.query(LicenseRule).delete()
     session.commit()
     doc["licenses"].append({"license": "isc", "project": "/b/"})
-    stats = import_policy(session, PolicyDocument.model_validate(doc), actor=None)
+    stats = import_policy(session, PolicyDocument.model_validate(doc), actor=None, reason="test")
     assert stats["license_rules"] == 3
     got = {(r.license, r.project_prefix, r.approved) for r in session.scalars(select(LicenseRule))}
     assert got == {("MIT", "", True), ("GPL-3.0-only", "acme/x", False), ("ISC", "b", True)}
@@ -340,7 +340,7 @@ def test_licence_news_goes_to_the_license_role(client, session, api_key, policy_
 def test_licence_decisions_are_notified(client, session):
     make_user(session, "lena", Role.license, admin=False)
     csrf = login(client, "lena")
-    client.post("/licenses/rules", data={"csrf": csrf, "licence": "MIT", "action": "approve"})
+    client.post("/licenses/rules", data={"csrf": csrf, "note": "test", "licence": "MIT", "action": "approve"})
     ev = session.scalars(select(NotificationEvent).where(NotificationEvent.kind == "license_decision")).one()
     assert ev.payload["action"] == "license_rule_approved"
     assert "MIT" in notify.describe(ev) and "all projects" in notify.describe(ev)

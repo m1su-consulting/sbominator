@@ -29,7 +29,7 @@ from sbominator.security import (
     create_api_key,
     hash_password,
 )
-from sbominator.web.common import Admin, CSRF, Security, _audit, back, render
+from sbominator.web.common import NO_REASON, Admin, CSRF, Security, _audit, back, reason_of, render
 
 router = APIRouter(include_in_schema=False)
 
@@ -385,8 +385,10 @@ def admin_revoke_key(request: Request, session: DB, user: Admin, key_id: int):
 @router.post("/admin/policy", dependencies=[CSRF])
 async def admin_import_policy(
     request: Request, session: DB, user: Security,
-    file: Annotated[UploadFile, File()], dry_run: Annotated[str, Form()] = "",
+    file: Annotated[UploadFile, File()], dry_run: Annotated[str, Form()] = "", note: Annotated[str, Form()] = "",
 ):
+    if (reason := reason_of(note)) is None:
+        return back(request, "/admin#decisions", NO_REASON)
     raw = await file.read(20 * 1024 * 1024 + 1)
     if len(raw) > 20 * 1024 * 1024:
         return back(request, "/admin", "File too large (max 20 MB)")
@@ -396,7 +398,7 @@ async def admin_import_policy(
         first = e.errors()[0]
         where = ".".join(str(x) for x in first.get("loc", ()))
         return back(request, "/admin", f"Import failed: {where}: {first.get('msg')}")
-    r = import_policy(session, doc, actor=user, dry_run=dry_run == "1", source="admin upload")
+    r = import_policy(session, doc, actor=user, reason=reason, dry_run=dry_run == "1", source="admin upload")
     prefix = "Dry run, nothing saved: would have" if r["dry_run"] else "Imported:"
     return back(request, "/admin", f"{prefix} created {r['created']}, updated {r['updated']}, "
                                    f"unchanged {r['unchanged']}, {r['version_rules']} version rule(s)")

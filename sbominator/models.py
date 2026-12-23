@@ -15,11 +15,12 @@ reviewed yet has ``reviewed_at IS NULL`` and is shown as *new* in the UI.
 import enum
 import logging
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Date,
     Float,
     Boolean,
     DateTime,
@@ -242,6 +243,8 @@ class Package(Base):
     versions: Mapped[list["PackageVersion"]] = relationship(back_populates="package")
     range_rules: Mapped[list["RangeRule"]] = relationship(back_populates="package", cascade="all, delete-orphan",
                                                           order_by="RangeRule.id")
+    vuln_exceptions: Mapped[list["VulnerabilityException"]] = relationship(
+        back_populates="package", cascade="all, delete-orphan", order_by="VulnerabilityException.id")
     reviewed_by: Mapped[User | None] = relationship()
 
     @property
@@ -269,6 +272,14 @@ class Package(Base):
         from sbominator.services.namespaces import effective
 
         return effective(self)[1]
+
+    def accepted(self, vuln: "Vulnerability", version: str) -> "VulnerabilityException | None":
+        """The exception that accepts a vulnerability for a version of this package, while it hasn't expired."""
+        names = {vuln.id.upper(), *(a.upper() for a in vuln.aliases or [])}
+        for e in self.vuln_exceptions:
+            if e.active and e.vulnerability.upper() in names and (e.version is None or e.version == version):
+                return e
+        return None
 
     @property
     def display_name(self) -> str:
@@ -384,6 +395,16 @@ class PackageVersion(Base):
         secondary="version_vulnerabilities", order_by="Vulnerability.id", viewonly=True)
 
     @property
+    def accepted_vulnerabilities(self) -> dict[str, "VulnerabilityException"]:
+        """Vulnerability id -> the exception that accepts it for this version."""
+        out = {}
+        for v in self.vulnerabilities:
+            e = self.package.accepted(v, self.version)
+            if e is not None:
+                out[v.id] = e
+        return out
+
+    @property
     def worst_vulnerability(self) -> Vulnerability | None:
         from sbominator.services.osv import severity_rank
 
@@ -438,6 +459,32 @@ class RangeRule(Base):
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
     package: Mapped[Package] = relationship(back_populates="range_rules")
+
+
+class VulnerabilityException(Base):
+    """A vulnerability someone has accepted for a package, in one version or all of them, so that it doesn't block.
+
+    Only that vulnerability: others found in the same version still block. With an end date it blocks again
+    from the day after. Who accepted it and why is kept here and in the audit log."""
+
+    __tablename__ = "vulnerability_exceptions"
+    __table_args__ = (UniqueConstraint("package_id", "vulnerability", "version", postgresql_nulls_not_distinct=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    package_id: Mapped[int] = mapped_column(ForeignKey("packages.id", ondelete="CASCADE"), index=True)
+    vulnerability: Mapped[str] = mapped_column(String(100))  # an OSV id or one of its aliases; compared ignoring case
+    version: Mapped[str | None] = mapped_column(String(200))  # None: every version
+    reason: Mapped[str] = mapped_column(Text)
+    expires_on: Mapped[date | None] = mapped_column(Date)  # last day it applies (UTC); None: until removed
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+    package: Mapped[Package] = relationship(back_populates="vuln_exceptions")
+    created_by: Mapped[User | None] = relationship()
+
+    @property
+    def active(self) -> bool:
+        return self.expires_on is None or self.expires_on >= datetime.now(timezone.utc).date()
 
 
 class NamespaceRule(Base):

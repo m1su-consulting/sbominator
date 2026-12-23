@@ -64,6 +64,10 @@ When several rules apply, the most specific one wins: an exact version, then a v
 wins over an allowing one), then the package, then the most specific namespace. Every answer to a build says
 which rule decided, so a developer can see why a build was stopped.
 
+Every decision needs a **reason**: blocking, allowing or unblocking, adding or removing a rule, an exception for a
+vulnerability and importing decisions. Without one nothing is saved. The reason is in **History** with who made the
+change and when, and the reason for a blocked package is also in the answer to the build.
+
 ### Reviewing what is new
 
 1. On **Overview**, open *Newest unreviewed*, or on **Dependencies** tick *new*.
@@ -122,8 +126,14 @@ packages are not shown as new, and the *origin* filter tells them apart from thi
 
 Known vulnerabilities from OSV are shown on each version, with severity and CVSS score, and summed up on
 **Overview**. By default they are only shown: SBOMinator does not stop builds because of them. An administrator
-can turn on blocking from a severity or CVSS score. When it is on, the security role can still allow a specific
-vulnerable version with a version rule on the package page.
+can turn on blocking from a severity or CVSS score.
+
+When blocking is on, the security role can **accept one vulnerability** under *Accepted vulnerabilities* on the
+package page, for one version or every version of the package. Pick the vulnerability, give a reason and, if you
+like, an end date. The vulnerability then doesn't block, but other vulnerabilities in the same version still do,
+and it blocks again the day after the end date. An accepted vulnerability is shown struck through, and in the API's
+answer it has `accepted` with the reason. Allowing the whole version with a version rule instead also covers
+vulnerabilities found later, so an exception for the vulnerability is usually better.
 
 ## 6. Licences (license role)
 

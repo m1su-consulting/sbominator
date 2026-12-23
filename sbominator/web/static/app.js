@@ -15,9 +15,27 @@ document.addEventListener("change", (e) => {
   updateSelectedCount();
 });
 
+// Every block, allow, exception and rule change needs a reason. A button or form with data-reason asks for one
+// (its text is the question) and sends it as "note"; the server refuses the change without one.
 document.addEventListener("submit", (e) => {
-  const msg = e.target.getAttribute("data-confirm");
+  const form = e.target;
+  const msg = form.getAttribute("data-confirm");
   const button = e.submitter && e.submitter.getAttribute("data-confirm");
+  const ask = (e.submitter && e.submitter.getAttribute("data-reason")) || form.getAttribute("data-reason");
+  if (ask) {
+    const question = [button || msg, ask].filter(Boolean).join("\n\n");
+    const reason = window.prompt(question, "");
+    if (reason === null || !reason.trim()) { e.preventDefault(); return; }
+    let field = form.querySelector('[name="note"]');
+    if (!field) {
+      field = document.createElement("input");
+      field.type = "hidden";
+      field.name = "note";
+      form.appendChild(field);
+    }
+    field.value = reason.trim();
+    return;
+  }
   if ((button || msg) && !window.confirm(button || msg)) e.preventDefault();
 });
 

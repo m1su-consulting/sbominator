@@ -35,7 +35,7 @@ to every package under it that has no decision of its own; the most specific rul
   this namespace get this status right away and are not marked as new.</p>
   <form method="post" action="/tree/rule" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="type" value="{{ type }}"><input type="hidden" name="path" value="{{ path }}">
-    <input type="text" name="note" value="{{ own_rule.note if own_rule else '' }}" placeholder="Reason / note" style="flex:1">
+    <input type="text" name="note" value="{{ own_rule.note if own_rule else '' }}" required maxlength="2000" placeholder="Reason (required, kept in the History)" style="flex:1">
     <button class="ok" name="action" value="allowed">Approve namespace</button>
     <button class="bad" name="action" value="blocked" data-confirm="Block everything under {{ path }} that has no decision of its own?">Block namespace</button>
     {% if own_rule %}<button name="action" value="remove">Remove rule</button>{% endif %}

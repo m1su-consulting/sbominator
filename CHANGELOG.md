@@ -5,6 +5,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- Accepted vulnerabilities (FR-68): on a package page the security role accepts one vulnerability (by its OSV id or
+  an alias such as a CVE) for one version or every version, with a reason and an optional end date. It then doesn't
+  block, while other vulnerabilities in the same version still do; it blocks again the day after the end date.
+  Accepted vulnerabilities are struck through in the UI, carry `accepted` (reason, end date, version) in the API's
+  answer, and are part of the policy export and import (`exceptions` on a package). Migration 0019.
 - Dependencies: a package and its namespace row show how many of its versions in use are blocked while the package
   itself isn't (*1 version blocked*); the namespace row shows the rule that covers it, also from higher up
   (*rule on org.apache*), and how many packages are blocked. The page uses the full width of the window.
@@ -38,6 +43,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   sizing table are in the installation guide, part 11.
 
 ### Changed
+- Every decision needs a reason (FR-69): blocking, allowing or unblocking packages and versions, range, namespace and
+  licence rules, removing any of them, and vulnerability exceptions. Without one nothing is saved. History shows the
+  reason in its own column. **API:** `POST /api/v1/policy` needs `?reason=...`, kept with every change the import
+  makes (422 without it); the Admin import form asks for one too.
 - Demo: the Keycloak users have fixed ids, so recreating the Keycloak container (for example after
   `docker compose pull`) no longer locks them out of SBOMinator.
 - Dependencies page: the first filter is now the dependency's own path from the start (`org`, then

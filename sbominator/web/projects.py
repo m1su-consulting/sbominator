@@ -48,7 +48,7 @@ def dashboard(request: Request, session: DB, user: CurrentUser):
         select(PackageVersion, func.count(func.distinct(usage.c.project_id)))
         .join(usage, usage.c.version_id == PackageVersion.id)
         .where(PackageVersion.vulnerabilities.any())
-        .options(selectinload(PackageVersion.package), selectinload(PackageVersion.vulnerabilities))
+        .options(selectinload(PackageVersion.package).selectinload(Package.vuln_exceptions), selectinload(PackageVersion.vulnerabilities))
         .group_by(PackageVersion.id)
     ).all()
     vulnerable.sort(key=lambda r: (-r[0].worst_vulnerability.severity_rank, -r[1]))
@@ -88,6 +88,7 @@ def project_detail(
         select(PackageVersion).join(usage, usage.c.version_id == PackageVersion.id)
         .join(Package, Package.id == PackageVersion.package_id)
         .options(selectinload(PackageVersion.package).selectinload(Package.range_rules),
+                 selectinload(PackageVersion.package).selectinload(Package.vuln_exceptions),
                  selectinload(PackageVersion.vulnerabilities))
         .order_by(new_clause(session).desc(), Package.key, PackageVersion.version)
     )

@@ -24,7 +24,7 @@ def test_unverified_until_someone_allows(client, session, api_key):
     make_user(session, "olle", Role.security)
     csrf = login(client, "olle")
     lodash = session.scalar(select(Package).where(Package.name == "lodash"))
-    client.post(f"/packages/{lodash.id}", data={"csrf": csrf, "action": "allowed", "note": ""})
+    client.post(f"/packages/{lodash.id}", data={"csrf": csrf, "action": "allowed", "note": "reviewed"})
 
     body = client.post("/api/v1/check", content=json.dumps(BOM), headers=H(api_key)).json()
     by = {d["package"]: d["status"] for d in body["dependencies"]}

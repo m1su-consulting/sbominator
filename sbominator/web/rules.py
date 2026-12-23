@@ -19,7 +19,7 @@ from sbominator.models import (
 from sbominator.services import namespaces as ns
 from sbominator.services.ranges import RangeError
 from sbominator.services.ranges import validate as validate_range
-from sbominator.web.common import CSRF, CurrentUser, Security, _audit, _qs, back, render
+from sbominator.web.common import NO_REASON, CSRF, CurrentUser, Security, _audit, _qs, back, reason_of, render
 from sbominator.web.packages import _set_package_status
 
 router = APIRouter(include_in_schema=False)
@@ -108,12 +108,14 @@ def tree_rule(
     except ValueError as e:
         return back(request, f"/tree?type={type}", str(e))
     url = f"/tree{_qs({'type': type, 'path': prefix})}"
+    if (note := reason_of(note)) is None:
+        return back(request, url, NO_REASON)
     rule = session.scalars(select(NamespaceRule).where(NamespaceRule.purl_type == type,
                                                        NamespaceRule.prefix == prefix)).first()
     if action == "remove":
         if rule is not None:
             _audit(session, user, "namespace_removed", "namespace", rule.id, type=type, prefix=prefix,
-                   status=rule.status.value)
+                   status=rule.status.value, note=note)
             session.delete(rule)
             session.commit()
         return back(request, url, f"Removed rule on {prefix}")
@@ -203,7 +205,10 @@ def rules_add(
     if action not in ("allowed", "blocked") or scope not in ("namespace", "package"):
         raise HTTPException(400, "Unknown action")
     request.session.pop("flash", None)  # what _rules_add says decides where to go next
-    response = _rules_add(request, session, user, type, scope, value, action, note, versions)
+    if (reason := reason_of(note)) is None:
+        response = back(request, "/rules", NO_REASON)
+    else:
+        response = _rules_add(request, session, user, type, scope, value, action, reason, versions)
     if back_to:
         if request.session.get("flash", "").startswith(("Blocked", "Allowed")):
             return back(request, back_to, None, default="/rules")  # done: back to e.g. the Dependencies list
@@ -275,24 +280,30 @@ def _rules_add(request: Request, session, user, type: str, scope: str, value: st
 
 
 @router.post("/rules/namespace/{rule_id}/delete", dependencies=[CSRF])
-def rules_delete_namespace(request: Request, session: DB, user: Security, rule_id: int):
+def rules_delete_namespace(request: Request, session: DB, user: Security, rule_id: int,
+                           note: Annotated[str, Form()] = ""):
     rule = session.get(NamespaceRule, rule_id)
     if rule is None:
         raise HTTPException(404)
+    if (reason := reason_of(note)) is None:
+        return back(request, "/rules", NO_REASON)
     _audit(session, user, "namespace_removed", "namespace", rule.id, type=rule.purl_type, prefix=rule.prefix,
-           status=rule.status.value)
+           status=rule.status.value, note=reason)
     session.delete(rule)
     session.commit()
     return back(request, "/rules", f"Removed the rule on {rule.purl_type} {rule.prefix}")
 
 
 @router.post("/rules/package/{package_id}/reset", dependencies=[CSRF])
-def rules_reset_package(request: Request, session: DB, user: Security, package_id: int):
+def rules_reset_package(request: Request, session: DB, user: Security, package_id: int,
+                        note: Annotated[str, Form()] = ""):
     pkg = session.get(Package, package_id)
     if pkg is None:
         raise HTTPException(404)
+    if (reason := reason_of(note)) is None:
+        return back(request, "/rules", NO_REASON)
     before = {"status": pkg.status.value}
     pkg.status, pkg.reviewed_at, pkg.reviewed_by_id = Status.allowed, None, None
-    _audit(session, user, "package_decision_removed", "package", pkg.id, key=pkg.key, before=before)
+    _audit(session, user, "package_decision_removed", "package", pkg.id, key=pkg.key, before=before, note=reason)
     session.commit()
     return back(request, "/rules", f"Removed the decision on {pkg.display_name}: a namespace rule or the default applies again")

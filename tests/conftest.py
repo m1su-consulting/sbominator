@@ -38,7 +38,7 @@ def _migrate():
 def _clean():
     with get_engine().begin() as conn:
         conn.execute(text(
-            "TRUNCATE runtime_settings, rate_limits, license_rules, notification_events, notification_rules, group_links, ingest_jobs, osv_affected, osv_downloads, osv_imports, version_vulnerabilities, vulnerabilities, internal_namespaces, namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
+            "TRUNCATE vulnerability_exceptions, runtime_settings, rate_limits, license_rules, notification_events, notification_rules, group_links, ingest_jobs, osv_affected, osv_downloads, osv_imports, version_vulnerabilities, vulnerabilities, internal_namespaces, namespace_rules, range_rules, project_dependencies, sbom_submissions, projects, package_versions, packages, "
             "audit_events, api_keys, users RESTART IDENTITY CASCADE"
         ))
     from sbominator.services import runtime_settings

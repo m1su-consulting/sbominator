@@ -76,7 +76,7 @@ def seed(path: str) -> None:
     cli("create-user", REPORTER, "--role", "reporter", "--password", REPORTER_PASSWORD)
     key = re.search(r"sbom_[A-Za-z0-9_-]+", cli("create-api-key", "upgrade-check", "--scope", "admin")).group(0)
     c = client()
-    r = c.post("/api/v1/policy", json=POLICY, headers={"X-API-Key": key})
+    r = c.post("/api/v1/policy?reason=upgrade+check", json=POLICY, headers={"X-API-Key": key})
     assert r.status_code == 200, r.text
     state = {"key": key, "verdict": verdict(c, key), "decisions": decisions(c, key)}
     assert state["verdict"]["verdict"] == "blocked", state

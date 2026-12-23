@@ -39,7 +39,7 @@ def test_reporter_can_view_and_filter_but_not_decide(client, session, api_key):
     assert "acme/payments/api" in client.get("/projects?q=acme").text
     assert client.get("/admin").status_code == 403
     pkg = session.scalars(select(Package)).first()
-    r = client.post("/packages/review", data={"csrf": csrf, "action": "blocked", "ids": [pkg.id]})
+    r = client.post("/packages/review", data={"csrf": csrf, "note": "test", "action": "blocked", "ids": [pkg.id]})
     assert r.status_code == 403
 
 
@@ -84,10 +84,10 @@ def test_redirects_stay_on_this_site(client, session, api_key):
     csrf = login(client, "olle")
     for evil in ["https://evil.example/", "//evil.example/", "/\\evil.example/", "evil"]:
         for ids in ([], [session.scalars(select(Package)).first().id]):
-            r = client.post("/packages/review", data={"csrf": csrf, "action": "allowed", "ids": ids,
+            r = client.post("/packages/review", data={"csrf": csrf, "note": "test", "action": "allowed", "ids": ids,
                                                       "return_to": evil}, follow_redirects=False)
             assert r.status_code == 303 and r.headers["location"] == "/packages", (evil, ids)
-    r = client.post("/packages/review", data={"csrf": csrf, "action": "allowed", "ids": [],
+    r = client.post("/packages/review", data={"csrf": csrf, "note": "test", "action": "allowed", "ids": [],
                                               "return_to": "/packages?q=lodash"}, follow_redirects=False)
     assert r.headers["location"] == "/packages?q=lodash"
     client.cookies.clear()

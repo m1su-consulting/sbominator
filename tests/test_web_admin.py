@@ -13,21 +13,21 @@ def _setup(client, session, api_key):
 def test_package_origin_version_and_errors(client, session, api_key):
     csrf = _setup(client, session, api_key)
     pkg = session.scalars(select(Package).where(Package.key == "pkg:npm/lodash")).one()
-    r = client.post(f"/packages/{pkg.id}", data={"csrf": csrf, "action": "origin", "origin": "internal"})
+    r = client.post(f"/packages/{pkg.id}", data={"csrf": csrf, "note": "test", "action": "origin", "origin": "internal"})
     assert "Origin updated" in r.text
-    assert client.post(f"/packages/{pkg.id}", data={"csrf": csrf, "action": "nope"}).status_code == 400
-    assert client.post("/packages/99999", data={"csrf": csrf, "action": "allowed"}).status_code == 404
+    assert client.post(f"/packages/{pkg.id}", data={"csrf": csrf, "note": "test", "action": "nope"}).status_code == 400
+    assert client.post("/packages/99999", data={"csrf": csrf, "note": "test", "action": "allowed"}).status_code == 404
     assert client.get("/packages/99999").status_code == 404
     ver = session.scalars(select(PackageVersion).where(PackageVersion.package_id == pkg.id)).one()
     r = client.post(f"/versions/{ver.id}", data={"csrf": csrf, "override": "blocked", "note": "bad build"})
     assert "Version 4.17.21: blocked" in r.text
-    assert client.post(f"/versions/{ver.id}", data={"csrf": csrf, "override": "x"}).status_code == 400
-    assert client.post("/versions/99999", data={"csrf": csrf, "override": "inherit"}).status_code == 404
+    assert client.post(f"/versions/{ver.id}", data={"csrf": csrf, "note": "test", "override": "x"}).status_code == 400
+    assert client.post("/versions/99999", data={"csrf": csrf, "note": "test", "override": "inherit"}).status_code == 404
     session.expire_all()
     assert session.get(Package, pkg.id).origin == Origin.internal
     assert session.get(PackageVersion, ver.id).status_override == Status.blocked
-    assert "nothing selected" in client.post("/packages/review", data={"csrf": csrf, "action": "allowed"}).text.lower()
-    assert client.post("/packages/review", data={"csrf": csrf, "action": "x", "ids": [pkg.id]}).status_code == 400
+    assert "nothing selected" in client.post("/packages/review", data={"csrf": csrf, "note": "test", "action": "allowed"}).text.lower()
+    assert client.post("/packages/review", data={"csrf": csrf, "note": "test", "action": "x", "ids": [pkg.id]}).status_code == 400
 
 
 def test_project_pages_and_filters(client, session, api_key):
@@ -102,13 +102,21 @@ def test_dependencies_show_the_versions_in_use_and_block_one(client, session, ap
     old = session.scalars(select(PackageVersion).where(PackageVersion.version == "4.17.4")).one()
     old.note = "kept"
     session.commit()
-    r = client.post(f"/versions/{old.id}", data={"csrf": csrf, "override": "blocked", "note": "",
+    # without a reason nothing changes (every block and unblock needs one)
+    r = client.post(f"/versions/{old.id}", data={"csrf": csrf, "override": "blocked", "note": " ",
                                                  "return_to": "/packages?q=lodash"}, follow_redirects=False)
     assert r.headers["location"] == "/packages?q=lodash"
+    assert "Give a reason" in client.get(r.headers["location"]).text
+    session.expire_all()
+    assert session.get(PackageVersion, old.id).status_override is None
+    r = client.post(f"/versions/{old.id}", data={"csrf": csrf, "override": "blocked", "note": "CVE in the parser",
+                                                 "return_to": "/packages?q=lodash"}, follow_redirects=False)
     page = client.get(r.headers["location"]).text
     assert "lodash 4.17.4 blocked" in page and 'vchip vchip-blocked">4.17.4' in page and ">Unblock<" in page
     session.expire_all()
-    assert session.get(PackageVersion, old.id).note == "kept"  # an empty reason from the list keeps the note
+    assert session.get(PackageVersion, old.id).note == "CVE in the parser"
+    audit = client.get("/audit").text
+    assert "CVE in the parser" in audit
 
     # the package page: who uses each version, unused ones last
     detail = client.get(f"/packages/{old.package_id}").text

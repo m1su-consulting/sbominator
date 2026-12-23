@@ -94,6 +94,8 @@ with the feature.
 | FR-65 | `test_licence_overview_counts_packages_and_projects` (also which projects would be blocked) | Covered |
 | FR-66 | `test_projects_using_a_licence`, `test_filter_dependencies_by_licence`, `test_history_shows_when_a_licence_appeared` | Covered |
 | FR-67 | `test_admin_switches_the_licence_policy_on_and_off`, `test_admin_sets_vulnerability_blocking`, `test_settings_from_the_environment_win_and_are_shown_as_fixed`, `test_only_admins_change_settings` | Covered |
+| FR-68 | `test_accept_one_vulnerability_for_a_package` | Covered |
+| FR-69 | `test_dependencies_show_the_versions_in_use_and_block_one`, `test_accept_one_vulnerability_for_a_package`, `test_policy_api.py` | Covered |
 
 ### Non-functional requirements
 

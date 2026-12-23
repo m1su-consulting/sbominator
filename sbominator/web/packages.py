@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Annotated
 from urllib.parse import unquote
 
@@ -24,13 +24,15 @@ from sbominator.models import (
     ProjectDependency,
     Status,
     User,
+    Vulnerability,
+    VulnerabilityException,
 )
-from sbominator.services import licenses
+from sbominator.services import licenses, osv, runtime_settings
 from sbominator.services import namespaces as ns
 from sbominator.services.namespaces import new_clause
 from sbominator.services.ranges import RangeError, version_key
 from sbominator.services.ranges import validate as validate_range
-from sbominator.web.common import CSRF, CurrentUser, Security, _audit, _qs, back, render
+from sbominator.web.common import NO_REASON, CSRF, CurrentUser, Security, _audit, _qs, back, reason_of, render
 
 router = APIRouter(include_in_schema=False)
 
@@ -57,7 +59,8 @@ def _live_project_stats(session: Session, project_ids: list[int] | None = None) 
     stmt = (
         select(usage.c.project_id, PackageVersion)
         .join(PackageVersion, PackageVersion.id == usage.c.version_id)
-        .options(selectinload(PackageVersion.package).selectinload(Package.range_rules))
+        .options(selectinload(PackageVersion.package).selectinload(Package.range_rules),
+                 selectinload(PackageVersion.package).selectinload(Package.vuln_exceptions))
     )
     if project_ids is not None:
         stmt = stmt.where(usage.c.project_id.in_(project_ids or [-1]))
@@ -140,7 +143,8 @@ def _versions_in_use(session: Session, package_ids: list[int]) -> dict[int, list
         .join(Project, Project.id == usage.c.project_id)
         .where(PackageVersion.package_id.in_(package_ids))
         .options(selectinload(PackageVersion.vulnerabilities),
-                 selectinload(PackageVersion.package).selectinload(Package.range_rules))
+                 selectinload(PackageVersion.package).selectinload(Package.range_rules),
+                 selectinload(PackageVersion.package).selectinload(Package.vuln_exceptions))
         .order_by(Project.path)
     ):
         found.setdefault(ver.package_id, {}).setdefault(ver.id, VersionUse(ver)).projects.append(proj)
@@ -299,13 +303,12 @@ def packages(
                   params=params, qs=_qs, types=types, expanded=filtering)
 
 
-def _set_package_status(session: Session, user: User, pkg: Package, status: Status, note: str | None) -> None:
+def _set_package_status(session: Session, user: User, pkg: Package, status: Status, note: str) -> None:
     before = {"status": pkg.status.value, "reviewed": pkg.reviewed_at is not None}
     pkg.status = status
     pkg.reviewed_at = datetime.now(timezone.utc)
     pkg.reviewed_by_id = user.id
-    if note is not None:
-        pkg.note = note
+    pkg.note = note
     _audit(session, user, "package_" + status.value, "package", pkg.id, key=pkg.key, before=before,
            note=pkg.note)
 
@@ -320,9 +323,11 @@ def bulk_review(
         raise HTTPException(400, "Unknown action")
     if not ids:
         return back(request, return_to, "Nothing selected", default="/packages")
+    if (reason := reason_of(note)) is None:
+        return back(request, return_to, NO_REASON, default="/packages")
     pkgs = session.scalars(select(Package).where(Package.id.in_(ids))).all()
     for p in pkgs:
-        _set_package_status(session, user, p, Status(action), note or None)
+        _set_package_status(session, user, p, Status(action), reason)
     session.commit()
     verb = "Approved" if action == "allowed" else "Blocked"
     return back(request, return_to, f"{verb} {len(pkgs)} package(s)", default="/packages")
@@ -332,7 +337,9 @@ def bulk_review(
 def package_detail(request: Request, session: DB, user: CurrentUser, package_id: int):
     pkg = session.get(Package, package_id, options=[selectinload(Package.versions).selectinload(PackageVersion.vulnerabilities),
                                                     selectinload(Package.reviewed_by),
-                                                    selectinload(Package.range_rules)])
+                                                    selectinload(Package.range_rules),
+                                                    selectinload(Package.vuln_exceptions)
+                                                    .selectinload(VulnerabilityException.created_by)])
     if pkg is None:
         raise HTTPException(404)
     usage = _current_usage()
@@ -359,7 +366,8 @@ def package_detail(request: Request, session: DB, user: CurrentUser, package_id:
                       reverse=True)
     ns_rule = ns.most_specific(ns.rules_for(session, pkg.purl_type), pkg)
     return render(request, "package.html", user, pkg=pkg, versions=versions, projects=projects, history=history,
-                  used_in=used_in,
+                  used_in=used_in, today=datetime.now(timezone.utc).date().isoformat(),
+                  vuln_blocking=osv.block_threshold() is not None or runtime_settings.block_on_cvss() is not None,
                   ns_rule=ns_rule, tree_path=ns.split(pkg.purl_type, pkg.namespace.replace("%40", "@")))
 
 
@@ -372,7 +380,9 @@ def package_update(
     if pkg is None:
         raise HTTPException(404)
     if action in ("allowed", "blocked"):
-        _set_package_status(session, user, pkg, Status(action), note)
+        if (reason := reason_of(note)) is None:
+            return back(request, f"/packages/{pkg.id}", NO_REASON)
+        _set_package_status(session, user, pkg, Status(action), reason)
         msg = "Approved" if action == "allowed" else "Blocked"
     elif action == "origin" and origin in ("internal", "third_party"):
         _audit(session, user, "package_origin", "package", pkg.id, key=pkg.key, before=pkg.origin.value, after=origin)
@@ -394,6 +404,8 @@ def range_add(
         raise HTTPException(404)
     if status not in ("allowed", "blocked"):
         raise HTTPException(400, "Unknown status")
+    if (note := reason_of(note)) is None:
+        return back(request, f"/packages/{pkg.id}", NO_REASON)
     try:
         norm = validate_range(pkg.purl_type, spec)
     except RangeError as e:
@@ -407,15 +419,19 @@ def range_add(
 
 
 @router.post("/ranges/{rule_id}/delete", dependencies=[CSRF])
-def range_delete(request: Request, session: DB, user: Security, rule_id: int, return_to: str = ""):
+def range_delete(request: Request, session: DB, user: Security, rule_id: int, return_to: str = "",
+                 note: Annotated[str, Form()] = ""):
     rule = session.get(RangeRule, rule_id)
     if rule is None:
         raise HTTPException(404)
     pid = rule.package_id
-    _audit(session, user, "range_removed", "range", pid, range=rule.spec, status=rule.status.value)
+    url = "/rules" if return_to == "/rules" else f"/packages/{pid}"
+    if (reason := reason_of(note)) is None:
+        return back(request, url, NO_REASON)
+    _audit(session, user, "range_removed", "range", pid, range=rule.spec, status=rule.status.value, note=reason)
     session.delete(rule)
     session.commit()
-    return back(request, "/rules" if return_to == "/rules" else f"/packages/{pid}", f"Removed range {rule.spec}")
+    return back(request, url, f"Removed range {rule.spec}")
 
 
 @router.post("/versions/{version_id}", dependencies=[CSRF])
@@ -429,10 +445,12 @@ def version_update(
         raise HTTPException(404)
     if override not in ("inherit", "allowed", "blocked"):
         raise HTTPException(400, "Unknown override")
+    if (note := reason_of(note)) is None:
+        return back(request, return_to or f"/packages/{ver.package_id}", NO_REASON,
+                    default=f"/packages/{ver.package_id}")
     before = ver.status_override.value if ver.status_override else "inherit"
     ver.status_override = None if override == "inherit" else Status(override)
-    if note or not return_to:  # from the Dependencies list, an empty reason keeps the note the version has
-        ver.note = note
+    ver.note = note
     ver.reviewed_at = datetime.now(timezone.utc)
     ver.reviewed_by_id = user.id
     _audit(session, user, "version_" + override, "version", ver.id, purl=ver.purl, before=before, note=note)
@@ -442,3 +460,78 @@ def version_update(
         return back(request, return_to, f"{ver.package.display_name} {ver.version or '(none)'} {what}",
                     default=f"/packages/{ver.package_id}")
     return back(request, f"/packages/{ver.package_id}", f"Version {ver.version or '(none)'}: {override}")
+
+
+def _known_vulnerability(pkg: Package, wanted: str) -> Vulnerability | None:
+    """The vulnerability, found in some version of the package, that has this id or alias."""
+    wanted = wanted.strip().upper()
+    for v in pkg.versions:
+        for vuln in v.vulnerabilities:
+            if vuln.id.upper() == wanted or wanted in (a.upper() for a in vuln.aliases or []):
+                return vuln
+    return None
+
+
+@router.post("/packages/{package_id}/exceptions", dependencies=[CSRF])
+def exception_add(
+    request: Request, session: DB, user: Security, package_id: int,
+    vulnerability: Annotated[str, Form()], version: Annotated[str, Form()] = "",
+    note: Annotated[str, Form()] = "", expires_on: Annotated[str, Form()] = "",
+):
+    """Accept one vulnerability for the package (one version, or all) so that it doesn't block."""
+    pkg = session.get(Package, package_id, options=[
+        selectinload(Package.versions).selectinload(PackageVersion.vulnerabilities),
+        selectinload(Package.vuln_exceptions)])
+    if pkg is None:
+        raise HTTPException(404)
+    url = f"/packages/{pkg.id}#exceptions"
+    if (reason := reason_of(note)) is None:
+        return back(request, url, NO_REASON)
+    vuln = _known_vulnerability(pkg, vulnerability)
+    if vuln is None:
+        return back(request, url, f"{vulnerability.strip()[:100]} isn't a known vulnerability of {pkg.display_name}")
+    ver: str | None = version if version else None
+    if ver is not None and not any(v.version == ver for v in pkg.versions):
+        return back(request, url, "Unknown version")
+    until = None
+    if expires_on:
+        try:
+            until = date.fromisoformat(expires_on)
+        except ValueError:
+            return back(request, url, "The end date must look like 2027-06-30")
+        if until < datetime.now(timezone.utc).date():
+            return back(request, url, "The end date has already passed")
+    e = next((x for x in pkg.vuln_exceptions
+              if x.vulnerability.upper() == vuln.id.upper() and x.version == ver), None)
+    before = None
+    if e is None:
+        e = VulnerabilityException(vulnerability=vuln.id, version=ver, reason=reason, expires_on=until,
+                                   created_by_id=user.id)
+        pkg.vuln_exceptions.append(e)
+    else:
+        before = {"reason": e.reason, "expires_on": e.expires_on.isoformat() if e.expires_on else None}
+        e.reason, e.expires_on, e.created_by_id = reason, until, user.id
+        e.created_at = datetime.now(timezone.utc)
+    _audit(session, user, "vulnerability_accepted", "package", pkg.id, key=pkg.key, vulnerability=vuln.id,
+           version=ver or "all versions", expires_on=until.isoformat() if until else None, note=reason,
+           before=before)
+    session.commit()
+    where = f"{pkg.display_name} {ver}" if ver else f"every version of {pkg.display_name}"
+    return back(request, url, f"Accepted {vuln.id} for {where}" + (f" until {until.isoformat()}" if until else ""))
+
+
+@router.post("/exceptions/{exception_id}/delete", dependencies=[CSRF])
+def exception_delete(request: Request, session: DB, user: Security, exception_id: int,
+                     note: Annotated[str, Form()] = ""):
+    e = session.get(VulnerabilityException, exception_id)
+    if e is None:
+        raise HTTPException(404)
+    pid = e.package_id
+    url = f"/packages/{pid}#exceptions"
+    if (reason := reason_of(note)) is None:
+        return back(request, url, NO_REASON)
+    _audit(session, user, "vulnerability_exception_removed", "package", pid, vulnerability=e.vulnerability,
+           version=e.version or "all versions", note=reason)
+    session.delete(e)
+    session.commit()
+    return back(request, url, f"{e.vulnerability} blocks again (if blocking on vulnerabilities is on)")

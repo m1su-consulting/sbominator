@@ -23,6 +23,7 @@ from sbominator.models import (
     Status,
     Vulnerability,
     VersionVulnerability,
+    VulnerabilityException,
 )
 from sbominator.services import licenses
 from sbominator.services.namespaces import is_internal_namespace, most_specific, rules_for
@@ -101,13 +102,23 @@ def _judge(dep: Dependency, pkg: Package | None, ver: PackageVersion | None, fir
         shown, reason = UNVERIFIED, "not yet reviewed, allowed until blocked"
     new = pkg.is_new
     vulns = sorted(ver.vulnerabilities, key=lambda v: -severity_rank(v.severity)) if ver is not None else []
+    accepted = ver.accepted_vulnerabilities if ver is not None else {}
     return DependencyResult(
         dep.purl, dep.package_key, dep.version, shown, new, first_seen,
         pkg.origin.value, reason, note,
         [{"id": v.id, "severity": v.severity, "cvss_score": v.cvss_score, "cvss_vector": v.cvss_vector,
-          "summary": v.summary, "aliases": v.aliases, "url": v.url}
+          "summary": v.summary, "aliases": v.aliases, "url": v.url,
+          "accepted": _accepted(accepted.get(v.id))}
          for v in vulns],
     )
+
+
+def _accepted(e: "VulnerabilityException | None") -> dict | None:
+    """Why a vulnerability doesn't block: the exception someone made for it, or None."""
+    if e is None:
+        return None
+    return {"reason": e.reason, "expires_on": e.expires_on.isoformat() if e.expires_on else None,
+            "version": e.version}
 
 
 def _licence(result: DependencyResult, dep: Dependency, ver: PackageVersion | None, project: str | None,
@@ -145,7 +156,7 @@ def _any(column, values: list, type_):
 
 def load_for_verdict(session: Session, deps: list[Dependency]
                      ) -> tuple[dict[str, Package], dict[tuple[int, str], PackageVersion]]:
-    """Packages and versions of an SBOM with their rules and vulnerabilities, in four queries."""
+    """Packages and versions of an SBOM with their rules, vulnerabilities and exceptions, in five queries."""
     keys = list({d.package_key for d in deps})
     if not keys:
         return {}, {}
@@ -157,8 +168,14 @@ def load_for_verdict(session: Session, deps: list[Dependency]
     for r in session.scalars(select(RangeRule).where(_any(RangeRule.package_id, list(by_id), Integer))
                              .order_by(RangeRule.id)):
         rules.setdefault(r.package_id, []).append(r)
+    exceptions: dict[int, list[VulnerabilityException]] = {}
+    for e in session.scalars(select(VulnerabilityException)
+                             .where(_any(VulnerabilityException.package_id, list(by_id), Integer))
+                             .order_by(VulnerabilityException.id)):
+        exceptions.setdefault(e.package_id, []).append(e)
     for pid, p in by_id.items():
         set_committed_value(p, "range_rules", rules.get(pid, []))
+        set_committed_value(p, "vuln_exceptions", exceptions.get(pid, []))
 
     wanted = {(pkgs[d.package_key].id, d.version) for d in deps if d.package_key in pkgs}
     vers: dict[tuple[int, str], PackageVersion] = {}

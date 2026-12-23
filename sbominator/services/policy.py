@@ -1,6 +1,6 @@
 """Export and import of decisions (the allow/block list) as JSON."""
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
@@ -17,6 +17,7 @@ from sbominator.models import (
     RangeRule,
     Status,
     User,
+    VulnerabilityException,
 )
 from sbominator.services import licenses
 from sbominator.services.namespaces import clear_cache, normalise_prefix, set_internal
@@ -41,6 +42,23 @@ class RangeRuleModel(BaseModel):
     note: str = ""
 
 
+class ExceptionModel(BaseModel):
+    vulnerability: str = Field(description="OSV id or alias, e.g. GHSA-jfh8-c2jp-5v3q or CVE-2021-44228")
+    version: str | None = Field(None, description="the one version it is accepted for; null: every version")
+    reason: str = Field(min_length=1, max_length=2000)
+    expires_on: date | None = Field(None, description="last day the exception applies; null: until removed")
+
+    @model_validator(mode="after")
+    def _norm(self):
+        self.vulnerability = self.vulnerability.strip()
+        self.reason = self.reason.strip()
+        if not self.vulnerability or len(self.vulnerability) > 100:
+            raise ValueError("vulnerability must be an id of at most 100 characters")
+        if not self.reason:
+            raise ValueError("reason must not be empty")
+        return self
+
+
 class PackageRule(BaseModel):
     package: str = Field(description="purl without version, e.g. pkg:npm/lodash")
     status: Status
@@ -49,6 +67,7 @@ class PackageRule(BaseModel):
     reviewed: bool = True
     versions: list[VersionRule] = []
     ranges: list[RangeRuleModel] = []
+    exceptions: list[ExceptionModel] = Field([], description="vulnerabilities accepted for this package")
 
     @field_validator("package")
     @classmethod
@@ -132,15 +151,18 @@ def package_rule(pkg: Package) -> PackageRule:
         versions=[VersionRule(version=v.version, status=v.status_override, note=v.note)
                   for v in sorted(pkg.versions, key=lambda v: v.version) if v.status_override is not None],
         ranges=[RangeRuleModel(range=r.spec, status=r.status, note=r.note) for r in pkg.range_rules],
+        exceptions=[ExceptionModel(vulnerability=e.vulnerability, version=e.version, reason=e.reason,
+                                   expires_on=e.expires_on) for e in pkg.vuln_exceptions],
     )
 
 
 def export_policy(session: Session, include_unreviewed: bool = False) -> PolicyDocument:
-    stmt = (select(Package).options(selectinload(Package.versions), selectinload(Package.range_rules))
+    stmt = (select(Package).options(selectinload(Package.versions), selectinload(Package.range_rules),
+                                    selectinload(Package.vuln_exceptions))
             .order_by(Package.key))
     pkgs = session.scalars(stmt).all()
     rules = [package_rule(p) for p in pkgs
-             if include_unreviewed or p.reviewed_at is not None or p.range_rules
+             if include_unreviewed or p.reviewed_at is not None or p.range_rules or p.vuln_exceptions
              or any(v.status_override for v in p.versions)]
     namespaces = [NamespaceRuleModel(type=r.purl_type, prefix=r.prefix, status=r.status, note=r.note)
                   for r in session.scalars(select(NamespaceRule).order_by(NamespaceRule.purl_type, NamespaceRule.prefix))]
@@ -152,7 +174,8 @@ def export_policy(session: Session, include_unreviewed: bool = False) -> PolicyD
                           internal_namespaces=internal, packages=rules, licenses=licence_rules)
 
 
-def _import_namespaces(session: Session, doc: PolicyDocument, actor: User | None, source: str, stats: dict) -> None:
+def _import_namespaces(session: Session, doc: PolicyDocument, actor: User | None, source: str, stats: dict,
+                       reason: str) -> None:
     for inn in doc.internal_namespaces:
         exists = session.scalars(select(InternalNamespace).where(InternalNamespace.purl_type == inn.type,
                                                                  InternalNamespace.prefix == inn.prefix)).first()
@@ -172,12 +195,13 @@ def _import_namespaces(session: Session, doc: PolicyDocument, actor: User | None
         session.add(AuditEvent(actor_user_id=actor.id if actor else None, action="namespace_imported",
                                target_type="namespace", target_id=rule.id,
                                details={"type": nr.type, "prefix": nr.prefix, "status": nr.status.value,
-                                        "source": source}))
+                                        "source": source, "reason": reason}))
         stats["namespace_rules"] += 1
     clear_cache(session)
 
 
-def _import_licences(session: Session, doc: PolicyDocument, actor: User | None, source: str, stats: dict) -> None:
+def _import_licences(session: Session, doc: PolicyDocument, actor: User | None, source: str, stats: dict,
+                     reason: str) -> None:
     for lr in doc.licenses:
         rule = session.scalars(select(LicenseRule).where(func.lower(LicenseRule.license) == lr.license.lower(),
                                                          LicenseRule.project_prefix == lr.project)).first()
@@ -191,21 +215,27 @@ def _import_licences(session: Session, doc: PolicyDocument, actor: User | None, 
         session.add(AuditEvent(actor_user_id=actor.id if actor else None, action="license_rule_imported",
                                target_type="license_rule", target_id=rule.id,
                                details={"license": lr.license, "project": lr.project or "all projects",
-                                        "approved": lr.approved, "source": source}))
+                                        "approved": lr.approved, "source": source, "reason": reason}))
         stats["license_rules"] += 1
     licenses.clear_cache(session)
 
 
-def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry_run: bool = False,
+def import_policy(session: Session, doc: PolicyDocument, actor: User | None, reason: str, dry_run: bool = False,
                   source: str = "import") -> dict:
-    """Create or update packages and version rules. Packages not in the document are left unchanged."""
+    """Create or update packages and version rules. Packages not in the document are left unchanged.
+
+    `reason` says why the whole import was made; it goes into every audit event the import writes."""
+    reason = reason.strip()
+    if not reason:
+        raise ValueError("an import needs a reason")
     now = datetime.now(timezone.utc)
     stats = {"created": 0, "updated": 0, "unchanged": 0, "version_rules": 0, "range_rules": 0, "namespace_rules": 0,
-             "internal_namespaces": 0, "license_rules": 0}
-    _import_namespaces(session, doc, actor, source, stats)
-    _import_licences(session, doc, actor, source, stats)
+             "internal_namespaces": 0, "license_rules": 0, "vulnerability_exceptions": 0}
+    _import_namespaces(session, doc, actor, source, stats, reason)
+    _import_licences(session, doc, actor, source, stats, reason)
     existing = {p.key: p for p in session.scalars(
-        select(Package).options(selectinload(Package.versions), selectinload(Package.range_rules))
+        select(Package).options(selectinload(Package.versions), selectinload(Package.range_rules),
+                                selectinload(Package.vuln_exceptions))
         .where(Package.key.in_([r.package for r in doc.packages] or [""])))}
     for rule in doc.packages:
         pkg = existing.get(rule.package)
@@ -213,7 +243,7 @@ def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry
         if pkg is None:
             pkg = Package(key=dep.package_key, purl_type=dep.purl_type, namespace=dep.namespace, name=dep.name,
                           origin=rule.origin or origin_for(dep, session), status=rule.status, note=rule.note,
-                          first_seen_at=now, versions=[], range_rules=[])
+                          first_seen_at=now, versions=[], range_rules=[], vuln_exceptions=[])
             session.add(pkg)
             existing[pkg.key] = pkg
             stats["created"] += 1
@@ -251,12 +281,24 @@ def import_policy(session: Session, doc: PolicyDocument, actor: User | None, dry
             elif cur.note != rr.note:
                 cur.note = rr.note
                 stats["range_rules"] += 1
-        if changed or rule.versions or rule.ranges:
+        accepted = {(e.vulnerability.upper(), e.version): e for e in pkg.vuln_exceptions}
+        for er in rule.exceptions:
+            cur = accepted.get((er.vulnerability.upper(), er.version))
+            if cur is None:
+                pkg.vuln_exceptions.append(VulnerabilityException(
+                    vulnerability=er.vulnerability, version=er.version, reason=er.reason, expires_on=er.expires_on,
+                    created_by_id=actor.id if actor else None))
+            elif (cur.reason, cur.expires_on) != (er.reason, er.expires_on):
+                cur.reason, cur.expires_on = er.reason, er.expires_on
+            else:
+                continue
+            stats["vulnerability_exceptions"] += 1
+        if changed or rule.versions or rule.ranges or rule.exceptions:
             session.flush()
             session.add(AuditEvent(actor_user_id=actor.id if actor else None, action="package_imported",
                                    target_type="package", target_id=pkg.id,
                                    details={"key": pkg.key, "status": rule.status.value, "note": rule.note,
-                                            "source": source}))
+                                            "source": source, "reason": reason}))
     if dry_run:
         session.rollback()
     else:

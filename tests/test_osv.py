@@ -136,3 +136,79 @@ def test_full_scan_goes_a_batch_at_a_time(session, api_key, client, osv_on, monk
     assert [v.package.purl_type for v in unchecked] == ["generic"]  # no purl OSV knows
     osv_on.clear()
     assert osv.scan(session)["checked"] == 0 and osv_on == []  # nothing due any more
+
+
+def test_accept_one_vulnerability_for_a_package(client, session, api_key, osv_on, monkeypatch):
+    from datetime import date, timedelta
+
+    from sbominator.models import KeyScope, VersionVulnerability, VulnerabilityException
+    from sbominator.security import create_api_key
+
+    monkeypatch.setattr(get_settings(), "block_on_severity", "critical")
+    h = {"X-API-Key": api_key}
+    client.post("/api/v1/sbom?project=java/app&wait_for_vulnerabilities=true", content=fixture("spdx.json"), headers=h)
+    ver = session.scalars(select(PackageVersion).where(PackageVersion.version == "2.14.1")).one()
+    make_user(session, "olle", Role.security)
+    csrf = login(client, "olle")
+    url = f"/packages/{ver.package_id}/exceptions"
+
+    # a reason is required, and only a vulnerability the package has can be accepted
+    page = client.post(url, data={"csrf": csrf, "vulnerability": "GHSA-jfh8-c2jp-5v3q", "note": " "}).text
+    assert "Give a reason" in page
+    page = client.post(url, data={"csrf": csrf, "vulnerability": "CVE-1999-0001", "note": "x"}).text
+    assert "isn&#39;t a known vulnerability" in page
+    assert session.scalars(select(VulnerabilityException)).all() == []
+
+    # accepted by its CVE alias, for this version only
+    page = client.post(url, data={"csrf": csrf, "vulnerability": "cve-2021-44228", "version": "2.14.1",
+                                  "note": "JNDI lookups are disabled (SEC-42)"}).text
+    assert "Accepted GHSA-jfh8-c2jp-5v3q for org.apache.logging.log4j/log4j-core 2.14.1" in page
+    assert "JNDI lookups are disabled (SEC-42)" in page and "sev sev-CRITICAL accepted" in page
+    r = client.post("/api/v1/check", content=fixture("spdx.json"), headers=h).json()
+    log4j = next(d for d in r["dependencies"] if "log4j" in d["purl"])
+    assert r["verdict"] == "allowed" and log4j["status"] != "blocked"
+    assert log4j["vulnerabilities"][0]["accepted"] == {"reason": "JNDI lookups are disabled (SEC-42)",
+                                                       "expires_on": None, "version": "2.14.1"}
+
+    # another vulnerability in the same version still blocks
+    session.add(Vulnerability(id="GHSA-xxxx-yyyy-zzzz", summary="Another one", severity="CRITICAL", aliases=[]))
+    session.flush()
+    session.add(VersionVulnerability(version_id=ver.id, vulnerability_id="GHSA-xxxx-yyyy-zzzz"))
+    session.commit()
+    r = client.post("/api/v1/check", content=fixture("spdx.json"), headers=h).json()
+    assert r["verdict"] == "blocked"
+    assert next(d for d in r["dependencies"] if "log4j" in d["purl"])["reason"].startswith("vulnerable: GHSA-xxxx")
+    session.query(VersionVulnerability).filter_by(vulnerability_id="GHSA-xxxx-yyyy-zzzz").delete()
+    session.commit()
+
+    # it blocks again the day after the end date
+    e = session.scalars(select(VulnerabilityException)).one()
+    e.expires_on = date.today() - timedelta(days=1)
+    session.commit()
+    assert client.post("/api/v1/check", content=fixture("spdx.json"), headers=h).json()["verdict"] == "blocked"
+    assert "expired" in client.get(f"/packages/{ver.package_id}").text
+    page = client.post(url, data={"csrf": csrf, "vulnerability": "GHSA-jfh8-c2jp-5v3q", "version": "2.14.1",
+                                  "note": "renewed", "expires_on": (date.today() + timedelta(days=30)).isoformat()}).text
+    assert "until " in page
+    assert client.post("/api/v1/check", content=fixture("spdx.json"), headers=h).json()["verdict"] == "allowed"
+
+    # in the export, and an import of the same is a no-op
+    _, admin = create_api_key(session, "admin", None, KeyScope.admin)
+    exported = client.get("/api/v1/policy", headers=h).json()
+    rule = next(p for p in exported["packages"] if "log4j-core" in p["package"])
+    assert rule["exceptions"] == [{"vulnerability": "GHSA-jfh8-c2jp-5v3q", "version": "2.14.1", "reason": "renewed",
+                                   "expires_on": (date.today() + timedelta(days=30)).isoformat()}]
+    assert client.post("/api/v1/policy", json=exported, headers={"X-API-Key": admin}).status_code == 422
+    r = client.post("/api/v1/policy?reason=restore", json=exported, headers={"X-API-Key": admin}).json()
+    assert r["vulnerability_exceptions"] == 0
+
+    # removing it needs a reason too, and all of it is in the History with the reasons
+    session.expire_all()
+    e = session.scalars(select(VulnerabilityException)).one()
+    assert "Give a reason" in client.post(f"/exceptions/{e.id}/delete", data={"csrf": csrf}).text
+    assert "blocks again" in client.post(f"/exceptions/{e.id}/delete", data={"csrf": csrf, "note": "fixed upstream"}).text
+    assert client.post("/api/v1/check", content=fixture("spdx.json"), headers=h).json()["verdict"] == "blocked"
+    history = client.get("/audit").text
+    for words in ("vulnerability accepted", "JNDI lookups are disabled (SEC-42)", "renewed",
+                  "vulnerability exception removed", "fixed upstream"):
+        assert words in history, words
