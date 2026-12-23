@@ -93,6 +93,11 @@ class PackageGroup:
     def blocked(self) -> int:
         return sum(1 for r in self.rows if r.status == Status.blocked)
 
+    @property
+    def blocked_versions(self) -> int:
+        """Versions in use that are blocked while their package is not (a version or range rule, a vulnerability)."""
+        return sum(len(r.blocked_versions) for r in self.rows)
+
 
 @dataclass
 class PackageRow:
@@ -103,6 +108,13 @@ class PackageRow:
     new: bool
     licences: list[str] = field(default_factory=list)  # every licence any of its versions has
     in_use: list["VersionUse"] = field(default_factory=list)  # versions in the projects' latest SBOMs
+
+    @property
+    def blocked_versions(self) -> list["VersionUse"]:
+        """Versions in use that are blocked although the package itself is not."""
+        if self.status == Status.blocked:
+            return []
+        return [u for u in self.in_use if u.status == Status.blocked]
 
 
 @dataclass
@@ -276,7 +288,8 @@ def packages(
     for r in rows:
         nsp = unquote(r.pkg.namespace or "")
         if not groups or (groups[-1].type, groups[-1].namespace) != (r.pkg.purl_type, nsp):
-            prefix_rule = next((x for x in rules.get(r.pkg.purl_type, []) if nsp and x.prefix == nsp), None)
+            # the rule that covers the namespace, also from higher up (org.apache covers org.apache.logging.log4j)
+            prefix_rule = ns.most_specific(rules.get(r.pkg.purl_type, []), r.pkg) if nsp else None
             groups.append(PackageGroup(r.pkg.purl_type, nsp, rule=prefix_rule))
         groups[-1].rows.append(r)
     filtering = any(params.values())

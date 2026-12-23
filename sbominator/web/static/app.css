@@ -189,3 +189,6 @@ table.versions { width: auto; min-width: 60%; }
 table.versions th, table.versions td { padding: 4px 10px; }
 tr.unused > td { opacity: .6; }
 .rule-link { display: block; white-space: nowrap; }
+.badge.b-blocked-soft { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+/* long lists use the whole window */
+body.wide main, body.wide header.top .inner, body.wide .foot { max-width: none; }

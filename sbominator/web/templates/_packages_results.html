@@ -27,9 +27,11 @@
         <td><span class="badge b-type">{{ g.type }}</span></td>
         <td><button type="button" class="fold" data-fold aria-expanded="{{ 'true' if expanded else 'false' }}">
               <span class="chev" aria-hidden="true"></span><span class="mono">{{ g.namespace }}</span></button>
-            <span class="muted">{{ g.rows|length }} packages{% if g.new %} · {{ g.new }} new{% endif %}{% if g.blocked %} · {{ g.blocked }} blocked{% endif %}</span></td>
+            <span class="muted">{{ g.rows|length }} packages{% if g.new %} · {{ g.new }} new{% endif %}</span>
+            {% if g.blocked %}<span class="badge b-blocked">{{ g.blocked }} package{{ 's' if g.blocked != 1 }} blocked</span>{% endif %}
+            {% if g.blocked_versions %}<span class="badge b-blocked-soft">{{ g.blocked_versions }} version{{ 's' if g.blocked_versions != 1 }} blocked</span>{% endif %}</td>
         <td></td><td></td>
-        <td>{% if g.rule %}{{ status_badge(g.rule.status) }} <span class="muted">namespace rule</span>{% endif %}</td>
+        <td>{% if g.rule %}{{ status_badge(g.rule.status) }} <span class="muted">{{ 'namespace rule' if g.rule.prefix == g.namespace else 'rule on ' ~ g.rule.prefix }}</span>{% endif %}</td>
         <td colspan="4">{% if user.has(Role.security) %}<a class="small" href="/rules{{ qs({}, type=g.type, scope='namespace', value=g.namespace, back_to='/packages' ~ qs(params)) }}#rule-form">Block or allow…</a>{% endif %}</td>
       </tr>
       {% endif %}
@@ -41,7 +43,8 @@
           {% if r.new %}<span class="badge b-new">NEW</span>{% endif %}</td>
         <td>{{ origin(r.pkg.origin) }}</td>
         <td class="small">{% for l in r.licences %}<a class="mono" href="/licenses/{{ l|urlencode }}">{{ l }}</a>{{ ', ' if not loop.last }}{% endfor %}</td>
-        <td>{{ status_badge(r.status) }}{% if r.rule %} <span class="muted" title="Decided by the rule on {{ r.rule.prefix }}">via {{ r.rule.prefix }}</span>{% endif %}</td>
+        <td>{{ status_badge(r.status) }}{% if r.rule %} <span class="muted" title="Decided by the rule on {{ r.rule.prefix }}">via {{ r.rule.prefix }}</span>{% endif %}
+          {% if r.blocked_versions %}<br><span class="badge b-blocked-soft" title="{{ r.blocked_versions|map(attribute='version.version')|join(', ') }}">{{ r.blocked_versions|length }} version{{ 's' if r.blocked_versions|length != 1 }} blocked</span>{% endif %}</td>
         <td>{% if r.in_use %}
           <button type="button" class="vers" data-versions="vers-{{ r.pkg.id }}" aria-expanded="false" aria-controls="vers-{{ r.pkg.id }}"
                   title="Show the versions in use, their projects{{ ' and block buttons' if user.has(Role.security) }}">

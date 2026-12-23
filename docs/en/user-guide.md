@@ -82,6 +82,10 @@ that use it, and **Block this version** (or **Unblock**) right in the list. The 
 is saved with the decision. On a package's page the **Used in** column shows the same for every version, and the
 ones no project uses any more come last, greyed out.
 
+When a version is blocked but its package isn't (a version rule, a range or a vulnerability), **1 version
+blocked** shows under the package's status and on its namespace's row. The namespace row also shows the rule that
+applies to it, even when the rule is higher up (for example *rule on org.apache*).
+
 ![Dependencies: the versions of log4j-api unfolded, with the projects that use them and the Block this version button](../images/packages-versions.png)
 
 ![A package: the decision, a blocked version range, the projects using it, and the versions with licence and vulnerabilities](../images/package.png)

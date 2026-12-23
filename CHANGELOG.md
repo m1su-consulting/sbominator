@@ -5,6 +5,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 ## [Unreleased]
 
 ### Added
+- Dependencies: a package and its namespace row show how many of its versions in use are blocked while the package
+  itself isn't (*1 version blocked*); the namespace row shows the rule that covers it, also from higher up
+  (*rule on org.apache*), and how many packages are blocked. The page uses the full width of the window.
 - Dependencies: **Block or allow…** on a namespace, a package and (as **Range…**) a version in use opens the Rules
   form already filled in, and comes back to the list with the same filters when done. The Rules page explains how
   to block a namespace but let some versions of one package in.
