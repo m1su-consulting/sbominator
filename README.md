@@ -198,8 +198,24 @@ if [ "$STATUS" != 200 ] || ! VERDICT=$(jq -er .verdict sbominator.json 2>/dev/nu
 fi
 jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
 jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+if [ "$VERDICT" = blocked ] && [ "$GATE" = warn ]; then
+  echo "WARNING: blocked dependencies. This branch is only checked; a merge request with them will fail."
+  exit 0
+fi
 test "$VERDICT" != blocked
 ```
+
+Var pipelinen körs avgör vad som händer:
+
+| Pipeline | Anrop | Blockerade beroenden |
+|----------|-------|----------------------|
+| Defaultbranchen (`main`) | `/sbom`: registreras, med historik | Bygget fallerar |
+| Merge request / pull request | `/check`: inget sparas | Bygget fallerar |
+| Andra brancher | `/check`: inget sparas | Varning, bygget går vidare |
+
+Så registreras bara det som faktiskt finns på defaultbranchen, medan en merge request stoppas innan något
+blockerat kommer in. I exemplen bestämmer variabeln `GATE` om ett blockerat svar fäller bygget (`fail`) eller
+bara varnar (`warn`).
 
 Bara svaret `blocked` stoppar bygget. Får bygget inget svar, för att SBOMinator ligger nere, svarar för långsamt
 (`SBOMINATOR_TIMEOUT`, standard 30 sekunder per försök, två nya försök), svarar med ett fel eller nekar nyckeln,
@@ -213,9 +229,10 @@ hemligheten `SBOMINATOR_API_KEY` och variabeln `SBOMINATOR_URL` under **Settings
 
 ```yaml
 name: SBOMinator
+# Pull requests and the default branch fail on blocked dependencies; the default branch also registers the SBOM
+# (dependencies, history). Other branches are only checked and warn.
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -235,12 +252,16 @@ jobs:
           SBOMINATOR_API_KEY: ${{ secrets.SBOMINATOR_API_KEY }}
           PROJECT: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT"
-          else
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT" GATE=fail
+          elif [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
             ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT&ref=$GITHUB_REF_NAME&commit=$GITHUB_SHA"
             ENDPOINT="$ENDPOINT&pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            GATE=fail
+          else
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT" GATE=warn
           fi
           # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
           STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \
@@ -253,6 +274,10 @@ jobs:
           fi
           jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
           jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+          if [ "$VERDICT" = blocked ] && [ "$GATE" = warn ]; then
+            echo "WARNING: blocked dependencies. This branch is only checked; a merge request with them will fail."
+            exit 0
+          fi
           test "$VERDICT" != blocked
 ```
 
@@ -262,7 +287,10 @@ För ett projekt utan Maven, byt ut de två Java-stegen mot `- uses: anchore/sbo
 ### GitLab CI
 
 I `.gitlab-ci.yml` (finns också i [examples/](examples/gitlab-ci.yml)). Lägg till `SBOMINATOR_URL` och
-`SBOMINATOR_API_KEY` under **Settings → CI/CD → Variables**, nyckeln maskerad och skyddad.
+`SBOMINATOR_API_KEY` under **Settings → CI/CD → Variables**, nyckeln maskerad och skyddad. En skyddad nyckel
+finns bara på skyddade brancher. Merge requests och andra brancher anropar därför `/check` utan nyckel, vilket är
+tillåtet om inte `SBOMINATOR_CHECK_REQUIRES_KEY` är satt (högst 60 anrop i minuten per IP-adress). En pipeline för
+en branch med en öppen merge request körs inte, eftersom merge request-pipelinen redan kontrollerar samma kod.
 
 ```yaml
 stages: [build, verify]
@@ -276,7 +304,9 @@ sbom:
     paths: [target/bom.json]
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
 
 sbominator:
   stage: verify
@@ -287,10 +317,13 @@ sbominator:
   script:
     - |
       if [ "$CI_PIPELINE_SOURCE" = merge_request_event ]; then
-        ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$CI_PROJECT_PATH"
-      else
+        ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$CI_PROJECT_PATH" GATE=fail
+      elif [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
         ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$CI_PROJECT_PATH&ref=$CI_COMMIT_REF_NAME"
         ENDPOINT="$ENDPOINT&commit=$CI_COMMIT_SHA&pipeline_url=$CI_PIPELINE_URL"
+        GATE=fail
+      else
+        ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$CI_PROJECT_PATH" GATE=warn
       fi
       # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
       STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \
@@ -303,13 +336,19 @@ sbominator:
       fi
       jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
       jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+      if [ "$VERDICT" = blocked ] && [ "$GATE" = warn ]; then
+        echo "WARNING: blocked dependencies. This branch is only checked; a merge request with them will fail."
+        exit 0
+      fi
       test "$VERDICT" != blocked
   artifacts:
     when: always
     paths: [sbominator.json]
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
 ```
 
 ### Jenkins
@@ -323,6 +362,7 @@ pipeline {
   environment {
     SBOMINATOR_URL = 'https://sbominator.example.com'
     SBOMINATOR_PROJECT = 'acme/payments/ledger-service'
+    DEFAULT_BRANCH = 'main'
   }
   stages {
     stage('Build SBOM') {
@@ -336,10 +376,13 @@ pipeline {
           // Single quotes: the shell expands the variables, so Groovy never sees the key.
           sh '''
             if [ -n "$CHANGE_ID" ]; then
-              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT"
-            else
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT" GATE=fail
+            elif [ "$BRANCH_NAME" = "$DEFAULT_BRANCH" ]; then
               ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT&ref=$BRANCH_NAME"
               ENDPOINT="$ENDPOINT&commit=$GIT_COMMIT&pipeline_url=$BUILD_URL"
+              GATE=fail
+            else
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT" GATE=warn
             fi
             # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
             STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \\
@@ -352,6 +395,10 @@ pipeline {
             fi
             jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \\(.purl)  \\(.reason) \\(.note)"' sbominator.json
             jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \\(.purl)"' sbominator.json
+            if [ "$VERDICT" = blocked ] && [ "$GATE" = warn ]; then
+              echo "WARNING: blocked dependencies. This branch is only checked; a merge request with them will fail."
+              exit 0
+            fi
             test "$VERDICT" != blocked
           '''
         }
@@ -364,8 +411,8 @@ pipeline {
 }
 ```
 
-`CHANGE_ID` är satt för pull requests i en multibranch-pipeline, så de bara kontrolleras. I ett vanligt
-pipeline-jobb, ta bort `if`-satsen och skicka alltid till `/sbom`. Inom `'''` gör Groovy om `\\(` till `\(`,
+`CHANGE_ID` är satt för pull requests i en multibranch-pipeline, och `DEFAULT_BRANCH` namnger branchen som
+registreras. I ett vanligt pipeline-jobb för bara defaultbranchen, ta bort `if`-satsen och skicka alltid till `/sbom`. Inom `'''` gör Groovy om `\\(` till `\(`,
 vilket är vad `jq` behöver.
 
 ## Sårbarheter

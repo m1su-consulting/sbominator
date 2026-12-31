@@ -89,7 +89,20 @@ def closed_port() -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def run(example: str, url: str, tmp_path: Path, mode: str = "allowed") -> subprocess.CompletedProcess:
+# Where the pipeline runs: a merge/pull request, the default branch, or another branch, for each CI system.
+CONTEXTS = {
+    "default": {},
+    "merge_request": {"github": {"EVENT": "pull_request"}, "gitlab": {"CI_PIPELINE_SOURCE": "merge_request_event",
+                                                                   "CI_COMMIT_BRANCH": ""},
+                      "jenkins": {"CHANGE_ID": "7", "BRANCH_NAME": "PR-7"}},
+    "branch": {"github": {"GITHUB_REF_NAME": "feature"}, "gitlab": {"CI_COMMIT_BRANCH": "feature",
+                                                                   "CI_COMMIT_REF_NAME": "feature"},
+               "jenkins": {"BRANCH_NAME": "feature"}},
+}
+
+
+def run(example: str, url: str, tmp_path: Path, mode: str = "allowed", context: str = "default"
+        ) -> subprocess.CompletedProcess:
     Handler.mode = mode
     (tmp_path / "target").mkdir(exist_ok=True)
     (tmp_path / "target" / "bom.json").write_text('{"bomFormat": "CycloneDX", "components": []}')
@@ -99,7 +112,9 @@ def run(example: str, url: str, tmp_path: Path, mode: str = "allowed") -> subpro
            "GITHUB_SERVER_URL": "https://github.example", "GITHUB_REPOSITORY": "acme/app", "GITHUB_RUN_ID": "1",
            "CI_PIPELINE_SOURCE": "push", "CI_COMMIT_REF_NAME": "main", "CI_COMMIT_SHA": "abc",
            "CI_PIPELINE_URL": "https://gitlab.example/p/1", "BRANCH_NAME": "main", "GIT_COMMIT": "abc",
-           "BUILD_URL": "https://jenkins.example/1"}
+           "BUILD_URL": "https://jenkins.example/1", "DEFAULT_BRANCH": "main", "CI_DEFAULT_BRANCH": "main",
+           "CI_COMMIT_BRANCH": "main"}
+    env.update(CONTEXTS[context].get(example, {}))
     return subprocess.run(["sh", "-e", "-c", script(EXAMPLES[example])], cwd=tmp_path, env=env,
                           capture_output=True, text=True, timeout=60)
 
@@ -112,6 +127,21 @@ def test_only_blocked_stops_the_build(example, server, tmp_path):
     blocked = run(example, server, tmp_path, "blocked")
     assert blocked.returncode != 0 and "BLOCKED     pkg:npm/x@1" in blocked.stdout
     assert Handler.paths and Handler.paths[0].startswith("/api/v1/sbom?project=acme/app")
+
+
+@pytest.mark.parametrize("example", EXAMPLES)
+def test_merge_requests_fail_and_other_branches_only_warn(example, server, tmp_path):
+    """Default branch: registered and gated. Merge/pull request: checked and gated. Other branches: checked, warn."""
+    Handler.paths.clear()
+    mr = run(example, server, tmp_path, "blocked", "merge_request")
+    assert mr.returncode != 0 and "BLOCKED     pkg:npm/x@1" in mr.stdout, mr.stdout + mr.stderr
+    assert Handler.paths[-1] == "/api/v1/check?project=acme/app"
+    branch = run(example, server, tmp_path, "blocked", "branch")
+    assert branch.returncode == 0, branch.stdout + branch.stderr
+    assert "BLOCKED     pkg:npm/x@1" in branch.stdout and "WARNING: blocked dependencies" in branch.stdout
+    assert Handler.paths[-1] == "/api/v1/check?project=acme/app"
+    assert run(example, server, tmp_path, "allowed", "branch").returncode == 0
+    assert all(not p.startswith("/api/v1/sbom") for p in Handler.paths)  # only the default branch registers
 
 
 @pytest.mark.parametrize("example", EXAMPLES)

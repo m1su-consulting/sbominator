@@ -4,6 +4,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Changed
+- CI examples (GitHub Actions, GitLab CI, Jenkins): only the default branch registers its SBOM (`/sbom`); merge and
+  pull requests are checked (`/check`) and fail on blocked dependencies; other branches are checked and only warn.
+  GitLab skips branch pipelines while a merge request is open. Before, GitLab and GitHub ran only on merge requests
+  and the default branch, and the scripts sent every non-merge-request pipeline to `/sbom`.
+
 ### Added
 - Accepted vulnerabilities (FR-68): on a package page the security role accepts one vulnerability (by its OSV id or
   an alias such as a CVE) for one version or every version, with a reason and an optional end date. It then doesn't

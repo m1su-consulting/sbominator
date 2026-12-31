@@ -96,6 +96,7 @@ with the feature.
 | FR-67 | `test_admin_switches_the_licence_policy_on_and_off`, `test_admin_sets_vulnerability_blocking`, `test_settings_from_the_environment_win_and_are_shown_as_fixed`, `test_only_admins_change_settings` | Covered |
 | FR-68 | `test_accept_one_vulnerability_for_a_package` | Covered |
 | FR-69 | `test_dependencies_show_the_versions_in_use_and_block_one`, `test_accept_one_vulnerability_for_a_package`, `test_policy_api.py` | Covered |
+| FR-70 | `test_merge_requests_fail_and_other_branches_only_warn`, `test_only_blocked_stops_the_build` | Covered |
 
 ### Non-functional requirements
 
