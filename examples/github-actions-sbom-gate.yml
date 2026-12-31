@@ -1,9 +1,10 @@
 # Copy to .github/workflows/sbominator.yml in the repository to check.
 # Needs the secret SBOMINATOR_API_KEY and the variable SBOMINATOR_URL (Settings → Secrets and variables → Actions).
 name: SBOMinator
+# Pull requests and the default branch fail on blocked dependencies; the default branch also registers the SBOM
+# (dependencies, history). Other branches are only checked and warn.
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -23,12 +24,16 @@ jobs:
           SBOMINATOR_API_KEY: ${{ secrets.SBOMINATOR_API_KEY }}
           PROJECT: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [ "$EVENT" = pull_request ]; then
-            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT"
-          else
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT" GATE=fail
+          elif [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
             ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$PROJECT&ref=$GITHUB_REF_NAME&commit=$GITHUB_SHA"
             ENDPOINT="$ENDPOINT&pipeline_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            GATE=fail
+          else
+            ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$PROJECT" GATE=warn
           fi
           # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
           STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \
@@ -41,4 +46,8 @@ jobs:
           fi
           jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \(.purl)  \(.reason) \(.note)"' sbominator.json
           jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \(.purl)"' sbominator.json
+          if [ "$VERDICT" = blocked ] && [ "$GATE" = warn ]; then
+            echo "WARNING: blocked dependencies. This branch is only checked; a merge request with them will fail."
+            exit 0
+          fi
           test "$VERDICT" != blocked

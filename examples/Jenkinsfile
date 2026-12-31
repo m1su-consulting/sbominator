@@ -1,10 +1,12 @@
 // Jenkinsfile for a multibranch pipeline. Needs a Secret text credential with the ID sbominator-api-key,
-// and Maven, curl and jq on the agent.
+// and Maven, curl and jq on the agent. Pull requests and the default branch fail on blocked dependencies; the
+// default branch also registers the SBOM (dependencies, history). Other branches are only checked and warn.
 pipeline {
   agent any
   environment {
     SBOMINATOR_URL = 'https://sbominator.example.com'
     SBOMINATOR_PROJECT = 'acme/payments/ledger-service'
+    DEFAULT_BRANCH = 'main'
   }
   stages {
     stage('Build SBOM') {
@@ -18,10 +20,13 @@ pipeline {
           // Single quotes: the shell expands the variables, so Groovy never sees the key.
           sh '''
             if [ -n "$CHANGE_ID" ]; then
-              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT"
-            else
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT" GATE=fail
+            elif [ "$BRANCH_NAME" = "$DEFAULT_BRANCH" ]; then
               ENDPOINT="$SBOMINATOR_URL/api/v1/sbom?project=$SBOMINATOR_PROJECT&ref=$BRANCH_NAME"
               ENDPOINT="$ENDPOINT&commit=$GIT_COMMIT&pipeline_url=$BUILD_URL"
+              GATE=fail
+            else
+              ENDPOINT="$SBOMINATOR_URL/api/v1/check?project=$SBOMINATOR_PROJECT" GATE=warn
             fi
             # Builds go on when SBOMinator can't give a verdict (down, slow, misconfigured); only "blocked" stops them.
             STATUS=$(curl -sS --max-time "${SBOMINATOR_TIMEOUT:-30}" --retry 2 --retry-connrefused -o sbominator.json \\
@@ -34,6 +39,10 @@ pipeline {
             fi
             jq -r '.dependencies[] | select(.status=="blocked") | "BLOCKED     \\(.purl)  \\(.reason) \\(.note)"' sbominator.json
             jq -r '.dependencies[] | select(.status=="unverified") | "unverified  \\(.purl)"' sbominator.json
+            if [ "$VERDICT" = blocked ] && [ "$GATE" = warn ]; then
+              echo "WARNING: blocked dependencies. This branch is only checked; a merge request with them will fail."
+              exit 0
+            fi
             test "$VERDICT" != blocked
           '''
         }
