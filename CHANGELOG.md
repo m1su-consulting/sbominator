@@ -4,6 +4,19 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+## [1.0.0-rc3] - 2026-12-31
+
+Third release candidate for 1.0.0, with everything since rc2. Pre-release: the image gets the tag `1.0.0-rc3`
+only, not `latest`. Still to come before 1.0.0: the test report, a clean install and a timed restore by the
+ordering party, and acceptance.
+
+### Upgrade notes
+- Migrations 0017 (`runtime_settings`), 0018 (`osv_downloads`) and 0019 (`vulnerability_exceptions`) add tables
+  only; they run in seconds at start-up.
+- **API:** `POST /api/v1/policy` now needs `?reason=...` and answers 422 without it. Scripts that import decisions
+  must add it.
+- Every decision in the web interface now needs a reason.
+
 ### Added
 - Accepted vulnerabilities (FR-68): on a package page the security role accepts one vulnerability (by its OSV id or
   an alias such as a CVE) for one version or every version, with a reason and an optional end date. It then doesn't
